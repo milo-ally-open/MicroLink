@@ -152,6 +152,8 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     permissionReadOnlyHelp: "只约束 MicroLink 代理的文件写入；Harness 自己的工具仍由 Harness 管理。",
     permissionHarnessNote: "Harness 工具的文件访问由 Harness 执行，MicroLink 只负责会话声明与审批呈现。",
     permissionReadOnlyCount: "{count} 个只读目录",
+    permissionQueueCount: "还有 {count} 个待处理",
+    viewDetails: "查看详情",
     slashPermissionTitle: "文件权限",
     slashPermissionDescription: "查看并切换 Agent 的文件权限"
   },
@@ -180,6 +182,8 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     permissionReadOnlyHelp: "Applies only to file writes MicroLink performs. Harness tools remain governed by the Harness.",
     permissionHarnessNote: "Harness tools access files under the Harness's own policy; MicroLink only declares the session scope and presents approvals.",
     permissionReadOnlyCount: "{count} read-only folders",
+    permissionQueueCount: "{count} pending",
+    viewDetails: "Details",
     slashPermissionTitle: "File permissions",
     slashPermissionDescription: "Review and switch each Agent's file permissions"
   },
@@ -208,6 +212,8 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     permissionReadOnlyHelp: "MicroLink が代行するファイル書き込みにのみ適用されます。Harness ツールは Harness が管理します。",
     permissionHarnessNote: "Harness ツールのファイルアクセスは Harness が実行し、MicroLink はセッションの宣言と承認の表示のみを担当します。",
     permissionReadOnlyCount: "読み取り専用 {count} 件",
+    permissionQueueCount: "他 {count} 件保留中",
+    viewDetails: "詳細",
     slashPermissionTitle: "ファイル権限",
     slashPermissionDescription: "各 Agent のファイル権限を確認・切り替え"
   }

@@ -250,7 +250,8 @@ function AppContent({ language }: { language: AppLanguage }) {
         createNewConversation();
       }
       if (event.key === "Escape") {
-        if (activePermission) answerPermission(activePermission, rejectOption(activePermission));
+        // Approvals are non-blocking now; Escape must not reject a request while
+        // the user is typing or closing an unrelated dialog.
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -868,7 +869,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       <SettingsDialog open={harnessSettingsId !== null} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsId(null)} onSave={async (updates) => { await saveAgents(updates); setHarnessSettingsId(null); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
-      <PermissionDialog request={activePermission} agentName={agentName(activePermission?.agentId, status?.agents)} onAnswer={(optionId) => { if (activePermission) void answerPermission(activePermission, optionId); }} />
+      <PermissionDialog request={activePermission} agentName={agentName(activePermission?.agentId, status?.agents)} pendingCount={permissions.length} onAnswer={(optionId) => { if (activePermission) void answerPermission(activePermission, optionId); }} />
       <Toast message={toastMessage} />
     </div>
   );
@@ -1088,8 +1089,4 @@ function toolCallDisplayName(update: Record<string, any>, previous: string | und
   }
   const callId = typeof update.toolCallId === "string" ? update.toolCallId.slice(0, 12) : t("unspecifiedTool");
   return t("unnamedTool", { id: callId });
-}
-
-function rejectOption(request: NonNullable<Extract<AcpEvent, { type: "permission_request" }>>) {
-  return request.options.find((option) => option.kind?.startsWith("reject"))?.optionId ?? "cancelled";
 }
