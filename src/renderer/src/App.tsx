@@ -1037,6 +1037,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   if (!activeConversation) return null;
   const readyAgents = status?.agents.filter((agent) => agent.configured).length ?? 0;
+  const activeElicitations = elicitations.filter((item) => item.roomId === activeConversation.id);
 
   return (
     <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidthLive.current ?? sidebarWidth}px`, "--inspector-width": `${inspectorWidthLive.current ?? inspectorWidth}px` } as CSSProperties}>
@@ -1051,7 +1052,16 @@ function AppContent({ language }: { language: AppLanguage }) {
         </div>
         <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingPermissionTotal} onToggleInspector={toggleInspector} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
-          <MessageList conversation={activeConversation} agents={status?.agents ?? []} userProfile={displayProfile} onToast={toast} />
+          <MessageList
+            conversation={activeConversation}
+            agents={status?.agents ?? []}
+            userProfile={displayProfile}
+            onToast={toast}
+            trailing={activeElicitations.length
+              ? <ElicitationInbox requests={activeElicitations} agents={status?.agents ?? []} onAnswer={(...args) => void answerElicitation(...args)} />
+              : null}
+            trailingKey={activeElicitations[0]?.requestId}
+          />
           <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
@@ -1092,7 +1102,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
-      <ElicitationInbox requests={elicitations} agents={status?.agents ?? []} onAnswer={(...args) => void answerElicitation(...args)} />
       <Toast message={toastMessage} />
     </div>
   );

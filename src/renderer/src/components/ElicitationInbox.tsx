@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { HelpCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
 import type { AcpEvent, AgentId } from "@shared/types";
 import { useI18n } from "../i18n";
@@ -43,10 +43,10 @@ function choicesOf(field: Field): Choice[] | null {
 }
 
 /**
- * A Harness may ask a structured question through ACP `elicitation/create`. The
- * answer stays in the room it belongs to; the panel shows one request at a time.
- * Choice questions render as numbered options plus the free-text companion Codex
- * adds for "none of the above".
+ * A Harness question shown inside the chat, where the answer belongs. Codex
+ * renders choices as `oneOf(const, title)` and adds a `_note` field for a custom
+ * answer, so both are handled here; the answer is sent back through the
+ * connection that asked it.
  */
 export function ElicitationInbox({ requests, agents, onAnswer }: Props) {
   const { t } = useI18n();
@@ -70,8 +70,7 @@ export function ElicitationInbox({ requests, agents, onAnswer }: Props) {
     const invalid = Object.entries(properties).find(([key, field]) => {
       const value = answer[key];
       if (isNoteField(key, field)) return false;
-      // A typed custom answer satisfies the question even without a chosen option;
-      // Codex treats the note alone as the reply.
+      // A typed custom answer satisfies the question even without a chosen option.
       const hasNote = noteFields.some(([noteKey, noteField]) =>
         (noteField._meta?.codex?.questionId === key || noteKey === `${key}_note`) && String(answer[noteKey] ?? "").trim());
       if (required.includes(key) && (value === undefined || value === "")) return !hasNote;
@@ -111,76 +110,70 @@ export function ElicitationInbox({ requests, agents, onAnswer }: Props) {
     });
   };
 
-  const genericMessage = request.message === "Codex needs your input to continue.";
-
-  return <div className="modal-backdrop elicitation-backdrop" role="presentation">
-    <section className="modal-panel elicitation-panel" role="dialog" aria-modal="true" aria-labelledby="elicitation-title">
-      <header className="modal-header">
-        <div>
-          <span className="eyebrow">{agentName}</span>
-          <h2 id="elicitation-title">{t("formRequestTitle", { name: agentName })}</h2>
-          {request.message && !genericMessage && <p>{request.message}</p>}
-        </div>
-      </header>
-      <div className="elicitation-fields">
-        {questionFields.map(([key, field]) => {
-          const label = typeof field.title === "string" && field.title.trim() ? field.title : key;
-          const value = answer[key];
-          const choices = choicesOf(field);
-          return <div key={key} className="elicitation-field">
-            <span className="elicitation-label">{label}{required.includes(key) && <b> *</b>}</span>
-            {field.description && <small>{field.description}</small>}
-            {choices
-              ? <div className="elicitation-options" role="radiogroup" aria-label={label}>
-                {choices.map((choice, index) => {
-                  const optionValue = String(choice.const ?? choice.title ?? "");
-                  const selected = String(value ?? "") === optionValue;
-                  return <button
-                    key={optionValue || index}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    className={`elicitation-option${selected ? " is-selected" : ""}`}
-                    onClick={() => update(key, optionValue)}
-                  >
-                    <span className="elicitation-option-index">{index + 1}</span>
-                    <span className="elicitation-option-copy">
-                      <b>{String(choice.title ?? optionValue)}</b>
-                      {typeof choice.description === "string" && choice.description && <small>{choice.description}</small>}
-                    </span>
-                  </button>;
-                })}
-              </div>
-              : field.type === "boolean"
-                ? <input type="checkbox" checked={Boolean(value)} onChange={(event) => update(key, event.target.checked)} />
-                : <input
-                  type={field.type === "number" || field.type === "integer" ? "number" : field.format === "date" ? "date" : "text"}
-                  min={field.minimum}
-                  max={field.maximum}
-                  minLength={field.minLength}
-                  maxLength={field.maxLength}
-                  placeholder={field.default == null ? "" : String(field.default)}
-                  value={String(value ?? "")}
-                  onChange={(event) => update(key, event.target.value)}
-                />}
-          </div>;
-        })}
-        {noteFields.map(([key]) => <label key={key} className="elicitation-note">
-          <Pencil size={12} />
-          <input
-            type="text"
-            placeholder={t("elicitationCustomAnswer")}
-            value={String(answer[key] ?? "")}
-            onChange={(event) => update(key, event.target.value)}
-          />
-        </label>)}
-        {errors[request.requestId] && <p className="elicitation-error" role="alert">{errors[request.requestId]}</p>}
-      </div>
-      <footer className="elicitation-footer">
-        <button type="button" className="secondary-button" onClick={() => onAnswer(request.requestId, "cancel")}>{t("cancel")}</button>
-        <button type="button" className="primary-button" onClick={submit}>{t("submit")}</button>
-      </footer>
-      {requests.length > 1 && <p className="elicitation-pending">{t("formPendingCount", { count: requests.length - 1 })}</p>}
-    </section>
-  </div>;
+  return <section className="question-card" aria-label={t("questionTitle")}>
+    <header className="question-header">
+      <span className="question-heading"><HelpCircle size={13} />{t("questionTitle")}</span>
+      <button type="button" className="question-close" aria-label={t("cancel")} title={t("cancel")} onClick={() => onAnswer(request.requestId, "cancel")}><X size={13} /></button>
+    </header>
+    <div className="question-body">
+      {request.message && request.message !== "Codex needs your input to continue." && <p className="question-desc">{request.message}</p>}
+      {questionFields.map(([key, field]) => {
+        const label = typeof field.title === "string" && field.title.trim() ? field.title : key;
+        const value = answer[key];
+        const choices = choicesOf(field);
+        return <div key={key} className="question-block">
+          <p className="question-text">{label}{required.includes(key) && <b> *</b>}</p>
+          {field.description && <small className="question-desc">{field.description}</small>}
+          {choices
+            ? <div className="elicitation-options" role="radiogroup" aria-label={label}>
+              {choices.map((choice, index) => {
+                const optionValue = String(choice.const ?? choice.title ?? "");
+                const selected = String(value ?? "") === optionValue;
+                return <button
+                  key={optionValue || index}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`elicitation-option${selected ? " is-selected" : ""}`}
+                  onClick={() => update(key, optionValue)}
+                >
+                  <span className="elicitation-option-index">{index + 1}</span>
+                  <span className="elicitation-option-copy">
+                    <b>{String(choice.title ?? optionValue)}</b>
+                    {typeof choice.description === "string" && choice.description && <small>{choice.description}</small>}
+                  </span>
+                </button>;
+              })}
+            </div>
+            : field.type === "boolean"
+              ? <input type="checkbox" checked={Boolean(value)} onChange={(event) => update(key, event.target.checked)} />
+              : <input
+                type={field.type === "number" || field.type === "integer" ? "number" : field.format === "date" ? "date" : "text"}
+                min={field.minimum}
+                max={field.maximum}
+                minLength={field.minLength}
+                maxLength={field.maxLength}
+                placeholder={field.default == null ? "" : String(field.default)}
+                value={String(value ?? "")}
+                onChange={(event) => update(key, event.target.value)}
+              />}
+        </div>;
+      })}
+      {noteFields.map(([key]) => <label key={key} className="elicitation-note">
+        <Pencil size={12} />
+        <input
+          type="text"
+          placeholder={t("elicitationCustomAnswer")}
+          value={String(answer[key] ?? "")}
+          onChange={(event) => update(key, event.target.value)}
+        />
+      </label>)}
+      {errors[request.requestId] && <p className="elicitation-error" role="alert">{errors[request.requestId]}</p>}
+    </div>
+    <footer className="question-footer">
+      <button type="button" className="secondary-button" onClick={() => onAnswer(request.requestId, "cancel")}>{t("formSkip")}</button>
+      <button type="button" className="primary-button" onClick={submit}>{t("send")}</button>
+    </footer>
+    {requests.length > 1 && <p className="question-pending">{t("formPendingCount", { count: requests.length - 1 })}</p>}
+  </section>;
 }

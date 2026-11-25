@@ -22,9 +22,12 @@ interface Props {
   agents: AgentConfiguration[];
   userProfile: UserProfile;
   onToast: (text: string) => void;
+  /** An interactive element (a Harness question) that belongs at the end of the chat. */
+  trailing?: ReactNode;
+  trailingKey?: string;
 }
 
-export function MessageList({ conversation, agents, userProfile, onToast }: Props) {
+export function MessageList({ conversation, agents, userProfile, onToast, trailing, trailingKey }: Props) {
   const { t, language } = useI18n();
   const [limit, setLimit] = useState(60);
   const [showJump, setShowJump] = useState(false);
@@ -48,7 +51,7 @@ export function MessageList({ conversation, agents, userProfile, onToast }: Prop
     previousRender.current = { roomId: conversation.id, count: visibleMessages.length };
     if (isNewMessage) viewport.scrollTo({ top: viewport.scrollHeight, behavior: "smooth" });
     else viewport.scrollTop = viewport.scrollHeight;
-  }, [conversation.id, visibleMessages.length, rendered.at(-1)?.text]);
+  }, [conversation.id, visibleMessages.length, rendered.at(-1)?.text, trailingKey]);
 
   const loadOlder = () => {
     const viewport = viewportRef.current;
@@ -89,6 +92,7 @@ export function MessageList({ conversation, agents, userProfile, onToast }: Prop
               {rendered.map((message) => <MessageRow key={message.id} message={message} agents={agents} userProfile={userProfile} onToast={onToast} />)}
             </div>
           )}
+          {trailing}
         </div>
       </div>
       {showJump && <button className="jump-latest" onClick={jumpToLatest}><ArrowDown size={14} />{t("jumpLatest")}</button>}
