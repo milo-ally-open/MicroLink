@@ -116,15 +116,14 @@ function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMe
         <div className="message-meta">
           <b>{isUser ? userProfile.name : agent.name}</b>
           <time>{formatTime(message.createdAt)}</time>
-          {message.state === "streaming" && <span className="streaming-label"><i />{t("generating")}</span>}
           {message.state !== "streaming" && message.text && <CopyButton text={message.text} onToast={onToast} className="message-copy" idleTitle={t("copyMessage")} copiedTitle={t("copiedMessage")} successToast={t("messageCopied")} />}
         </div>
-        <div className={`message-bubble ${isUser ? "user-bubble" : "agent-bubble"}`}>
+        {(message.text || message.attachments?.length) ? <div className={`message-bubble ${isUser ? "user-bubble" : "agent-bubble"}`}>
           {message.attachments?.length ? <div className="message-attachment-list">{message.attachments.map((attachment, index) => attachment.kind === "image"
             ? <ImageAttachment key={`${attachment.path}-${index}`} attachment={attachment} />
             : <div className="message-file-attachment" key={`${attachment.path}-${index}`}>{<FileText size={18} />}<span>{attachment.name}</span></div>)}</div> : null}
-          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} />, a: (props) => <MarkdownLink {...props} onToast={onToast} />, img: (props) => <MarkdownImage {...props} onToast={onToast} /> }}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : !message.attachments?.length ? <span className="thinking-dots"><i /><i /><i /></span> : null}
-        </div>
+          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} />, a: (props) => <MarkdownLink {...props} onToast={onToast} />, img: (props) => <MarkdownImage {...props} onToast={onToast} /> }}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : null}
+        </div> : null}
       </div>
       {isUser && <UserAvatar profile={userProfile} className="message-avatar user-avatar" />}
     </article>
