@@ -377,6 +377,8 @@ export interface DesktopApi {
   copyGeneratedImage(path: string): Promise<void>;
   startCommunication(): Promise<RuntimeStatus["communicationMcp"]>;
   setZoomLevel(level: number): void;
+  /** Keeps the native window frame (title bar) in step with the shell theme. */
+  setTheme(theme: "light" | "dark"): void;
   chooseWorkspaceFolders(): Promise<string[] | null>;
   onEvent(listener: (event: AcpEvent) => void): () => void;
   respondPermission(approvalId: string, optionId: string): Promise<void>;

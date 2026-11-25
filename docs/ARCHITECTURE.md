@@ -87,6 +87,8 @@ React renderer
 
 renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、日语和英语。添加界面文案时应同时补齐三种语言，避免页面混用语言。用户选择的语言保存在 SQLite。
 
+深色模式是把整套浅色设计整体 `filter: invert(1)`，因此新增界面元素时按浅色配色书写即可，不要再单独写深色分支。唯一的例外是内嵌网页：`.browser-page` 会再反转一次，把浏览器内容还原成网页自己的颜色，否则整个页面会被反成负片。主题切换时 renderer 通过 `IPC.setTheme` 通知主进程，由 `nativeTheme.themeSource` 驱动 Windows 标题栏和系统对话框，避免原生窗口条与界面出现色差；`color-scheme: light` 则保证表单控件仍按被反转的浅色设计渲染。
+
 ## 主要代码入口
 
 - `src/main/index.ts`：Electron 启动、user data 路径、主窗口生命周期。

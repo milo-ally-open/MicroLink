@@ -203,6 +203,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   useEffect(() => {
     localStorage.setItem("microlink.theme", theme);
+    window.microlink?.setTheme(theme);
   }, [theme]);
 
   useEffect(() => {

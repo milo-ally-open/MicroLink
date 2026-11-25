@@ -42,6 +42,9 @@ const api: DesktopApi = {
   setZoomLevel: (level: number) => {
     if (Number.isFinite(level)) webFrame.setZoomLevel(Math.max(-5, Math.min(5, level)));
   },
+  setTheme: (theme: "light" | "dark") => {
+    if (theme === "light" || theme === "dark") ipcRenderer.send(IPC.setTheme, theme);
+  },
   chooseWorkspaceFolders: () => ipcRenderer.invoke(IPC.chooseWorkspaceFolders),
   respondPermission: (approvalId: string, optionId: string) => ipcRenderer.invoke(IPC.respondPermission, approvalId, optionId),
   onEvent: (listener: (event: AcpEvent) => void) => {

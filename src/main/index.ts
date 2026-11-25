@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, nativeTheme, protocol, shell } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, shell } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -121,6 +121,18 @@ if (!app.isPackaged) {
   app.setPath("userData", userDataPath);
 }
 
+/**
+ * The shell renders dark mode by inverting its light design, which a native
+ * window frame cannot follow. Mirror the shell theme into the native theme so
+ * Windows paints the title bar and its caption buttons in the same shade.
+ */
+function applyWindowTheme(theme: "light" | "dark"): void {
+  nativeTheme.themeSource = theme;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setBackgroundColor(theme === "dark" ? "#0b0b0a" : "#f7f7f5");
+  }
+}
+
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1480,
@@ -217,12 +229,13 @@ function createWindow(): void {
 }
 
 Menu.setApplicationMenu(null);
+ipcMain.on(IPC.setTheme, (_event, theme: unknown) => {
+  if (theme === "light" || theme === "dark") applyWindowTheme(theme);
+});
 
 app.whenReady().then(async () => {
-  // The shell's light/dark theme is a CSS inversion, not a native theme. Keep
-  // embedded pages in light mode so the shell's inversion renders them
-  // consistently instead of inverting an already-dark page.
-  nativeTheme.themeSource = "light";
+  // The renderer reports the persisted shell theme over `IPC.setTheme`; the
+  // native frame, dialogs and embedded pages follow it from there.
   console.info("MicroLink Electron main ready.");
   protocol.handle("microlink-image", async (request) => {
     try {

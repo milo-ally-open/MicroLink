@@ -94,14 +94,16 @@ export function BrowserPanel({ url, code, onNavigate }: Props) {
         }}>{copied ? t("copiedLoginCode") : <><Copy size={11} />{t("copyLoginCode")}</>}</button>
       </div>}
       {url
-        ? <WebView
-          key={url}
-          ref={viewRef}
-          className="browser-webview"
-          src={url}
-          useragent={CHROME_USER_AGENT}
-          allowpopups="true"
-        />
+        ? <div className="browser-page">
+          <WebView
+            key={url}
+            ref={viewRef}
+            className="browser-webview"
+            src={url}
+            useragent={CHROME_USER_AGENT}
+            allowpopups="true"
+          />
+        </div>
         : <div className="browser-start">
           <span className="browser-start-mark"><Compass size={30} /></span>
           <h3>{t("browserStartTitle")}</h3>
