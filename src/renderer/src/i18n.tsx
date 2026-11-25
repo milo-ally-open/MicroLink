@@ -134,7 +134,22 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     allowOnce: "允许这一次",
     allowForSession: "本会话允许",
     rejectOnce: "拒绝",
-    permissionSessionGranted: "已允许本会话写入此目录"
+    permissionAllowedOnce: "已允许一次",
+    permissionAllowedSession: "已允许本会话",
+    permissionDenied: "已拒绝",
+    permissionCancelled: "已取消",
+    permissionAuditSource: "来源：{source}",
+    permissionSessionGranted: "已允许本会话写入此目录",
+    permissionHeading: "文件权限",
+    permissionScopeLabel: "可写范围",
+    permissionScopeAll: "全部工作区目录",
+    permissionScopePrimary: "仅主工作目录",
+    permissionReadOnlyLabel: "只读目录（MicroLink 拒绝写入）",
+    permissionReadOnlyHelp: "只约束 MicroLink 代理的文件写入；Harness 自己的工具仍由 Harness 管理。",
+    permissionHarnessNote: "Harness 工具的文件访问由 Harness 执行，MicroLink 只负责会话声明与审批呈现。",
+    permissionReadOnlyCount: "{count} 个只读目录",
+    slashPermissionTitle: "文件权限",
+    slashPermissionDescription: "查看并切换 Agent 的文件权限"
   },
   en: {
     workspaceScopeHint: "The primary folder is declared as the ACP session directory. Whether the other folders are declared or reachable depends on the Harness's capabilities and policy; MicroLink does not treat them as granted.",
@@ -143,7 +158,22 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     allowOnce: "Allow once",
     allowForSession: "Allow for this session",
     rejectOnce: "Reject",
-    permissionSessionGranted: "Writes to this folder are allowed for this session"
+    permissionAllowedOnce: "Allowed once",
+    permissionAllowedSession: "Allowed for this session",
+    permissionDenied: "Denied",
+    permissionCancelled: "Cancelled",
+    permissionAuditSource: "Source: {source}",
+    permissionSessionGranted: "Writes to this folder are allowed for this session",
+    permissionHeading: "File permissions",
+    permissionScopeLabel: "Writable scope",
+    permissionScopeAll: "All workspace folders",
+    permissionScopePrimary: "Primary folder only",
+    permissionReadOnlyLabel: "Read-only folders (MicroLink refuses writes)",
+    permissionReadOnlyHelp: "Applies only to file writes MicroLink performs. Harness tools remain governed by the Harness.",
+    permissionHarnessNote: "Harness tools access files under the Harness's own policy; MicroLink only declares the session scope and presents approvals.",
+    permissionReadOnlyCount: "{count} read-only folders",
+    slashPermissionTitle: "File permissions",
+    slashPermissionDescription: "Review and switch each Agent's file permissions"
   },
   ja: {
     workspaceScopeHint: "主フォルダーは ACP セッションのディレクトリとして宣言されます。他のフォルダーを宣言できるか、アクセスできるかは Harness の機能とポリシー次第で、MicroLink は許可済みとは扱いません。",
@@ -152,7 +182,22 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     allowOnce: "今回のみ許可",
     allowForSession: "このセッション中は許可",
     rejectOnce: "拒否",
-    permissionSessionGranted: "このフォルダーへの書き込みはこのセッション中許可されています"
+    permissionAllowedOnce: "今回のみ許可しました",
+    permissionAllowedSession: "このセッション中は許可しました",
+    permissionDenied: "拒否しました",
+    permissionCancelled: "キャンセルしました",
+    permissionAuditSource: "ソース: {source}",
+    permissionSessionGranted: "このフォルダーへの書き込みはこのセッション中許可されています",
+    permissionHeading: "ファイル権限",
+    permissionScopeLabel: "書き込み可能な範囲",
+    permissionScopeAll: "ワークスペースの全フォルダー",
+    permissionScopePrimary: "メインフォルダーのみ",
+    permissionReadOnlyLabel: "読み取り専用フォルダー（MicroLink は書き込みを拒否）",
+    permissionReadOnlyHelp: "MicroLink が代行するファイル書き込みにのみ適用されます。Harness ツールは Harness が管理します。",
+    permissionHarnessNote: "Harness ツールのファイルアクセスは Harness が実行し、MicroLink はセッションの宣言と承認の表示のみを担当します。",
+    permissionReadOnlyCount: "読み取り専用 {count} 件",
+    slashPermissionTitle: "ファイル権限",
+    slashPermissionDescription: "各 Agent のファイル権限を確認・切り替え"
   }
 };
 

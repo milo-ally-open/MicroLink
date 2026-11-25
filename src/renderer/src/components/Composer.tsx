@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, Square, Users, X } from "lucide-react";
+import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, ShieldAlert, Square, Users, X } from "lucide-react";
 import type { AgentConfiguration, AgentId, AttachmentReference, HarnessCapabilityProfile, HarnessId } from "@shared/types";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
@@ -20,6 +20,7 @@ interface Props {
   onEditAgent: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
   onStartCommunication: () => Promise<Extract<SlashCommandResult, { command: "communicate" }>>;
+  onSetAgentPermission: (agentId: AgentId, scope: "primary-only" | "all-folders") => Promise<void>;
 }
 
 const MAX_ATTACHMENTS = 10;
@@ -32,11 +33,12 @@ interface PendingAttachment extends AttachmentReference {
   byteSize: number;
 }
 
-export type SlashCommandName = "harness" | "agents" | "communicate";
+export type SlashCommandName = "harness" | "agents" | "communicate" | "permission";
 export type SlashHarnessAgent = Pick<AgentConfiguration, "id" | "harnessId" | "name" | "avatar">;
 export type SlashCommandResult =
   | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
+  | { command: "permission"; agents: Array<{ id: AgentId; name: string; scope: "primary-only" | "all-folders"; readOnlyFolders: string[] }> }
   | { command: "communicate"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
 interface SlashCommandPanelState {
   command: SlashCommandName;
@@ -48,10 +50,11 @@ interface SlashCommandPanelState {
 const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; icon: typeof Server }> = [
   { name: "harness", descriptionKey: "slashHarnessDescription", icon: Server },
   { name: "agents", descriptionKey: "slashAgentsDescription", icon: Users },
+  { name: "permission", descriptionKey: "slashPermissionDescription", icon: ShieldAlert },
   { name: "communicate", descriptionKey: "slashCommunicateDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication }: Props) {
+export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -337,7 +340,7 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
   return (
     <div className="composer-dock">
       <div className="composer-card">
-        {commandPanel && <SlashCommandInfoPanel panel={commandPanel} onClose={() => { slashRequestId.current += 1; setCommandPanel(null); }} onAgentClick={editAgentFromPanel} onOpenHarnessSettings={onOpenHarnessSettings} onStartCommunication={startCommunicationFromPanel} />}
+        {commandPanel && <SlashCommandInfoPanel panel={commandPanel} onClose={() => { slashRequestId.current += 1; setCommandPanel(null); }} onAgentClick={editAgentFromPanel} onOpenHarnessSettings={onOpenHarnessSettings} onStartCommunication={startCommunicationFromPanel} onSetAgentPermission={async (agentId, scope) => { await onSetAgentPermission(agentId, scope); runSlashCommand("permission"); }} />}
         {attachments.length > 0 && <div className="image-attachment-list">{attachments.map((attachment) => <div className="image-attachment" key={attachment.id} title={attachment.path}>
           {attachment.previewUrl ? <img src={attachment.previewUrl} alt={attachment.name} /> : attachment.kind === "image" ? <FileImage className="attachment-file-symbol" size={19} /> : <FileText className="attachment-file-symbol" size={19} />}
           <span>{attachment.name}</span>
@@ -406,20 +409,21 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
   );
 }
 
-function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSettings, onStartCommunication }: {
+function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: {
   panel: SlashCommandPanelState;
   onClose: () => void;
   onAgentClick: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
   onStartCommunication: () => void;
+  onSetAgentPermission: (agentId: AgentId, scope: "primary-only" | "all-folders") => Promise<void>;
 }) {
   const { t } = useI18n();
-  const title = panel.command === "harness" ? t("slashHarnessTitle") : panel.command === "agents" ? t("slashAgentsTitle") : t("communication");
+  const title = panel.command === "harness" ? t("slashHarnessTitle") : panel.command === "agents" ? t("slashAgentsTitle") : panel.command === "permission" ? t("slashPermissionTitle") : t("communication");
   const result = panel.result;
   return (
     <section className="slash-info-panel" aria-live="polite" aria-label={title}>
       <header className="slash-info-header">
-        <span className="slash-info-symbol">{panel.command === "harness" ? <Server size={16} /> : panel.command === "agents" ? <Users size={16} /> : <Share2 size={16} />}</span>
+        <span className="slash-info-symbol">{panel.command === "harness" ? <Server size={16} /> : panel.command === "agents" ? <Users size={16} /> : panel.command === "permission" ? <ShieldAlert size={16} /> : <Share2 size={16} />}</span>
         <div><small>{t("settings")}</small><h3>{title}</h3></div>
         <button type="button" className="icon-button slash-info-close" onClick={onClose} aria-label={t("closePanel")}><X size={15} /></button>
       </header>
@@ -442,6 +446,16 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
             </button>)}</div> : <div className="slash-no-agents">{t("noAgents")}</div>}
           </section>)}
         </div>
+      ) : result?.command === "permission" ? (
+        <div className="slash-harness-groups">
+          {result.agents.map((agent) => <section className="slash-harness-group" key={agent.id}>
+            <header>
+              <span className="slash-harness-title"><b>{agent.name}</b><small>{agent.scope === "primary-only" ? t("permissionScopePrimary") : t("permissionScopeAll")} · {t("permissionReadOnlyCount", { count: agent.readOnlyFolders.length })}</small></span>
+            </header>
+            <button type="button" className="secondary-button" onClick={() => void onSetAgentPermission(agent.id, agent.scope === "primary-only" ? "all-folders" : "primary-only")}>{agent.scope === "primary-only" ? t("permissionScopeAll") : t("permissionScopePrimary")}</button>
+          </section>)}
+          <p className="slash-permission-note">{t("permissionHarnessNote")}</p>
+        </div>
       ) : result?.command === "communicate" ? (
         <div className="slash-communication-body">
           <div className={`slash-mcp-status ${result.running ? "is-running" : "is-stopped"}`}>
@@ -458,7 +472,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
           <button type="button" className="secondary-button slash-mcp-start" onClick={onStartCommunication}>{result.running ? t("refreshStatus") : t("startMcp")}</button>
         </div>
       ) : null}
-      <footer className="slash-info-footer"><span>/harness</span><span>/agents</span><span>/communicate</span><small>{t("closePanelHint")}</small></footer>
+      <footer className="slash-info-footer"><span>/harness</span><span>/agents</span><span>/permission</span><span>/communicate</span><small>{t("closePanelHint")}</small></footer>
     </section>
   );
 }

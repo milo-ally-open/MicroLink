@@ -1051,3 +1051,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .welcome-greeting h1 { font-size: clamp(25px, 8vw, 36px); }
   .chat-stage.is-empty .composer-card { min-height: 117px; }
 }
+
+/* Agent file permissions (shared by the Agent dialog and /permission). */
+.permission-scope-picker { display: flex; gap: 7px; margin: 0 0 10px; }
+.permission-scope-picker button { flex: 1; padding: 8px 10px; color: #5d5d58; background: #fafaf8; border: 1px solid #e3e3df; border-radius: 7px; font-size: 9px; cursor: pointer; }
+.permission-scope-picker button.selected { color: #1f1f1e; background: #f0f0ec; border-color: #c9c9c2; font-weight: 600; }
+.permission-readonly-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; padding: 8px 10px; background: #fafaf8; border: 1px solid #ecece8; border-radius: 7px; }
+.permission-readonly-option { display: flex; align-items: center; gap: 8px; color: #4c4c48; font-size: 9px; }
+.permission-readonly-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.permission-harness-note { display: block; color: #8d8d87; font-size: 8px; line-height: 1.6; }
+.slash-permission-note { margin: 6px 0 0; color: #8d8d87; font-size: 8px; line-height: 1.6; }

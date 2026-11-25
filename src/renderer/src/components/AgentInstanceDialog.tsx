@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
-import type { AgentCapabilitySettings, AgentConfiguration, AgentModelCatalog, AgentUpdate, HarnessExtensionInventory, HarnessId, ReasoningEffort } from "@shared/types";
+import type { AgentCapabilitySettings, AgentConfiguration, AgentModelCatalog, AgentPermissionProfile, AgentUpdate, HarnessExtensionInventory, HarnessId, ReasoningEffort } from "@shared/types";
 import { defaultCapabilitiesFor } from "@shared/agentCapabilities";
 import { AgentAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
@@ -14,11 +14,12 @@ interface Props {
   agentToEdit: AgentConfiguration | null;
   baseAgent: AgentConfiguration | null;
   existingCount: number;
+  workspaceFolders: string[];
   onClose: () => void;
   onConfirm: (agent: AgentUpdate) => Promise<void>;
 }
 
-export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAgent, existingCount, onClose, onConfirm }: Props) {
+export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAgent, existingCount, workspaceFolders, onClose, onConfirm }: Props) {
   const { t } = useI18n();
   const sourceAgent = mode === "edit" ? agentToEdit : baseAgent;
   const [name, setName] = useState("");
@@ -29,6 +30,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   const [instructions, setInstructions] = useState("");
   const [avatar, setAvatar] = useState("");
   const [capabilities, setCapabilities] = useState<AgentCapabilitySettings>(() => defaultCapabilitiesFor("generic"));
+  const [permission, setPermission] = useState<AgentPermissionProfile>(() => ({ scope: "all-folders", readOnlyFolders: [] }));
   const [extensionInventory, setExtensionInventory] = useState<HarnessExtensionInventory | null>(null);
   const [avatarError, setAvatarError] = useState("");
   const [error, setError] = useState("");
@@ -86,6 +88,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     setInstructions(sourceAgent.instructions);
     setAvatar(mode === "edit" ? sourceAgent.avatar ?? "" : "");
     setCapabilities(sourceAgent.capabilities ?? defaultCapabilitiesFor(sourceAgent.harnessProfile));
+    setPermission(sourceAgent.permission ?? { scope: "all-folders", readOnlyFolders: [] });
     setAvatarError("");
     setError("");
     modelCatalogRequest.current += 1;
@@ -136,7 +139,8 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
         avatar,
         model: model.trim(),
         reasoningEffort,
-        capabilities
+        capabilities,
+        permission
       });
       onClose();
     } catch (reason) {
@@ -173,6 +177,31 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
           <label className="instance-model-field"><span>{t("agentModelId")}</span><input value={model} onChange={(event) => setModel(event.target.value)} onBlur={(event) => { if (sourceAgent.harnessProfile === "deepseek" && sourceAgent.configured) void refreshModelCatalog(sourceAgent.id, event.currentTarget.value); }} maxLength={180} spellCheck={false} placeholder={t("inheritHarnessModel")} /></label>
           <ReasoningEffortField profile={sourceAgent.harnessProfile} agentId={sourceAgent.id} value={reasoningEffort} catalog={modelCatalog} loading={modelCatalogLoading} onChange={setReasoningEffort} className="instance-model-field" />
           <label className="instance-prompt-field"><span>{t("instructions")} <small>{t("variables")}</small></span><textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} rows={8} maxLength={20000} spellCheck={false} /></label>
+          <section className="agent-settings-section permission-settings-section" aria-labelledby={`permission-section-${sourceAgent.id}`}>
+            <div className="agent-settings-section-heading">
+              <div><span className="section-eyebrow">{t("permissionHeading")}</span><h3 id={`permission-section-${sourceAgent.id}`}>{t("permissionHeading")}</h3><p>{t("permissionReadOnlyHelp")}</p></div>
+            </div>
+            <div className="permission-scope-picker" role="group" aria-label={t("permissionScopeLabel")}>
+              <button type="button" className={permission.scope === "all-folders" ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, scope: "all-folders" }))}>{t("permissionScopeAll")}</button>
+              <button type="button" className={permission.scope === "primary-only" ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, scope: "primary-only" }))}>{t("permissionScopePrimary")}</button>
+            </div>
+            {workspaceFolders.length > 1 && <div className="permission-readonly-list">
+              <small>{t("permissionReadOnlyLabel")}</small>
+              {workspaceFolders.map((folder) => <label key={folder} className="permission-readonly-option">
+                <input type="checkbox" checked={permission.readOnlyFolders.includes(folder)} onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setPermission((current) => ({
+                    ...current,
+                    readOnlyFolders: checked
+                      ? [...new Set([...current.readOnlyFolders, folder])]
+                      : current.readOnlyFolders.filter((entry) => entry !== folder)
+                  }));
+                }} />
+                <span title={folder}>{folder}</span>
+              </label>)}
+            </div>}
+            <small className="permission-harness-note">{t("permissionHarnessNote")}</small>
+          </section>
           <AgentCapabilitiesEditor profile={sourceAgent.harnessProfile} value={capabilities} inventory={extensionInventory} onChange={setCapabilities} />
           {error && <div className="form-error instance-form-error">{error}</div>}
         </div>

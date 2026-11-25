@@ -18,8 +18,8 @@ import { AcpConnection } from "./AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./AgentAuthenticationManager";
 import {
   agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, isAgentId, isCodexReasoningEffort,
-  isHarnessId, isReasoningEffort, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions, type AgentTemplate,
-  type StoredAgent
+  isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
+  type AgentTemplate, type StoredAgent
 } from "./HarnessRegistry";
 import { AgentCommunicationServer, type CommunicationAgent } from "./AgentCommunicationServer";
 import { AppDatabase } from "../AppDatabase";
@@ -105,7 +105,8 @@ function agentConfigurationSignature(agent: AgentDefinition): string {
     isDefault: agent.isDefault,
     model: agent.model,
     reasoningEffort: agent.reasoningEffort ?? "",
-    capabilities: agent.capabilities ?? null
+    capabilities: agent.capabilities ?? null,
+    permission: agent.permission ?? null
   });
 }
 
@@ -513,6 +514,14 @@ export class AcpManager {
         throw new Error("底层模型 ID 必须是单行文本，最多 180 个字符。");
       }
       if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (profile === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
+      if (update.permission !== undefined) {
+        const permission = update.permission;
+        if (!permission || (permission.scope !== "primary-only" && permission.scope !== "all-folders")) throw new Error("Agent 文件权限范围无效。");
+        if (!Array.isArray(permission.readOnlyFolders) || permission.readOnlyFolders.length > 32 ||
+          permission.readOnlyFolders.some((folder) => typeof folder !== "string" || !folder.trim() || folder.length > 4096)) {
+          throw new Error("Agent 只读目录配置无效。");
+        }
+      }
       if (update.capabilities !== undefined) {
         const allowed = AGENT_CAPABILITY_OPTIONS[profile];
         if (!update.capabilities || !["preset", "custom"].includes(update.capabilities.mode)) throw new Error("Agent 能力配置无效。");
@@ -550,7 +559,8 @@ export class AcpManager {
         isDefault: Boolean(update.isDefault),
         model: update.model.trim(),
         reasoningEffort: update.reasoningEffort ?? old?.reasoningEffort ?? base.reasoningEffort ?? "",
-        capabilities: capabilitiesForHarness(update.capabilities ?? old?.capabilities, harness)
+        capabilities: capabilitiesForHarness(update.capabilities ?? old?.capabilities, harness),
+        permission: normalizeAgentPermission(update.permission ?? old?.permission)
       });
     }
     for (const [id, current] of this.agentSettings) {

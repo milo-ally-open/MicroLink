@@ -6,6 +6,14 @@ interface PendingPermission {
   resolve: (optionId: string) => void;
 }
 
+function decisionOf(optionId: string, option: PermissionOption | undefined): "allow" | "session" | "deny" | "cancelled" {
+  if (optionId === "cancelled") return "cancelled";
+  if (option?.kind === "allow_session") return "session";
+  if (option?.kind?.startsWith("allow")) return "allow";
+  if (option?.kind?.startsWith("reject")) return "deny";
+  return optionId.startsWith("allow") ? "allow" : "deny";
+}
+
 export class PermissionService {
   private pending = new Map<string, PendingPermission>();
 
@@ -23,9 +31,11 @@ export class PermissionService {
   answer(approvalId: string, optionId: string): void {
     const pending = this.pending.get(approvalId);
     if (!pending) throw new Error("该权限请求已失效。");
-    const valid = pending.event.options.some((option: PermissionOption) => option.optionId === optionId);
+    const option = pending.event.options.find((candidate: PermissionOption) => candidate.optionId === optionId);
+    const valid = Boolean(option);
     if (!valid && optionId !== "cancelled") throw new Error("无效的权限选项。");
     this.pending.delete(approvalId);
+    this.emitResult(pending.event, optionId, option);
     pending.resolve(optionId);
   }
 
@@ -33,6 +43,7 @@ export class PermissionService {
     for (const [approvalId, pending] of this.pending) {
       if (pending.event.agentId !== agentId) continue;
       this.pending.delete(approvalId);
+      this.emitResult(pending.event, "cancelled", undefined);
       pending.resolve("cancelled");
     }
   }
@@ -41,6 +52,7 @@ export class PermissionService {
     for (const [approvalId, pending] of this.pending) {
       if (pending.event.roomId !== roomId) continue;
       this.pending.delete(approvalId);
+      this.emitResult(pending.event, "cancelled", undefined);
       pending.resolve("cancelled");
     }
   }
@@ -48,7 +60,24 @@ export class PermissionService {
   cancelAll(): void {
     for (const [approvalId, pending] of this.pending) {
       this.pending.delete(approvalId);
+      this.emitResult(pending.event, "cancelled", undefined);
       pending.resolve("cancelled");
     }
+  }
+
+  /** Audit trail: the renderer persists this as an activity record. */
+  private emitResult(event: PermissionRequestEvent, optionId: string, option: PermissionOption | undefined): void {
+    this.emit({
+      type: "permission_result",
+      roomId: event.roomId,
+      agentId: event.agentId,
+      approvalId: event.approvalId,
+      source: event.source,
+      scope: option?.kind === "allow_session" ? "session" : event.scope,
+      decision: decisionOf(optionId, option),
+      title: event.title,
+      target: event.description,
+      at: Date.now()
+    });
   }
 }

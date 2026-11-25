@@ -69,6 +69,47 @@ process.stderr.write("Error: Cannot find module './missing-adapter.js'\\n");
 process.exit(1);
 `);
 
+// Drives client-side file writes so the session-grant state machine is exercised.
+writeFileSync(path.join(fixturesDir, "write-acp.cjs"), `
+const fs = require("node:fs");
+const path = require("node:path");
+const readline = require("node:readline");
+const logFile = process.env.WRITE_LOG;
+const dir = process.env.WRITE_DIR;
+const rl = readline.createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const log = (entry) => fs.appendFileSync(logFile, JSON.stringify(entry) + "\\n");
+let nextId = 100;
+const files = ["one.txt", "two.txt", "three.txt"];
+let index = 0;
+function writeNext() {
+  if (index >= files.length) return log({ done: true });
+  const file = files[index++];
+  const id = nextId++;
+  log({ request: id, file });
+  send({ jsonrpc: "2.0", id, method: "fs/write_text_file", params: { sessionId: "write-session", path: path.join(dir, file), content: file } });
+}
+rl.on("line", (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.id !== undefined && !message.method) {
+    log({ response: message.id, error: message.error || null });
+    if (message.id >= 100) writeNext();
+    return;
+  }
+  if (message.id === undefined) return;
+  if (message.method === "initialize") {
+    return send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: 1, authMethods: [], agentCapabilities: {} } });
+  }
+  if (message.method === "session/new") {
+    send({ jsonrpc: "2.0", id: message.id, result: { sessionId: "write-session" } });
+    setTimeout(writeNext, 100);
+    return;
+  }
+  send({ jsonrpc: "2.0", id: message.id, result: {} });
+});
+`);
+
 // Records every request so the checks can assert what MicroLink actually declared.
 writeFileSync(path.join(fixturesDir, "scope-acp.cjs"), `
 const fs = require("node:fs");
@@ -131,7 +172,7 @@ const { AgentCommunicationServer } = require(path.join(libDir, "main", "services
 const workspace = new WorkspaceService(root);
 
 function createConnection(script, events, options = {}) {
-  const permissions = new PermissionService(() => undefined);
+  const permissions = new PermissionService((event) => events.push(event));
   const communication = new AgentCommunicationServer({ listAgents: () => [], sendMessage: async () => ({ messageId: "x" }) });
   const connection = new AcpConnection(
     {
@@ -148,6 +189,7 @@ function createConnection(script, events, options = {}) {
       model: "",
       reasoningEffort: "",
       capabilities: { mode: "custom", tools: [], mcpServers: [], mcpTools: {}, skills: [], plugins: [] },
+      permission: options.permission ?? { scope: "all-folders", readOnlyFolders: [] },
       configured: true,
       setupHint: ""
     },
@@ -159,7 +201,7 @@ function createConnection(script, events, options = {}) {
     (event) => events.push(event),
     { ...process.env }
   );
-  return { connection, communication };
+  return { connection, communication, permissions };
 }
 
 const marker = path.join(workDir, "attempts.txt");
@@ -260,6 +302,111 @@ check("an advertised capability declares the remaining folders instead", async (
     assert.doesNotMatch(text, /没有通过 ACP 声明/, "nothing should remain undeclared when the capability is advertised");
   } finally {
     delete process.env.SCOPE_MODE;
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
+check("a session grant covers later client writes in the same folder", async () => {
+  const logFile = path.join(workDir, "write-log.jsonl");
+  const targetDir = path.join(workDir, "write-target");
+  rmSync(logFile, { force: true });
+  rmSync(targetDir, { recursive: true, force: true });
+  mkdirSync(targetDir, { recursive: true });
+  process.env.WRITE_LOG = logFile;
+  process.env.WRITE_DIR = targetDir;
+  const events = [];
+  const { connection, communication, permissions } = createConnection("write-acp.cjs", events, {
+    workspace: new WorkspaceService(targetDir)
+  });
+  try {
+    await connection.start();
+    const answered = new Set();
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      for (const request of events.filter((event) => event.type === "permission_request" && !answered.has(event.approvalId))) {
+        answered.add(request.approvalId);
+        permissions.answer(request.approvalId, "allow-session");
+      }
+      const log = existsSync(logFile) ? readFileSync(logFile, "utf8") : "";
+      if (log.includes('"done":true')) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const requests = events.filter((event) => event.type === "permission_request");
+    assert.equal(requests.length, 1, "the session grant should suppress later prompts");
+    assert.equal(requests[0].source, "client-fs");
+    const result = events.find((event) => event.type === "permission_result");
+    assert.equal(result?.decision, "session");
+    assert.equal(result?.source, "client-fs");
+    for (const file of ["one.txt", "two.txt", "three.txt"]) {
+      assert.equal(readFileSync(path.join(targetDir, file), "utf8"), file, `${file} should be written`);
+    }
+  } finally {
+    delete process.env.WRITE_LOG;
+    delete process.env.WRITE_DIR;
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
+check("primary-only scope suppresses extra folders even when the capability exists", async () => {
+  const logFile = path.join(workDir, "scope-primary.jsonl");
+  rmSync(logFile, { force: true });
+  process.env.SCOPE_LOG = logFile;
+  process.env.SCOPE_MODE = "additional";
+  const secondary = path.join(root, "out");
+  const events = [];
+  const { connection, communication } = createConnection("scope-acp.cjs", events, {
+    workspace: new WorkspaceService([root, secondary]),
+    instructions: "Scope:\n{{workspace_folders}}",
+    permission: { scope: "primary-only", readOnlyFolders: [] }
+  });
+  try {
+    await connection.start();
+    assert.equal(connection.getCapabilities().additionalDirectories, true);
+    await connection.prompt("hello");
+    const log = readFileSync(logFile, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const created = log.find((entry) => entry.method === "session/new");
+    assert.equal(created.params.additionalDirectories, undefined, "the Agent policy must win over the capability");
+    const prompted = log.find((entry) => entry.method === "session/prompt");
+    assert.match(prompted.params.prompt[0].text, /没有通过 ACP 声明/, "extra folders stay undeclared for primary-only Agents");
+  } finally {
+    delete process.env.SCOPE_MODE;
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
+check("read-only folders are refused before the user is asked", async () => {
+  const logFile = path.join(workDir, "write-readonly.jsonl");
+  const targetDir = path.join(workDir, "readonly-target");
+  rmSync(logFile, { force: true });
+  rmSync(targetDir, { recursive: true, force: true });
+  mkdirSync(targetDir, { recursive: true });
+  process.env.WRITE_LOG = logFile;
+  process.env.WRITE_DIR = targetDir;
+  const events = [];
+  const { connection, communication } = createConnection("write-acp.cjs", events, {
+    workspace: new WorkspaceService(targetDir),
+    permission: { scope: "all-folders", readOnlyFolders: [targetDir] }
+  });
+  try {
+    await connection.start();
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      const log = existsSync(logFile) ? readFileSync(logFile, "utf8") : "";
+      if (log.includes('"done":true')) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert.equal(events.filter((event) => event.type === "permission_request").length, 0, "a policy denial must not become a prompt");
+    const denials = events.filter((event) => event.type === "permission_result" && event.decision === "deny");
+    assert.ok(denials.length >= 1, "the policy denial should be recorded");
+    for (const file of ["one.txt", "two.txt", "three.txt"]) {
+      assert.equal(existsSync(path.join(targetDir, file)), false, `${file} must not be written`);
+    }
+  } finally {
+    delete process.env.WRITE_LOG;
+    delete process.env.WRITE_DIR;
     connection.dispose();
     communication.dispose();
   }

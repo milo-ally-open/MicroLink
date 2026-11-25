@@ -264,7 +264,8 @@ export class AcpConnection {
         this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.agentId, tools);
       }
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
-      this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
+      const allowAdditionalDirectories = Boolean(session.additionalDirectories) && this.agent.permission?.scope !== "primary-only";
+      this.declaredScope = declareSessionScope(this.workspace.paths, allowAdditionalDirectories);
       const created = await this.request("session/new", {
         cwd: this.declaredScope.cwd,
         ...(this.declaredScope.additionalDirectories.length
@@ -329,6 +330,27 @@ export class AcpConnection {
         this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: "Agent 输出中出现了无效 JSON-RPC 消息。" });
       }
     }
+  }
+
+  /**
+   * Per-Agent policy for MicroLink's own file bridge. Harness tools are not
+   * affected: their filesystem policy stays with the Harness.
+   */
+  private clientWriteDenial(target: string): string {
+    const permission = this.agent.permission;
+    if (!permission) return "";
+    const resolved = path.resolve(target);
+    if (permission.scope === "primary-only") {
+      const relative = path.relative(path.resolve(this.workspace.path), resolved);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) return "该 Agent 的权限只允许写入主工作目录。";
+    }
+    for (const folder of permission.readOnlyFolders) {
+      const relative = path.relative(path.resolve(folder), resolved);
+      if (relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))) {
+        return `该目录被 Agent 权限标记为只读：${this.workspace.displayPath(folder)}`;
+      }
+    }
+    return "";
   }
 
   /** A session grant covers the granted directory and its descendants. */
@@ -425,6 +447,23 @@ export class AcpConnection {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
       if (typeof params.content !== "string") throw new Error("写入内容必须是文本。");
       const target = String(params.path ?? "");
+      const denial = this.clientWriteDenial(target);
+      if (denial) {
+        this.emit({
+          type: "permission_result",
+          roomId: this.roomId,
+          agentId: this.agentId,
+          approvalId: "policy-" + randomUUID(),
+          source: "client-fs",
+          scope: "once",
+          decision: "deny",
+          title: denial,
+          target: this.workspace.displayPath(target),
+          at: Date.now()
+        });
+        this.respondError(message.id!, -32000, denial);
+        return;
+      }
       if (this.hasSessionWriteGrant(target)) {
         await this.workspace.writeTextFile(target, params.content);
         this.respond(message.id!, {});

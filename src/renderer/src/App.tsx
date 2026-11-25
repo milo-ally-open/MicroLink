@@ -264,6 +264,25 @@ function AppContent({ language }: { language: AppLanguage }) {
       setPermissions((current) => [...current, event]);
       return;
     }
+    if (event.type === "permission_result") {
+      // Persist the decision in the conversation so it is clear who allowed or
+      // denied the request, independent of the transient dialog.
+      const decisionLabel = event.decision === "session" ? t("permissionAllowedSession")
+        : event.decision === "allow" ? t("permissionAllowedOnce")
+          : event.decision === "deny" ? t("permissionDenied")
+            : t("permissionCancelled");
+      appendMessage(event.roomId, {
+        id: crypto.randomUUID(),
+        kind: "activity",
+        agentId: event.agentId,
+        title: decisionLabel,
+        text: event.target,
+        detail: [t("permissionAuditSource", { source: t(event.source === "client-fs" ? "permissionSourceClientFs" : "permissionSourceHarnessTool") }), event.target].filter(Boolean).join("\n"),
+        createdAt: event.at,
+        state: event.decision === "deny" || event.decision === "cancelled" ? "cancelled" : "completed"
+      });
+      return;
+    }
     if (event.type === "agent_status") {
       setStatus((current) => {
         if (!current) return current;
@@ -671,6 +690,18 @@ function AppContent({ language }: { language: AppLanguage }) {
       };
     }
 
+    if (command === "permission") {
+      return {
+        command,
+        agents: freshStatus.agents.map((agent) => ({
+          id: agent.id,
+          name: agent.name,
+          scope: agent.permission.scope,
+          readOnlyFolders: [...agent.permission.readOnlyFolders]
+        }))
+      };
+    }
+
     const mcp = freshStatus.communicationMcp;
     const currentRegistrations = mcp.registrations.filter((item) => item.roomId === currentRoomId);
     const agentNameById = new Map(freshStatus.agents.map((agent) => [agent.id, agent.name]));
@@ -714,10 +745,24 @@ function AppContent({ language }: { language: AppLanguage }) {
     toast(successMessage);
   }
 
+  async function setAgentPermission(agentId: AgentId, scope: "primary-only" | "all-folders") {
+    if (!status) return;
+    const updates: AgentUpdate[] = status.agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({
+      id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission
+    }));
+    const target = updates.find((update) => update.id === agentId);
+    if (!target) return;
+    target.permission = {
+      scope,
+      readOnlyFolders: [...(status.agents.find((agent) => agent.id === agentId)?.permission.readOnlyFolders ?? [])]
+    };
+    await saveAgents(updates);
+  }
+
   async function saveAgentInstance(agent: AgentUpdate) {
     if (!status) throw new Error(t("agentStatusNotReady"));
-    const updates: AgentUpdate[] = status.agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities }) => ({
-        id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities
+    const updates: AgentUpdate[] = status.agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({
+        id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission
     }));
     const isEditing = editingAgentId !== null;
     if (isEditing) {
@@ -744,7 +789,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     if (!status || !agent || !window.confirm(t("deleteAgentConfirm", { name: agent.name, defaultNote: "" }))) return;
     const remaining = status.agents.filter((item) => item.id !== agentId);
     const updates: AgentUpdate[] = remaining
-        .map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities }));
+        .map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }));
     if (editingAgentId === agentId) {
       setAgentDialogHarnessId(null);
       setEditingAgentId(null);
@@ -811,7 +856,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((open) => !open)} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList conversation={activeConversation} agents={status?.agents ?? []} userProfile={displayProfile} onToast={toast} />
-          <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={setHarnessSettingsId} onStartCommunication={startCommunicationFromSlash} />
+          <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={setHarnessSettingsId} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 
@@ -819,7 +864,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={setHarnessSettingsId} />}
 
       <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} />
-      <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
+      <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
       <SettingsDialog open={harnessSettingsId !== null} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsId(null)} onSave={async (updates) => { await saveAgents(updates); setHarnessSettingsId(null); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />

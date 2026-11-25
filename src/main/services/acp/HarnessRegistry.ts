@@ -1,4 +1,4 @@
-import type { AgentCapabilitySettings, AgentConfiguration, HarnessCapabilityProfile, HarnessConfiguration, ReasoningEffort } from "../../../shared/types";
+import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, ReasoningEffort } from "../../../shared/types";
 import { capabilityProfileOf, defaultCapabilitiesFor, normalizeAgentCapabilities } from "../../../shared/agentCapabilities";
 import { defaultPromptFor } from "./agentPrompts";
 
@@ -30,6 +30,18 @@ export function isReasoningEffort(value: unknown): value is ReasoningEffort {
 
 export function isCodexReasoningEffort(value: string): boolean {
   return value === "" || value === "low" || value === "medium" || value === "high" || value === "xhigh";
+}
+
+export const DEFAULT_AGENT_PERMISSION: AgentPermissionProfile = { scope: "all-folders", readOnlyFolders: [] };
+
+export function normalizeAgentPermission(value: unknown): AgentPermissionProfile {
+  if (!value || typeof value !== "object") return { ...DEFAULT_AGENT_PERMISSION, readOnlyFolders: [] };
+  const candidate = value as Record<string, unknown>;
+  const scope = candidate.scope === "primary-only" ? "primary-only" : "all-folders";
+  const readOnlyFolders = Array.isArray(candidate.readOnlyFolders)
+    ? [...new Set(candidate.readOnlyFolders.filter((entry): entry is string => typeof entry === "string" && entry.length > 0 && entry.length <= 4096))].slice(0, 32)
+    : [];
+  return { scope, readOnlyFolders };
 }
 
 /** Built-in Harnesses ship as configuration only; their CLIs are installed separately. */
@@ -79,7 +91,8 @@ export function agentTemplateForHarness(harness: HarnessConfiguration): AgentTem
     isDefault: false,
     model: "",
     reasoningEffort: "",
-    capabilities: defaultCapabilitiesFor(profile)
+    capabilities: defaultCapabilitiesFor(profile),
+    permission: { ...DEFAULT_AGENT_PERMISSION, readOnlyFolders: [] }
   };
 }
 
@@ -237,7 +250,8 @@ export function restoreAgentDefinitions(entries: unknown[], harnesses: HarnessCo
       isDefault: wantsDefault && !selectedDefault,
       model,
       reasoningEffort,
-      capabilities: capabilitiesForHarness(candidate.capabilities, harness)
+      capabilities: capabilitiesForHarness(candidate.capabilities, harness),
+      permission: normalizeAgentPermission(candidate.permission)
     };
     if (definition.isDefault) selectedDefault = true;
     result.push(definition);

@@ -7,8 +7,15 @@
 | 阶段 | 状态 | 说明 |
 | --- | --- | --- |
 | P1 能力捕获与作用域诚实化 | 已完成 | `initialize` 能力已保存并经 `getAgentCapabilities` 暴露；`session/new` 按能力门控 `additionalDirectories`；提示词只描述真实声明的范围；工作区对话框增加作用域说明 |
-| P2 审批语义与审计 | 部分完成 | 已加 `source` / `scope`，客户端文件写入支持「本会话允许」；**尚未**把审批结果持久化为会话活动记录 |
-| P3 工作区权限策略 | 未开始 | 需要一次数据库 schema 迁移与界面开关 |
+| P2 审批语义与审计 | 已完成 | `source` / `scope` 已加；客户端文件写入支持「本会话允许」（内存授权）；审批结果作为活动记录写入会话，可区分来源与拒绝方 |
+| P3 工作区权限策略 | 已完成 | 策略挂在 Agent 上（`AgentPermissionProfile`），因此不需要数据库 schema 迁移；`/permission` 与 Agent 配置对话框读写同一份数据 |
+
+实现说明（与初版计划的差异）：
+
+- 策略存储在 `AgentConfiguration.permission`，而不是工作区表。这样「智能体配置里的权限管理」与 `/permission` 命令天然同步，也避免一次 DB 迁移。
+- `readOnlyFolders` 是从当前工作区文件夹里勾选的绝对路径；只对 MicroLink 自己代理的写入生效。
+- 作用域声明同时受能力与策略约束：只有 Harness 公布 `additionalDirectories` **且** Agent 策略是「全部目录」时才会声明附加目录。
+- 客户端写入的拒绝会先走策略判断，再走用户审批；策略拒绝会记一条 `deny` 审计记录，不弹窗。
 
 ## 1. 背景
 
@@ -94,16 +101,12 @@ MicroLink 作为 ACP 客户端，工作区可能包含多个本地文件夹。�
    - 同一次会话内重复写入同一白名单目录不再反复弹窗；
    - 会话记录能区分「MicroLink 拒绝」与「Harness 拒绝」。
 
-### P3 工作区权限策略（中等，按需）
+### P3 工作区权限策略（已完成）
 
-1. 工作区增加 `permissionProfile`：
-   - `scope: "primary-only" | "all-folders"`（默认沿用当前行为）；
-   - `readOnlyFolders: string[]`：客户端侧只读，写操作直接拒绝；
-   - 明示「Harness 侧是否可访问由 Harness 决定」。
-2. 存储：`app_workspaces` 增加一列 JSON（需要一次 schema 迁移），或在现有 `folders_json` 中扩展；迁移保持向后兼容。
-3. 验收：
-   - 只读目录上的客户端写入被拒绝且有明确提示；
-   - 切换 scope 后，新建会话按新策略声明作用域。
+1. Agent 增加 `permission: { scope: "primary-only" | "all-folders"; readOnlyFolders: string[] }`。
+2. `scope` 同时决定会话声明（是否发送 `additionalDirectories`）与客户端写入范围；`readOnlyFolders` 由 Agent 配置对话框从当前工作区文件夹中勾选。
+3. `/permission` 列出所有 Agent 的当前策略，可一键切换 scope；与 Agent 配置对话框共用同一份数据。
+4. 存储复用 `acp_agent_settings` 的 `agents` 数组，无需 schema 迁移；旧数据在读取时归一化为默认策略。
 
 ## 6. 数据结构变更
 

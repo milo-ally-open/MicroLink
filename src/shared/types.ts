@@ -70,6 +70,14 @@ export interface AgentCapabilitySettings {
 
 export type AgentConnectionState = "offline" | "connecting" | "online" | "busy" | "error";
 
+/** Per-Agent file permissions. Enforced by MicroLink only for its own file bridge. */
+export interface AgentPermissionProfile {
+  /** Declare only the primary workspace folder, or every workspace folder. */
+  scope: "primary-only" | "all-folders";
+  /** Folders where MicroLink refuses its own write requests. */
+  readOnlyFolders: string[];
+}
+
 export interface AgentConfiguration {
   id: AgentId;
   harnessId: HarnessId;
@@ -86,6 +94,7 @@ export interface AgentConfiguration {
   reasoningEffort?: ReasoningEffort;
   /** Missing settings from legacy rows mean use the Harness preset. */
   capabilities?: AgentCapabilitySettings;
+  permission: AgentPermissionProfile;
   configured: boolean;
   setupHint: string;
 }
@@ -216,6 +225,7 @@ export interface AgentStatusEvent {
 
 export type AcpEvent =
   | PermissionRequestEvent
+  | { type: "permission_result"; roomId: string; agentId: AgentId; approvalId: string; source: PermissionSource; scope: "once" | "session"; decision: "allow" | "session" | "deny" | "cancelled"; title: string; target: string; at: number }
   | SessionUpdateEvent
   | AgentStatusEvent
   | { type: "auth_url"; roomId: string; agentId: AgentId; url: string; message: string; browserError?: string }
@@ -235,6 +245,7 @@ export interface AgentUpdate {
   model: string;
   reasoningEffort?: ReasoningEffort;
   capabilities?: AgentCapabilitySettings;
+  permission?: AgentPermissionProfile;
 }
 
 export interface DesktopApi {

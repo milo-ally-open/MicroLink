@@ -164,6 +164,12 @@ check("the user's dsh home still honors DSH_HOME", () => {
   assert.equal(dshHome.resolveUserDshHome({}), path.join(homedir(), ".dsh"));
 });
 
+check("agent permissions default to all folders and reject invalid scopes", () => {
+  assert.deepEqual(registry.normalizeAgentPermission(undefined), { scope: "all-folders", readOnlyFolders: [] });
+  assert.deepEqual(registry.normalizeAgentPermission({ scope: "weird", readOnlyFolders: ["C:\\a", "C:\\a", "", 5] }), { scope: "all-folders", readOnlyFolders: ["C:\\a"] });
+  assert.equal(registry.normalizeAgentPermission({ scope: "primary-only" }).scope, "primary-only");
+});
+
 // --- Session scope declaration ----------------------------------------------
 
 check("only the primary folder is declared when additionalDirectories is unsupported", () => {
