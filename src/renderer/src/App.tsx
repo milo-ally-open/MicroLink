@@ -127,6 +127,8 @@ function AppContent({ language }: { language: AppLanguage }) {
   }, [activeConversation, status]);
 
   const toast = useCallback((message: string) => setToastMessage(message), []);
+  const activeRoomIdRef = useRef(activeId);
+  activeRoomIdRef.current = activeId;
 
   const updateConversation = useCallback((id: string, update: (room: Conversation) => Conversation) => {
     setConversations((current) => current.map((room) => room.id === id ? update(room) : room));
@@ -326,7 +328,11 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   function handleRuntimeEvent(event: AcpEvent) {
     if (event.type === "auth_url") return;
-    if (event.type === "question_request") { setQuestions((current) => [...current, event]); return; }
+    if (event.type === "question_request") {
+      setQuestions((current) => [...current, event]);
+      if (event.roomId !== activeRoomIdRef.current) toast(t("questionReminder"));
+      return;
+    }
     if (event.type === "permission_request") {
       setPermissions((current) => [...current, event]);
       return;
@@ -1041,7 +1047,7 @@ function AppContent({ language }: { language: AppLanguage }) {
           <button className="window-sidebar-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? t("hideSidebar") : t("showSidebar")}>{sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</button>
           {runtimeError && <span className="runtime-alert"><AlertCircle size={13} />{runtimeError}</span>}
         </div>
-        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingPermissionTotal} onToggleInspector={toggleInspector} />
+        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingPermissionTotal} onToggleInspector={toggleInspector} pendingQuestions={questions.length} onOpenQuestion={() => { const target = questions.find((item) => item.roomId !== activeConversation.id) ?? questions[0]; if (target) selectConversation(target.roomId); }} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList
             conversation={activeConversation}

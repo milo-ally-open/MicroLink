@@ -466,7 +466,8 @@ body.is-panel-resizing .app-shell { transition: none; }
 .inspector-tab-new { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; color: #55554f; background: #fff; border: 1px solid #dcdcd7; border-radius: 7px; cursor: pointer; }
 .inspector-tab-new:hover { color: #242423; background: #fbfbfa; }
 .inspector-tab-badge { display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #e5484d; border-radius: 99px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; animation: permission-pop .38s cubic-bezier(.22, 1.4, .36, 1) both, permission-pulse 1.8s ease-in-out .38s infinite; }
-.header-icon.inspector-toggle { position: relative; }
+.header-icon.inspector-toggle, .header-icon.question-toggle { position: relative; }
+.header-question-badge { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #3b6fd4; border: 2px solid #fbfbfa; border-radius: 99px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; animation: permission-pop .38s cubic-bezier(.22, 1.4, .36, 1) both, permission-pulse 1.8s ease-in-out .38s infinite; }
 .header-permission-badge { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #e5484d; border: 2px solid #fbfbfa; border-radius: 99px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; animation: permission-pop .38s cubic-bezier(.22, 1.4, .36, 1) both, permission-pulse 1.8s ease-in-out .38s infinite; }
 .inspector-panel-body { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .inspector-pane { display: flex; flex: 1; min-height: 0; min-width: 0; }
@@ -647,7 +648,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 /* The dark theme inverts the whole shell; invert this badge back so it stays red. */
 .app-shell[data-theme="dark"] .member-permission-badge { filter: invert(1); }
 .app-shell[data-theme="dark"] .inspector-tab-badge,
-.app-shell[data-theme="dark"] .header-permission-badge { filter: invert(1); }
+.app-shell[data-theme="dark"] .header-permission-badge, .app-shell[data-theme="dark"] .header-question-badge { filter: invert(1); }
 @media (prefers-reduced-motion: reduce) {
   .member-permission-badge, .member-permission-badge::after,
   .inspector-tab-badge, .header-permission-badge { animation: none; }
