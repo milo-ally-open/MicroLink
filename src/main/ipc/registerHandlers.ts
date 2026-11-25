@@ -30,6 +30,10 @@ export function registerIpcHandlers(manager: AcpManager): void {
     if (modelOverride !== undefined && (typeof modelOverride !== "string" || modelOverride.length > 180 || /[\r\n\0]/.test(modelOverride))) throw new Error("无效的模型列表请求。");
     return manager.listAgentModels(agentId, modelOverride);
   });
+  ipcMain.handle(IPC.agentCapabilities, (_event, agentId: string) => {
+    if (typeof agentId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(agentId)) throw new Error("无效的能力查询请求。");
+    return manager.getAgentCapabilities(agentId);
+  });
   ipcMain.handle(IPC.authenticateAgent, (_event, agentId: string) => {
     if (typeof agentId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(agentId)) throw new Error("无效的 Agent 认证请求。");
     return manager.authenticateAgent(agentId);

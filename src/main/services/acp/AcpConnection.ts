@@ -1,7 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { shell } from "electron";
-import type { AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../shared/types";
+import type { AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../shared/types";
+import { declareSessionScope, type DeclaredSessionScope } from "../../../shared/agentScope";
 import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
 import type { LaunchCommand } from "../../utils/launchCommand";
@@ -53,7 +55,11 @@ export class AcpConnection {
   private intentionalClose = false;
   private communicationRegistration: AgentCommunicationRegistration | null = null;
   private authMethods: Array<Record<string, any>> = [];
+  private agentCapabilities: Record<string, any> = {};
+  private declaredScope: DeclaredSessionScope = { cwd: "", additionalDirectories: [], undeclaredDirectories: [] };
   private modelCatalog: AgentModelCatalog;
+  /** Directories the user allowed for the rest of this room/agent session. */
+  private readonly sessionWriteGrants = new Set<string>();
   private suppressFailureEvents = false;
   private suppressedFailure: Error | null = null;
   private retriedTransientFailure = false;
@@ -82,6 +88,37 @@ export class AcpConnection {
         options: this.modelCatalog.reasoningOption.options.map((option) => ({ ...option }))
       } : null
     };
+  }
+
+  /** What the server advertised in `initialize`; empty before the first start. */
+  getCapabilities(): AgentCapabilitiesReport {
+    const session = this.agentCapabilities?.sessionCapabilities ?? {};
+    return {
+      additionalDirectories: Boolean(session.additionalDirectories),
+      systemPrompt: Boolean(session.systemPrompt),
+      sessionList: Boolean(session.list),
+      sessionResume: Boolean(session.resume)
+    };
+  }
+
+  /**
+   * Describes the workspace to the Agent without over-claiming: only the `cwd`
+   * and any `additionalDirectories` were actually declared to the server. Other
+   * folders may still be reachable by absolute path, but that is the Harness's
+   * decision, not a grant from MicroLink.
+   */
+  private workspaceScopeDescription(): string {
+    const lines: string[] = [];
+    if (this.declaredScope.cwd) lines.push(`主工作目录：${this.declaredScope.cwd}`);
+    if (this.declaredScope.additionalDirectories.length) {
+      lines.push("已通过 ACP 声明给 Harness 的附加目录：");
+      lines.push(...this.declaredScope.additionalDirectories.map((folder) => `- ${folder}`));
+    }
+    if (this.declaredScope.undeclaredDirectories.length) {
+      lines.push("以下目录没有通过 ACP 声明；能否读取由 Harness 自己的策略决定，MicroLink 不视为已授权：");
+      lines.push(...this.declaredScope.undeclaredDirectories.map((folder) => `- ${folder}`));
+    }
+    return lines.join("\n");
   }
 
   get status(): "offline" | "connecting" | "online" | "busy" | "error" {
@@ -211,6 +248,9 @@ export class AcpConnection {
         throw new Error("Agent 选择了协议版本 " + initialized.protocolVersion + "；当前客户端实现 v1。");
       }
       this.authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
+      this.agentCapabilities = initialized.agentCapabilities && typeof initialized.agentCapabilities === "object"
+        ? initialized.agentCapabilities as Record<string, any>
+        : {};
 
       if (!createSession) return;
 
@@ -223,8 +263,13 @@ export class AcpConnection {
           : capabilities?.mcpTools.microlink_agent_communication ?? [];
         this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.agentId, tools);
       }
+      const session = this.agentCapabilities?.sessionCapabilities ?? {};
+      this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
       const created = await this.request("session/new", {
-        cwd: this.workspace.path,
+        cwd: this.declaredScope.cwd,
+        ...(this.declaredScope.additionalDirectories.length
+          ? { additionalDirectories: this.declaredScope.additionalDirectories }
+          : {}),
         mcpServers: this.communicationRegistration?.mcpServers ?? []
       }, 60000);
       if (typeof created.sessionId !== "string" || !created.sessionId) throw new Error("Agent 未返回 sessionId。");
@@ -284,6 +329,17 @@ export class AcpConnection {
         this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: "Agent 输出中出现了无效 JSON-RPC 消息。" });
       }
     }
+  }
+
+  /** A session grant covers the granted directory and its descendants. */
+  private hasSessionWriteGrant(target: string): boolean {
+    if (!this.sessionWriteGrants.size) return false;
+    const resolved = path.resolve(target);
+    for (const root of this.sessionWriteGrants) {
+      const relative = path.relative(root, resolved);
+      if (relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))) return true;
+    }
+    return false;
   }
 
   private onMessage(message: JsonRpcMessage): void {
@@ -369,17 +425,30 @@ export class AcpConnection {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
       if (typeof params.content !== "string") throw new Error("写入内容必须是文本。");
       const target = String(params.path ?? "");
+      if (this.hasSessionWriteGrant(target)) {
+        await this.workspace.writeTextFile(target, params.content);
+        this.respond(message.id!, {});
+        this.emit({ type: "file_written", roomId: this.roomId, agentId: this.agentId, path: this.workspace.displayPath(target) });
+        return;
+      }
       const optionId = await this.permissions.request({
         roomId: this.roomId,
         agentId: this.agentId,
         title: "允许 Agent 写入文件？",
         description: this.workspace.displayPath(target),
+        source: "client-fs",
+        scope: "once",
         options: [
           { optionId: "allow-once", name: "允许这一次", kind: "allow_once" },
+          { optionId: "allow-session", name: "本会话允许", kind: "allow_session" },
           { optionId: "reject-once", name: "拒绝", kind: "reject_once" }
         ]
       });
-      if (optionId === "allow-once") {
+      if (optionId === "allow-once" || optionId === "allow-session") {
+        if (optionId === "allow-session") {
+          this.sessionWriteGrants.add(path.dirname(path.resolve(target)));
+          this.emitStatus("online", `已允许本会话写入 ${this.workspace.displayPath(path.dirname(target))}`);
+        }
         await this.workspace.writeTextFile(target, params.content);
         this.respond(message.id!, {});
         this.emit({ type: "file_written", roomId: this.roomId, agentId: this.agentId, path: this.workspace.displayPath(target) });
@@ -397,6 +466,8 @@ export class AcpConnection {
         agentId: this.agentId,
         title: String(params.toolCall?.title ?? "Agent 请求执行操作"),
         description: String(params.toolCall?.name ?? "请查看 Agent 的权限请求"),
+        source: "harness-tool",
+        scope: "once",
         toolCall: params.toolCall || {},
         options
       });
@@ -415,7 +486,7 @@ export class AcpConnection {
     this.busy = true;
     this.emitStatus("busy");
     try {
-      const workspaceContext = this.workspace.paths.map((folder, index) => `${index === 0 ? "主工作目录" : "关联文件夹"}：${folder}`).join("\n");
+      const workspaceContext = this.workspaceScopeDescription();
       const instructions = resolveAgentPrompt(this.agent.instructions, {
         agent_name: this.agent.name,
         agent_role: this.agent.role,

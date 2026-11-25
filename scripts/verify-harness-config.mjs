@@ -21,6 +21,7 @@ execFileSync(process.execPath, [
   tsc,
   "src/main/utils/launchCommand.ts",
   "src/main/utils/dshHome.ts",
+  "src/shared/agentScope.ts",
   "src/main/services/acp/HarnessRegistry.ts",
   "--outDir", outDir,
   "--module", "commonjs",
@@ -39,6 +40,7 @@ writeFileSync(path.join(outDir, "package.json"), '{"type":"commonjs"}');
 const require = createRequire(import.meta.url);
 const launch = require(path.join(outDir, "main", "utils", "launchCommand.js"));
 const dshHome = require(path.join(outDir, "main", "utils", "dshHome.js"));
+const agentScope = require(path.join(outDir, "shared", "agentScope.js"));
 const registry = require(path.join(outDir, "main", "services", "acp", "HarnessRegistry.js"));
 
 const checks = [];
@@ -160,6 +162,31 @@ check("the user's dsh home still honors DSH_HOME", () => {
   assert.equal(dshHome.resolveUserDshHome({ DSH_HOME: "D:\\custom" }), "D:\\custom");
   assert.equal(dshHome.resolveUserDshHome({ DSH_HOME: " " }), path.join(homedir(), ".dsh"));
   assert.equal(dshHome.resolveUserDshHome({}), path.join(homedir(), ".dsh"));
+});
+
+// --- Session scope declaration ----------------------------------------------
+
+check("only the primary folder is declared when additionalDirectories is unsupported", () => {
+  const scope = agentScope.declareSessionScope(["C:\\a", "C:\\b", "C:\\c"], false);
+  assert.equal(scope.cwd, "C:\\a");
+  assert.deepEqual(scope.additionalDirectories, []);
+  assert.deepEqual(scope.undeclaredDirectories, ["C:\\b", "C:\\c"]);
+});
+
+check("advertised additionalDirectories receive the remaining folders", () => {
+  const scope = agentScope.declareSessionScope(["C:\\a", "C:\\b"], true);
+  assert.equal(scope.cwd, "C:\\a");
+  assert.deepEqual(scope.additionalDirectories, ["C:\\b"]);
+  assert.deepEqual(scope.undeclaredDirectories, []);
+});
+
+check("a single folder workspace never produces additional or undeclared roots", () => {
+  for (const supported of [true, false]) {
+    const scope = agentScope.declareSessionScope(["C:\\only"], supported);
+    assert.equal(scope.cwd, "C:\\only");
+    assert.deepEqual(scope.additionalDirectories, []);
+    assert.deepEqual(scope.undeclaredDirectories, []);
+  }
 });
 
 // --- External launch resolution --------------------------------------------

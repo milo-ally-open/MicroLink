@@ -2,6 +2,14 @@
 
 本文只覆盖 DeepSeek Harness（`capabilityProfile: "deepseek"`）这条线。Codex 侧后续再对齐，机制保持可复用。
 
+## 状态
+
+| 阶段 | 状态 | 说明 |
+| --- | --- | --- |
+| P1 能力捕获与作用域诚实化 | 已完成 | `initialize` 能力已保存并经 `getAgentCapabilities` 暴露；`session/new` 按能力门控 `additionalDirectories`；提示词只描述真实声明的范围；工作区对话框增加作用域说明 |
+| P2 审批语义与审计 | 部分完成 | 已加 `source` / `scope`，客户端文件写入支持「本会话允许」；**尚未**把审批结果持久化为会话活动记录 |
+| P3 工作区权限策略 | 未开始 | 需要一次数据库 schema 迁移与界面开关 |
+
 ## 1. 背景
 
 MicroLink 作为 ACP 客户端，工作区可能包含多个本地文件夹。当前实现把第一个文件夹作为会话 `cwd`，其余文件夹只写进提示词文本。这带来两个问题：

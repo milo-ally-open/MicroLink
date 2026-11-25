@@ -66,6 +66,7 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
               <div className="workspace-folder-chip" key={folder}><span title={folder}>{folder}</span><button type="button" aria-label={`${t("delete")} ${folder}`} onClick={() => setFolders((current) => current.filter((item) => item !== folder))}><X size={13} /></button></div>
             )) : <div className="workspace-folder-placeholder"><Plus size={15} /><span>{t("createThenAddFolders")}</span></div>}
           </div>
+          <p className="workspace-scope-hint">{t("workspaceScopeHint")}</p>
           <div className="workspace-members-heading"><div><b>{t("workspaceMembers")}</b><small>{t("workspaceMembersHint")}</small></div><span>{t("workspaceMemberCount", { count: memberAgentIds.length })}</span></div>
           <div className="workspace-members-list">
             {harnesses.map((harness) => {

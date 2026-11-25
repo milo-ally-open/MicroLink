@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import sharp from "sharp";
 import type {
-  AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessUsageSnapshot, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessUsageSnapshot, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
 } from "../../../shared/types";
 import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { PermissionService } from "../PermissionService";
@@ -621,6 +621,36 @@ export class AcpManager {
     try {
       await probe.start();
       return probe.getModelCatalog();
+    } finally {
+      await probe.close();
+    }
+  }
+
+  /** Capabilities the Harness advertised, read without creating a chat session. */
+  async getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport> {
+    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
+    if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
+    const current = [...this.sessions.values()].find((session) => session.agentId === agentId &&
+      (session.status === "online" || session.status === "busy" || session.status === "connecting"));
+    if (current) {
+      await current.start();
+      return current.getCapabilities();
+    }
+    const { launch, environment } = this.launchFor(agent);
+    const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
+    const probe = new AcpConnection(
+      agent,
+      "capabilities-" + randomUUID(),
+      launch,
+      workspace,
+      this.permissions,
+      this.communication,
+      () => undefined,
+      environment
+    );
+    try {
+      await probe.start();
+      return probe.getCapabilities();
     } finally {
       await probe.close();
     }

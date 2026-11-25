@@ -99,8 +99,17 @@ export interface AgentModelOption {
   providerId?: string;
 }
 
-export interface AgentModelCatalog {
-  optionId: string | null;
+/** Capabilities the ACP server actually advertised during `initialize`. */
+export interface AgentCapabilitiesReport {
+  /** Whether `session/new` accepts `additionalDirectories`. */
+  additionalDirectories: boolean;
+  /** Whether session lifecycle requests accept a system prompt. */
+  systemPrompt: boolean;
+  sessionList: boolean;
+  sessionResume: boolean;
+}
+
+export interface AgentModelCatalog {  optionId: string | null;
   currentValue: string;
   options: AgentModelOption[];
   advertised: boolean;
@@ -172,6 +181,8 @@ export interface PermissionOption {
   kind?: string;
 }
 
+export type PermissionSource = "client-fs" | "harness-tool";
+
 export interface PermissionRequestEvent {
   type: "permission_request";
   approvalId: string;
@@ -179,6 +190,10 @@ export interface PermissionRequestEvent {
   agentId: AgentId;
   title: string;
   description: string;
+  /** Who is asking: MicroLink's own file bridge, or a Harness tool. */
+  source: PermissionSource;
+  /** `session` grants are remembered for the rest of this room/agent session. */
+  scope: "once" | "session";
   toolCall?: Record<string, unknown>;
   options: PermissionOption[];
 }
@@ -234,6 +249,7 @@ export interface DesktopApi {
   configureAgents(agents: AgentUpdate[]): Promise<AgentConfiguration[]>;
   configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]>;
   listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
+  getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport>;
   authenticateAgent(agentId: AgentId): Promise<void>;
   getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot>;
   hasDeepSeekUsageApiKey(): Promise<boolean>;

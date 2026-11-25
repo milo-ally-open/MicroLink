@@ -126,6 +126,36 @@ const usageMessages: Record<AppLanguage, Record<string, string>> = {
   }
 };
 
+const permissionMessages: Record<AppLanguage, Record<string, string>> = {
+  "zh-CN": {
+    workspaceScopeHint: "主工作目录会作为 ACP 会话目录声明给 Harness；其余目录是否声明、是否可访问取决于该 Harness 的能力与策略，MicroLink 不视为已授权。",
+    permissionSourceClientFs: "MicroLink 文件操作",
+    permissionSourceHarnessTool: "Harness 工具请求",
+    allowOnce: "允许这一次",
+    allowForSession: "本会话允许",
+    rejectOnce: "拒绝",
+    permissionSessionGranted: "已允许本会话写入此目录"
+  },
+  en: {
+    workspaceScopeHint: "The primary folder is declared as the ACP session directory. Whether the other folders are declared or reachable depends on the Harness's capabilities and policy; MicroLink does not treat them as granted.",
+    permissionSourceClientFs: "MicroLink file access",
+    permissionSourceHarnessTool: "Harness tool request",
+    allowOnce: "Allow once",
+    allowForSession: "Allow for this session",
+    rejectOnce: "Reject",
+    permissionSessionGranted: "Writes to this folder are allowed for this session"
+  },
+  ja: {
+    workspaceScopeHint: "主フォルダーは ACP セッションのディレクトリとして宣言されます。他のフォルダーを宣言できるか、アクセスできるかは Harness の機能とポリシー次第で、MicroLink は許可済みとは扱いません。",
+    permissionSourceClientFs: "MicroLink のファイル操作",
+    permissionSourceHarnessTool: "Harness ツールのリクエスト",
+    allowOnce: "今回のみ許可",
+    allowForSession: "このセッション中は許可",
+    rejectOnce: "拒否",
+    permissionSessionGranted: "このフォルダーへの書き込みはこのセッション中許可されています"
+  }
+};
+
 type TranslationKey = keyof typeof messages["zh-CN"] | string;
 interface I18nValue { language: AppLanguage; setLanguage: (language: AppLanguage) => void; t: (key: TranslationKey, values?: Record<string, string | number>) => string; }
 const I18nContext = createContext<I18nValue | null>(null);
@@ -134,7 +164,7 @@ export function I18nProvider({ language, setLanguage, children }: Pick<I18nValue
   const t = useCallback((key: TranslationKey, values: Record<string, string | number> = {}) => {
     const localized = { ...reasoningMessages[language], ...messages[language] } as Record<string, string>;
     const simplifiedChinese = messages["zh-CN"] as Record<string, string>;
-    let value: string = usageMessages[language][key] ?? capabilityMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
+    let value: string = usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
     for (const [name, replacement] of Object.entries(values)) value = value.replaceAll(`{${name}}`, String(replacement));
     return value;
   }, [language]);
