@@ -1,7 +1,7 @@
 import type { HarnessId, HarnessUsageSnapshot } from "../../../shared/types";
 import type { NodeRuntime } from "../../utils/nodeRuntime";
-import { CodexUsageAdapter, defaultCodexEntry } from "./CodexUsageAdapter";
-import { DeepSeekUsageAdapter } from "./DeepSeekUsageAdapter";
+import { CodexUsageAdapter, defaultCodexEntry } from "./codex/CodexUsageAdapter";
+import { DeepSeekUsageAdapter } from "./dsh/DeepSeekUsageAdapter";
 
 export class HarnessUsageService {
   private readonly adapters: Record<string, { read: () => Promise<HarnessUsageSnapshot> }>;

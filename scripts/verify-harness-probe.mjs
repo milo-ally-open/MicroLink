@@ -20,8 +20,8 @@ const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 execFileSync(process.execPath, [
   tsc,
   "src/main/utils/launchCommand.ts",
-  "src/main/services/acp/HarnessProbe.ts",
-  "src/main/services/acp/HarnessRegistry.ts",
+  "src/main/services/acp/common/HarnessProbe.ts",
+  "src/main/services/acp/common/HarnessRegistry.ts",
   "--outDir", outDir,
   "--module", "commonjs",
   "--target", "es2022",
@@ -134,8 +134,8 @@ setInterval(() => {}, 1000);
 `);
 
 const require = createRequire(import.meta.url);
-const probe = require(path.join(outDir, "main", "services", "acp", "HarnessProbe.js"));
-const registry = require(path.join(outDir, "main", "services", "acp", "HarnessRegistry.js"));
+const probe = require(path.join(outDir, "main", "services", "acp", "common", "HarnessProbe.js"));
+const registry = require(path.join(outDir, "main", "services", "acp", "common", "HarnessRegistry.js"));
 
 const harnessFor = (script, overrides = {}) => ({
   id: "probe",

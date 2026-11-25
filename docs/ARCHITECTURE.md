@@ -94,10 +94,10 @@ renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、�
 - `src/main/services/AppDatabase.ts`：SQLite schema 与持久化。
 - `src/main/services/WorkspaceService.ts`：工作区关联路径和文件访问边界。
 - `src/main/services/acp/AcpManager.ts`：Harness 与 Agent 生命周期、扩展清单、Agent 启动与 prompt 路由。
-- `src/main/services/acp/HarnessRegistry.ts`：Harness 配置校验、设置迁移、默认 Agent 模板和能力 profile 归一化。
+- `src/main/services/acp/common/`：通用 ACP 实现，不依赖具体厂商——`AcpConnection.ts`（单 Agent ACP 会话）、`HarnessRegistry.ts`（配置校验与默认模板）、`HarnessProbe.ts`（连通测试）、`AgentCommunicationServer.ts`（本机 `list_agents`、`send_message`）、`AgentAuthenticationManager.ts`、`agentPrompts.ts`。
+- `src/main/services/acp/codex/`、`src/main/services/acp/dsh/`：厂商相关逻辑。Codex 设备码解析在 `codex/codexLogin.ts`；dsh 的 `DSH_HOME`、网页登录解析与补丁/能力策略资源在 `dsh/`。
+- `src/main/services/usage/HarnessUsageService.ts`：按 Harness 分派的用量门面；具体适配器在 `usage/codex/CodexUsageAdapter.ts` 与 `usage/dsh/DeepSeekUsageAdapter.ts`。
 - `src/main/utils/launchCommand.ts`：外部命令解析、Windows `.cmd` 启动器、PATH 与环境变量合并。
-- `src/main/services/acp/AcpConnection.ts`：单 Agent ACP 会话和通信 MCP 注册。
-- `src/main/services/acp/AgentCommunicationServer.ts`：本机 `list_agents`、`send_message` 服务。
 - `src/shared/agentCapabilities.ts`：能力默认项、规范化和可用能力定义。
 - `src/renderer/src/i18n.tsx`：界面翻译字典。
 - `electron-builder.config.mjs`、`scripts/package-win.ps1`：Windows x64 打包配置与运行时准备。

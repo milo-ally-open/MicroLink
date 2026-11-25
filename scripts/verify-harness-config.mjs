@@ -20,11 +20,11 @@ const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 execFileSync(process.execPath, [
   tsc,
   "src/main/utils/launchCommand.ts",
-  "src/main/utils/dshHome.ts",
+  "src/main/services/acp/dsh/dshHome.ts",
   "src/shared/agentScope.ts",
-  "src/main/services/acp/HarnessRegistry.ts",
-  "src/main/services/acp/deepseekLogin.ts",
-  "src/main/services/acp/codexLogin.ts",
+  "src/main/services/acp/common/HarnessRegistry.ts",
+  "src/main/services/acp/dsh/deepseekLogin.ts",
+  "src/main/services/acp/codex/codexLogin.ts",
   "--outDir", outDir,
   "--module", "commonjs",
   "--target", "es2022",
@@ -41,11 +41,11 @@ writeFileSync(path.join(outDir, "package.json"), '{"type":"commonjs"}');
 
 const require = createRequire(import.meta.url);
 const launch = require(path.join(outDir, "main", "utils", "launchCommand.js"));
-const dshHome = require(path.join(outDir, "main", "utils", "dshHome.js"));
+const dshHome = require(path.join(outDir, "main", "services", "acp", "dsh", "dshHome.js"));
 const agentScope = require(path.join(outDir, "shared", "agentScope.js"));
-const registry = require(path.join(outDir, "main", "services", "acp", "HarnessRegistry.js"));
-const deepseekLogin = require(path.join(outDir, "main", "services", "acp", "deepseekLogin.js"));
-const codexLogin = require(path.join(outDir, "main", "services", "acp", "codexLogin.js"));
+const registry = require(path.join(outDir, "main", "services", "acp", "common", "HarnessRegistry.js"));
+const deepseekLogin = require(path.join(outDir, "main", "services", "acp", "dsh", "deepseekLogin.js"));
+const codexLogin = require(path.join(outDir, "main", "services", "acp", "codex", "codexLogin.js"));
 
 const checks = [];
 const check = (name, run) => checks.push({ name, run });

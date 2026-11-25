@@ -11,8 +11,8 @@ export default {
   asarUnpack: ["node_modules/**"],
   npmRebuild: false,
   extraResources: [
-    { from: "dsh-acp.patch.yml", to: "dsh-acp.patch.yml" },
-    { from: "src/main/services/acp/dsh-agent-capability-policy.mjs", to: "dsh-agent-capability-policy.mjs" },
+    { from: "src/main/services/acp/dsh/dsh-acp.patch.yml", to: "dsh-acp.patch.yml" },
+    { from: "src/main/services/acp/dsh/dsh-agent-capability-policy.mjs", to: "dsh-agent-capability-policy.mjs" },
     { from: "build/app-runtime", to: "node-runtime" }
   ],
   win: {

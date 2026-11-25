@@ -2,8 +2,8 @@ import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:chil
 import { existsSync } from "node:fs";
 import type {
   AgentCapabilitiesReport, HarnessConfiguration, HarnessProbeErrorCode, HarnessProbeReport
-} from "../../../shared/types";
-import { buildLaunchCommand, isWindows, type LaunchCommand } from "../../utils/launchCommand";
+} from "../../../../shared/types";
+import { buildLaunchCommand, isWindows, type LaunchCommand } from "../../../utils/launchCommand";
 
 /**
  * How long a single "test connection" may take. The probe launches the same

@@ -2,11 +2,11 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { shell } from "electron";
-import type { AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../shared/types";
-import { declareSessionScope, type DeclaredSessionScope } from "../../../shared/agentScope";
-import { PermissionService } from "../PermissionService";
-import { WorkspaceService } from "../WorkspaceService";
-import type { LaunchCommand } from "../../utils/launchCommand";
+import type { AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/types";
+import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope";
+import { PermissionService } from "../../PermissionService";
+import { WorkspaceService } from "../../WorkspaceService";
+import type { LaunchCommand } from "../../../utils/launchCommand";
 import { AgentCommunicationServer, type AgentCommunicationRegistration } from "./AgentCommunicationServer";
 import { resolveAgentPrompt } from "./agentPrompts";
 

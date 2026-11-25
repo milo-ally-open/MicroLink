@@ -1,4 +1,4 @@
-import type { HarnessCapabilityProfile } from "../../../shared/types";
+import type { HarnessCapabilityProfile } from "../../../../shared/types";
 
 const SHARED_PROMPT = `你在“MicroLink”共享聊天中的身份是 {{agent_name}}，角色是 {{agent_role}}。职责说明：{{agent_description}}
 

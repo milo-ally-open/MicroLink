@@ -19,11 +19,11 @@
 
 ### 1. Codex 用量面板
 
-`src/main/services/usage/CodexUsageAdapter.ts` 把 `adapterRoot/node_modules/@openai/codex/bin/codex.js` 写死为用量查询入口。移除 `@openai/codex` 之前，需要改成按 `CODEX_PATH`、`PATH`、WindowsApps 顺序解析用户自己的 `codex`，找不到时让用量面板显示「未找到 Codex」而不是启动失败。
+`src/main/services/usage/codex/CodexUsageAdapter.ts` 把 `adapterRoot/node_modules/@openai/codex/bin/codex.js` 写死为用量查询入口。移除 `@openai/codex` 之前，需要改成按 `CODEX_PATH`、`PATH`、WindowsApps 顺序解析用户自己的 `codex`，找不到时让用量面板显示「未找到 Codex」而不是启动失败。
 
 ### 2. DeepSeek 的模型与能力补丁
 
-`dsh-acp.patch.yml` 与 `dsh-agent-capability-policy.mjs` 不是 dsh 本体，而是 MicroLink 对 dsh profile 的启动注入：
+`src/main/services/acp/dsh/dsh-acp.patch.yml` 与 `src/main/services/acp/dsh/dsh-agent-capability-policy.mjs` 不是 dsh 本体，而是 MicroLink 对 dsh profile 的启动注入：
 
 - `--patch` 用于按 Agent 设置 `model`、推理档位，以及用 `sandbox-policy.additionalWritableRoots` 表达逐目录可写；
 - `MICROLINK_AGENT_CAPABILITY_POLICY` 用于按 Agent 裁剪工具与 MCP。

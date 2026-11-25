@@ -1,6 +1,6 @@
 import path from "node:path";
 import { homedir } from "node:os";
-import type { HarnessConfiguration } from "../../shared/types";
+import type { HarnessConfiguration } from "../../../../shared/types";
 
 /** dsh resolves its data root from `$DSH_HOME`, defaulting to `~/.dsh`. */
 export const DSH_HOME_ENV = "DSH_HOME";

@@ -1,4 +1,4 @@
-import type { AgentId } from "../../../shared/types";
+import type { AgentId } from "../../../../shared/types";
 import type { AcpConnection } from "./AcpConnection";
 
 export interface AgentAuthenticationProvider {

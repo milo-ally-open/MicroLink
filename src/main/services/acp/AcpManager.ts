@@ -13,19 +13,19 @@ import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
 import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
 import { buildLaunchCommand, buildLaunchEnvironment, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
-import { resolveHarnessDshHome, resolveUserDshHome } from "../../utils/dshHome";
-import { AcpConnection } from "./AcpConnection";
-import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./AgentAuthenticationManager";
+import { resolveHarnessDshHome, resolveUserDshHome } from "./dsh/dshHome";
+import { AcpConnection } from "./common/AcpConnection";
+import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
 import {
   agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, harnessSignature, isAgentId, isCodexReasoningEffort,
   isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessConfiguration, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
   verificationFromReport,
   type AgentTemplate, type StoredAgent
-} from "./HarnessRegistry";
-import { probeHarnessConfiguration } from "./HarnessProbe";
-import { DEEPSEEK_WEB_URL_PATTERN, accountGrantFromCredentials, deepseekWebArgs, isLoopbackWebUrl } from "./deepseekLogin";
-import { parseCodexLogin, stripAnsi } from "./codexLogin";
-import { AgentCommunicationServer, type CommunicationAgent } from "./AgentCommunicationServer";
+} from "./common/HarnessRegistry";
+import { probeHarnessConfiguration } from "./common/HarnessProbe";
+import { DEEPSEEK_WEB_URL_PATTERN, accountGrantFromCredentials, deepseekWebArgs, isLoopbackWebUrl } from "./dsh/deepseekLogin";
+import { parseCodexLogin, stripAnsi } from "./codex/codexLogin";
+import { AgentCommunicationServer, type CommunicationAgent } from "./common/AgentCommunicationServer";
 import { AppDatabase } from "../AppDatabase";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
 
@@ -206,10 +206,10 @@ export class AcpManager {
     this.codexTempPath = path.join(userDataPath, "codex-temp");
     this.deepseekPatchTemplatePath = app.isPackaged
       ? path.join(process.resourcesPath, "dsh-acp.patch.yml")
-      : path.join(this.appRoot, "dsh-acp.patch.yml");
+      : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-acp.patch.yml");
     this.deepseekCapabilityPolicyPath = app.isPackaged
       ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
-      : path.join(this.appRoot, "src", "main", "services", "acp", "dsh-agent-capability-policy.mjs");
+      : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-agent-capability-policy.mjs");
     this.defaultDshHomePath = path.join(userDataPath, "dsh-home");
     this.runtime = findNodeRuntime();
     this.usage = new HarnessUsageService({

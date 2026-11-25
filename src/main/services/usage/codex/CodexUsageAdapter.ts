@@ -1,8 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
 import path from "node:path";
-import type { HarnessUsageSnapshot, HarnessUsageWindow } from "../../../shared/types";
-import type { NodeRuntime } from "../../utils/nodeRuntime";
+import type { HarnessUsageSnapshot, HarnessUsageWindow } from "../../../../shared/types";
+import type { NodeRuntime } from "../../../utils/nodeRuntime";
 
 type JsonRpcResponse = { id?: number; result?: unknown; error?: { message?: string } };
 

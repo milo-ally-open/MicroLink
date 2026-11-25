@@ -1,5 +1,5 @@
-import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport, HarnessVerification, ReasoningEffort } from "../../../shared/types";
-import { capabilityProfileOf, defaultCapabilitiesFor, normalizeAgentCapabilities } from "../../../shared/agentCapabilities";
+import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport, HarnessVerification, ReasoningEffort } from "../../../../shared/types";
+import { capabilityProfileOf, defaultCapabilitiesFor, normalizeAgentCapabilities } from "../../../../shared/agentCapabilities";
 import { defaultPromptFor } from "./agentPrompts";
 
 /** A stored agent. Harness name/profile are derived from the registry, never persisted. */

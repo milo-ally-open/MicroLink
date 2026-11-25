@@ -20,7 +20,7 @@ const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 
 execFileSync(process.execPath, [
   tsc,
-  "src/main/services/acp/AcpConnection.ts",
+  "src/main/services/acp/common/AcpConnection.ts",
   "--outDir", libDir,
   "--module", "commonjs",
   "--target", "es2022",
@@ -191,10 +191,10 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.call(this, request, parent, isMain);
 };
 
-const { AcpConnection } = require(path.join(libDir, "main", "services", "acp", "AcpConnection.js"));
+const { AcpConnection } = require(path.join(libDir, "main", "services", "acp", "common", "AcpConnection.js"));
 const { PermissionService } = require(path.join(libDir, "main", "services", "PermissionService.js"));
 const { WorkspaceService } = require(path.join(libDir, "main", "services", "WorkspaceService.js"));
-const { AgentCommunicationServer } = require(path.join(libDir, "main", "services", "acp", "AgentCommunicationServer.js"));
+const { AgentCommunicationServer } = require(path.join(libDir, "main", "services", "acp", "common", "AgentCommunicationServer.js"));
 
 const workspace = new WorkspaceService(root);
 

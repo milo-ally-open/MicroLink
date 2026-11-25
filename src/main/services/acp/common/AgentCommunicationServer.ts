@@ -3,7 +3,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { AgentId } from "../../../shared/types";
+import type { AgentId } from "../../../../shared/types";
 
 export interface CommunicationAgent {
   id: AgentId;
