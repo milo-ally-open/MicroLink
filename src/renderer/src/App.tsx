@@ -104,17 +104,28 @@ function AppContent({ language }: { language: AppLanguage }) {
     for (const request of permissions) counts[request.agentId] = (counts[request.agentId] ?? 0) + 1;
     return counts;
   }, [permissions]);
+  const questionCounts = useMemo(() => {
+    const counts: Record<AgentId, number> = {};
+    for (const request of questions) counts[request.agentId] = (counts[request.agentId] ?? 0) + 1;
+    return counts;
+  }, [questions]);
+  const attentionCounts = useMemo(() => {
+    const counts: Record<AgentId, number> = { ...permissionCounts };
+    for (const [agentId, count] of Object.entries(questionCounts)) counts[agentId as AgentId] = (counts[agentId as AgentId] ?? 0) + count;
+    return counts;
+  }, [permissionCounts, questionCounts]);
   const pendingPermissionTotal = permissions.length;
+  const pendingAttentionTotal = permissions.length + questions.length;
   const agentsTabId = inspectorTabs.find((tab) => tab.kind === "agents")?.id ?? "";
 
   // A pending approval must never be invisible: make sure the agent tab exists
   // so its badge can show, even when the inspector is on the start or browser tab.
   useEffect(() => {
-    if (!pendingPermissionTotal) return;
+    if (!pendingAttentionTotal) return;
     setInspectorTabs((current) => current.some((tab) => tab.kind === "agents")
       ? current
       : [...current, { id: newInspectorTabId("agents"), kind: "agents" }]);
-  }, [pendingPermissionTotal, inspectorTabs]);
+  }, [pendingAttentionTotal, inspectorTabs]);
 
   // Close the inbox once its queue is empty.
   useEffect(() => {
@@ -127,8 +138,6 @@ function AppContent({ language }: { language: AppLanguage }) {
   }, [activeConversation, status]);
 
   const toast = useCallback((message: string) => setToastMessage(message), []);
-  const activeRoomIdRef = useRef(activeId);
-  activeRoomIdRef.current = activeId;
 
   const updateConversation = useCallback((id: string, update: (room: Conversation) => Conversation) => {
     setConversations((current) => current.map((room) => room.id === id ? update(room) : room));
@@ -328,11 +337,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   function handleRuntimeEvent(event: AcpEvent) {
     if (event.type === "auth_url") return;
-    if (event.type === "question_request") {
-      setQuestions((current) => [...current, event]);
-      if (event.roomId !== activeRoomIdRef.current) toast(t("questionReminder"));
-      return;
-    }
+    if (event.type === "question_request") { setQuestions((current) => [...current, event]); return; }
     if (event.type === "permission_request") {
       setPermissions((current) => [...current, event]);
       return;
@@ -955,7 +960,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   }
 
   function toggleInspector() {
-    if (!inspectorOpen && pendingPermissionTotal) {
+    if (!inspectorOpen && pendingAttentionTotal) {
       const agentsTab = inspectorTabs.find((tab) => tab.kind === "agents");
       if (agentsTab) setActiveInspectorTab(agentsTab.id);
     }
@@ -1047,7 +1052,7 @@ function AppContent({ language }: { language: AppLanguage }) {
           <button className="window-sidebar-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? t("hideSidebar") : t("showSidebar")}>{sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</button>
           {runtimeError && <span className="runtime-alert"><AlertCircle size={13} />{runtimeError}</span>}
         </div>
-        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingPermissionTotal} onToggleInspector={toggleInspector} pendingQuestions={questions.length} onOpenQuestion={() => { const target = questions.find((item) => item.roomId !== activeConversation.id) ?? questions[0]; if (target) selectConversation(target.roomId); }} />
+        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingAttentionTotal} onToggleInspector={toggleInspector} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList
             conversation={activeConversation}
@@ -1069,7 +1074,7 @@ function AppContent({ language }: { language: AppLanguage }) {
           active={activeInspectorTab}
           onSelect={setActiveInspectorTab}
           onNewTab={openStartTab}
-          badges={agentsTabId ? { [agentsTabId]: pendingPermissionTotal } : {}}
+          badges={agentsTabId ? { [agentsTabId]: pendingAttentionTotal } : {}}
           tabs={inspectorTabs.map((tab) => ({
             id: tab.id,
             kind: tab.kind,
@@ -1082,7 +1087,11 @@ function AppContent({ language }: { language: AppLanguage }) {
             {tab.kind === "start"
               ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} />
               : tab.kind === "agents"
-                ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
+                ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} pendingCounts={attentionCounts} onOpenPending={(agentId) => {
+                  const question = questions.find((item) => item.agentId === agentId);
+                  if (question) { selectConversation(question.roomId); return; }
+                  setPermissionInboxAgentId(agentId);
+                }} />
                 : <BrowserPanel
                   url={tab.url ?? ""}
                   code={tab.code}
