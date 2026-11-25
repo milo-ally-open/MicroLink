@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, ImagePlus, LoaderCircle, RefreshCw, Save, Trash2, X } from "lucide-react";
-import type { AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate, HarnessId, RuntimeStatus } from "@shared/types";
+import { Check, ChevronDown, ImagePlus, LoaderCircle, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import type { AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate, HarnessConfiguration, HarnessId, HarnessProbeReport, RuntimeStatus } from "@shared/types";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { AgentAvatar } from "./AgentAvatar";
+import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
 import { ReasoningEffortField } from "./ReasoningEffortField";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { harnessName } from "../model";
@@ -17,12 +18,24 @@ interface Props {
   harnessId: HarnessId | null;
   status: RuntimeStatus | null;
   onClose: () => void;
-  onSave: (updates: AgentUpdate[]) => Promise<void>;
+  onSave: (updates: AgentUpdate[], harnesses: HarnessConfiguration[]) => Promise<void>;
+}
+
+function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
+  return {
+    ...harness,
+    args: [...harness.args],
+    env: { ...harness.env },
+    ...(harness.verification ? { verification: { ...harness.verification } } : {})
+  };
 }
 
 export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Props) {
   const { t } = useI18n();
   const [agents, setAgents] = useState<AgentConfiguration[]>([]);
+  const [harnesses, setHarnesses] = useState<HarnessConfiguration[]>([]);
+  const [testReports, setTestReports] = useState<Record<HarnessId, HarnessProbeReport>>({});
+  const [testingHarnessId, setTestingHarnessId] = useState<HarnessId | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [modelLookups, setModelLookups] = useState<Partial<Record<AgentId, ModelLookup>>>({});
@@ -114,7 +127,62 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, harnessId, agentConfigurationKey]);
 
+  useEffect(() => {
+    if (!open) return;
+    // Harness drafts are independent of Agent drafts: editing a launch command
+    // while a model lookup is in flight must not reset what the user typed.
+    setHarnesses((status?.harnesses ?? []).map(cloneHarness));
+    setTestReports({});
+    setTestingHarnessId(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, harnessId]);
+
   if (!open) return null;
+
+  const updateHarness = (id: HarnessId, patch: Partial<HarnessConfiguration>) => {
+    setHarnesses((current) => current.map((harness) => harness.id === id ? { ...harness, ...patch } : harness));
+  };
+
+  const addHarness = () => {
+    setHarnesses((current) => {
+      let index = current.length + 1;
+      while (current.some((harness) => harness.id === `custom-${index}`)) index += 1;
+      const id = `custom-${index}`;
+      return [...current, {
+        id,
+        name: t("harnessDefaultName"),
+        description: "",
+        command: "",
+        args: [],
+        cwd: "",
+        env: {},
+        capabilityProfile: "generic",
+        builtIn: false
+      }];
+    });
+  };
+
+  const removeHarness = (id: HarnessId) => {
+    setHarnesses((current) => current.filter((harness) => harness.id !== id));
+    setTestReports((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const testHarness = async (harness: HarnessConfiguration) => {
+    setTestingHarnessId(harness.id);
+    setError("");
+    try {
+      const report = await window.microlink.testHarnessConfiguration(harness);
+      setTestReports((current) => ({ ...current, [harness.id]: report }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setTestingHarnessId(null);
+    }
+  };
 
   const updateAgent = (id: AgentId, field: "name" | "role" | "description" | "avatar" | "model" | "reasoningEffort" | "instructions", value: string) => {
     setAgents((current) => current.map((agent) => agent.id !== id ? agent : { ...agent, [field]: value }));
@@ -142,7 +210,10 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     setSaving(true);
     setError("");
     try {
-      await onSave(agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort })));
+      await onSave(
+        agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort })),
+        harnesses
+      );
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -155,37 +226,59 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="settings-dialog modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="modal-header">
-          <div><span className="eyebrow">{t("localConnections")}</span><h2 id="settings-title">{t("harnessSettingsTitle", { name: harnessId ? harnessName(status?.harnesses, harnessId) : t("agentSettings") })}</h2><p>{t("harnessSettingsDescription")}</p></div>
+          <div><span className="eyebrow">{t("localConnections")}</span><h2 id="settings-title">{harnessId ? t("harnessSettingsTitle", { name: harnessName(status?.harnesses, harnessId) }) : t("harnessGlobalSettingsTitle")}</h2><p>{harnessId ? t("harnessSettingsDescription") : t("harnessGlobalSettingsDescription")}</p></div>
           <button className="icon-button" onClick={onClose} aria-label={t("close")}><X size={17} /></button>
         </header>
         <div className="runtime-facts"><span>{t("nodeRuntime", { version: status?.nodeVersion ?? t("compatibleNodeNotFound") })}</span></div>
 
         <form onSubmit={(event) => { void submit(event); }}>
           <div className="settings-agent-list">
-            {(harnessId ? (status?.harnesses ?? []).filter((harness) => harness.id === harnessId) : status?.harnesses ?? []).map((harness) => <section className="settings-harness-group" key={harness.id}>
-              <div className="settings-harness-heading">
-                <span className={`settings-harness-logo provider-${harness.id}`}><AgentBrandLogo harnessId={harness.id} name={harness.name} /></span>
-                <div><b>{harness.name}</b><small>{t("agentInstanceCount", { count: agents.filter((agent) => agent.harnessId === harness.id).length })}</small></div>
-              </div>
-              <HarnessUsagePanel harnessId={harness.id} harnessName={harness.name} profile={harness.capabilityProfile} active={open} />
-              {agents.filter((agent) => agent.harnessId === harness.id).map((agent) => <AgentSettings
-                key={agent.id}
-                agent={agent}
-                update={updateAgent}
-                updateModel={(value) => updateModel(agent, value)}
-                refreshModelList={(value) => loadModels(agent, value)}
-                canRemove
-                onRemove={() => removeAgent(agent.id)}
-                modelLookup={modelLookups[agent.id]}
-                authenticating={authenticatingAgent === agent.id}
-                authenticationUrl={authenticationUrl?.agentId === agent.id ? authenticationUrl : null}
-                authenticationBrowserError={authenticationBrowserError}
-                setAuthenticationBrowserError={setAuthenticationBrowserError}
-                onAuthenticate={() => void authenticate(agent)}
-                onRefreshModels={() => void loadModels(agent, agent.model, true)}
-              />)}
-              {!agents.some((agent) => agent.harnessId === harness.id) && <div className="settings-empty-state">{t("noAgentsInHarness")}</div>}
-            </section>)}
+            {(harnessId ? harnesses.filter((harness) => harness.id === harnessId) : harnesses).map((harness) => {
+              const assigned = agents.filter((agent) => agent.harnessId === harness.id);
+              const savedAgentCount = (status?.agents ?? []).filter((agent) => agent.harnessId === harness.id).length;
+              const removeHint = harnessId !== null ? undefined
+                : harnesses.length <= 1 ? t("harnessKeepOne")
+                  : savedAgentCount > 0 ? t("harnessDeleteBlocked", { count: savedAgentCount })
+                    : undefined;
+              return <section className="settings-harness-group" key={harness.id}>
+                <div className="settings-harness-heading">
+                  <span className={`settings-harness-logo provider-${harness.id}`}><AgentBrandLogo harnessId={harness.id} name={harness.name} /></span>
+                  <div><b>{harness.name}</b><small>{t("agentInstanceCount", { count: agents.filter((agent) => agent.harnessId === harness.id).length })}</small></div>
+                </div>
+                <HarnessConnectionEditor
+                  harness={harness}
+                  compactSummary
+                  onChange={(patch) => updateHarness(harness.id, patch)}
+                  onTest={() => void testHarness(harness)}
+                  testing={testingHarnessId === harness.id}
+                  report={testReports[harness.id] ?? null}
+                  onRemove={harnessId === null ? () => removeHarness(harness.id) : undefined}
+                  removeHint={removeHint}
+                />
+                <HarnessUsagePanel harnessId={harness.id} harnessName={harness.name} profile={harness.capabilityProfile} active={open} />
+                {assigned.map((agent) => <AgentSettings
+                  key={agent.id}
+                  agent={agent}
+                  update={updateAgent}
+                  updateModel={(value) => updateModel(agent, value)}
+                  refreshModelList={(value) => loadModels(agent, value)}
+                  canRemove
+                  onRemove={() => removeAgent(agent.id)}
+                  modelLookup={modelLookups[agent.id]}
+                  authenticating={authenticatingAgent === agent.id}
+                  authenticationUrl={authenticationUrl?.agentId === agent.id ? authenticationUrl : null}
+                  authenticationBrowserError={authenticationBrowserError}
+                  setAuthenticationBrowserError={setAuthenticationBrowserError}
+                  onAuthenticate={() => void authenticate(agent)}
+                  onRefreshModels={() => void loadModels(agent, agent.model, true)}
+                />)}
+                {!assigned.length && <div className="settings-empty-state">{t("noAgentsInHarness")}</div>}
+              </section>;
+            })}
+            {harnessId === null && <div className="settings-harness-add">
+              <button type="button" className="secondary-button" onClick={addHarness}><Plus size={14} />{t("harnessAdd")}</button>
+              <small>{t("harnessCustomHint")}</small>
+            </div>}
           </div>
           {error && <div className="form-error">{error}</div>}
           <footer className="modal-footer"><span>{t("harnessSettingsFooter")}</span><button className="primary-button" type="submit" disabled={saving}>{saving ? <span className="button-spinner" /> : <Save size={15} />}{saving ? t("saving") : t("saveSettings")}</button></footer>

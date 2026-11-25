@@ -818,6 +818,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   .harness-usage-windows { grid-template-columns: 1fr; }
   .harness-usage-key-controls { flex-wrap: wrap; }
   .harness-usage-key-controls input { flex-basis: 100%; }
+  .harness-connection-fields { grid-template-columns: 1fr; }
+  .harness-connection-fields .harness-connection-field-wide { grid-column: auto; }
+  .harness-connection-remove { margin-left: 0; }
+  .harness-connection-summary { flex-wrap: wrap; }
+  .harness-setup-footer { align-items: stretch; flex-direction: column; padding: 12px; }
+  .harness-setup-actions { justify-content: flex-end; }
+  .harness-setup-body { padding: 4px 12px 14px; }
+  .harness-setup-note { padding: 0 12px 14px; }
 }
 
 /* Agent instances, editable profiles, and harness grouped traces. */
@@ -844,6 +852,72 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .profile-form-error { margin: 0; }
 
 .settings-harness-group { display: flex; flex-direction: column; gap: 11px; }
+.harness-connection-card { overflow: hidden; background: #fff; border: 1px solid #e4e4e0; border-radius: 10px; }
+.harness-connection-summary { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 9px 13px; cursor: pointer; list-style: none; }
+.harness-connection-summary::-webkit-details-marker { display: none; }
+.harness-connection-summary::marker { content: ""; }
+.harness-connection-logo { display: grid; place-items: center; flex: none; width: 30px; height: 30px; overflow: hidden; background: #f0f0ee; border: 1px solid #e3e3df; border-radius: 8px; }
+.harness-connection-logo .agent-brand-mark { width: 19px; height: 19px; }
+.harness-connection-summary-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+.harness-connection-summary-copy b { overflow: hidden; color: #343432; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.harness-connection-summary-copy small { overflow: hidden; color: #92928e; font: 10px "Cascadia Mono", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.harness-connection-chevron { flex: none; color: #8c8c87; transition: transform .2s ease; }
+.harness-connection-card[open] > .harness-connection-summary { border-bottom: 1px solid #ecece9; }
+.harness-connection-card[open] > .harness-connection-summary .harness-connection-chevron { transform: rotate(180deg); }
+.harness-status { display: inline-flex; align-items: center; flex: none; gap: 6px; padding: 4px 8px; color: #767672; background: #f4f4f2; border: 1px solid #e9e9e6; border-radius: 99px; font-size: 9px; white-space: nowrap; }
+.harness-status .status-led { width: 6px; height: 6px; background: #b8b8b4; }
+.harness-status.is-ok { color: #47664f; background: #eef4ef; border-color: #d9e6dc; }
+.harness-status.is-ok .status-led { background: #4d7a58; }
+.harness-status.is-failed { color: #8f4b43; background: #faf0ee; border-color: #eed9d5; }
+.harness-status.is-failed .status-led { background: #b35b4f; }
+.harness-connection-body { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.harness-connection-help { margin: 0; color: #7d7d78; font-size: 10px; line-height: 1.55; }
+.harness-connection-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.harness-connection-fields label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #696965; font-size: 10px; }
+.harness-connection-fields label > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.harness-connection-fields label small { color: #9a9a95; font-size: 9px; text-align: right; }
+.harness-connection-fields .harness-connection-field-wide { grid-column: 1 / -1; }
+.harness-connection-fields input, .harness-connection-fields select, .harness-connection-fields textarea { width: 100%; min-width: 0; padding: 8px 10px; color: #333330; background: #fff; border: 1px solid #dfdfdb; border-radius: 7px; outline: 0; font: 11px/1.55 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+.harness-connection-fields input, .harness-connection-fields select { height: 34px; }
+.harness-connection-fields textarea { min-height: 54px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10px; resize: vertical; }
+.harness-connection-fields input:focus, .harness-connection-fields select:focus, .harness-connection-fields textarea:focus { border-color: #999995; box-shadow: 0 0 0 3px #1111110c; }
+.harness-connection-note { margin: 0; color: #8d8d88; font-size: 9px; line-height: 1.5; }
+.harness-connection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.harness-connection-actions .primary-button, .harness-connection-actions .secondary-button { min-height: 32px; font-size: 10px; }
+.harness-connection-remove { margin-left: auto; color: #92594f; }
+.harness-connection-remove:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.harness-connection-remove-hint { flex-basis: 100%; color: #9a9a95; font-size: 9px; }
+.harness-test-pending { display: flex; align-items: center; gap: 7px; padding: 9px 10px; color: #6f6f6a; background: #f7f7f5; border: 1px dashed #dcdcd8; border-radius: 7px; font-size: 10px; }
+.harness-test-report { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; border-radius: 8px; }
+.harness-test-report.is-ok { color: #3c5c45; background: #f1f7f2; border: 1px solid #d7e7db; }
+.harness-test-report.is-error { color: #6f4038; background: #fbf1ef; border: 1px solid #eed8d3; }
+.harness-test-report header { display: flex; align-items: center; gap: 7px; }
+.harness-test-report header b { flex: 1; font-size: 11px; font-weight: 650; }
+.harness-test-report header span { color: #8a8a85; font: 9px "Cascadia Mono", Consolas, monospace; }
+.harness-test-report p { margin: 0; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.harness-test-next { color: #7a7a75; }
+.harness-test-report dl { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 5px 10px; margin: 0; }
+.harness-test-report dt { color: #8a8a85; font-size: 9px; }
+.harness-test-report dd { margin: 0; color: #4a4a46; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.harness-test-report dd.is-mono { font: 9px/1.5 "Cascadia Mono", Consolas, monospace; }
+.harness-test-stderr summary { color: #7a7a75; font-size: 9px; cursor: pointer; }
+.harness-test-stderr pre { max-height: 150px; overflow: auto; margin: 6px 0 0; padding: 8px; color: #7d3b34; background: #fff; border: 1px solid #eed8d3; border-radius: 6px; font: 9px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.settings-harness-add { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 12px; background: #fafaf9; border: 1px dashed #dcdcd8; border-radius: 10px; }
+.settings-harness-add .secondary-button { min-height: 32px; font-size: 10px; }
+.settings-harness-add small { color: #92928e; font-size: 9px; }
+.harness-setup-dialog.modal-panel { display: flex; width: min(100%, 720px); max-height: min(92vh, 900px); flex-direction: column; }
+.harness-setup-dialog .modal-header { padding: 20px 24px 14px; }
+.harness-setup-dialog .modal-header h2 { font-size: 20px; }
+.harness-setup-dialog .modal-header p { margin: 5px 0 0; color: #858581; font-size: 11px; line-height: 1.55; }
+.harness-setup-body { display: flex; min-height: 0; flex-direction: column; gap: 12px; overflow: auto; padding: 4px 24px 18px; scrollbar-width: thin; scrollbar-color: #c9c9c5 transparent; }
+.harness-setup-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-top: 1px solid #e7e7e3; }
+.harness-setup-status { display: inline-flex; align-items: center; gap: 7px; color: #7b7b76; font-size: 10px; line-height: 1.45; }
+.harness-setup-status svg { flex: none; }
+.harness-setup-actions { display: flex; flex: none; gap: 8px; }
+.harness-setup-actions .secondary-button, .harness-setup-actions .primary-button { min-height: 36px; font-size: 10px; }
+.harness-setup-note { margin: 0; padding: 0 24px 16px; color: #92928e; font-size: 9px; line-height: 1.5; }
+.recruit-harness-add { border-style: dashed; }
+.recruit-harness-add .recruit-harness-logo { display: grid; place-items: center; width: 32px; height: 32px; color: #858581; background: #f6f6f4; border-radius: 8px; }
 .settings-harness-heading { display: flex; align-items: center; gap: 11px; padding: 2px 2px 0; }
 .settings-harness-logo { display: grid; place-items: center; flex: none; width: 34px; height: 34px; overflow: hidden; background: #f0f0ee; border: 1px solid #e3e3df; border-radius: 9px; }
 .settings-harness-logo .agent-brand-mark { width: 22px; height: 22px; }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, Pencil, Plus, Trash2, UsersRound, X } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Settings2, Trash2, UsersRound, X } from "lucide-react";
 import type { AgentConfiguration, HarnessConfiguration, HarnessId } from "@shared/types";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
@@ -14,9 +14,11 @@ interface Props {
   onCreate: (harnessId: HarnessId) => void;
   onEdit: (agentId: string) => void;
   onDelete: (agentId: string) => void;
+  onOpenHarnessSettings: (harnessId: HarnessId) => void;
+  onAddHarness: () => void;
 }
 
-export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, onCreate, onEdit, onDelete }: Props) {
+export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, onCreate, onEdit, onDelete, onOpenHarnessSettings, onAddHarness }: Props) {
   const { t } = useI18n();
   const [requestedHarnessId, setHarnessId] = useState<HarnessId>("");
   if (!open) return null;
@@ -40,11 +42,18 @@ export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, 
                 <span><b>{candidate.name}</b><small>{t("agentInstanceCount", { count })}</small></span>
               </button>;
             })}
+            <button type="button" className="recruit-harness-option recruit-harness-add" onClick={onAddHarness}>
+              <span className="recruit-harness-logo"><Plus size={16} /></span>
+              <span><b>{t("harnessAdd")}</b><small>{t("harnessCustomHint")}</small></span>
+            </button>
           </div>
 
           <div className="recruit-members-heading">
             <div><span className={`recruit-harness-logo provider-${harness?.id ?? ""}`}><AgentBrandLogo harnessId={harness?.id ?? ""} name={harness?.name} /></span><span><b>{harness?.name ?? t("chooseHarness")}</b><small>{t("recruitMemberCount", { count: members.length })}</small></span></div>
-            <button type="button" className="primary-button" disabled={!ready || !harness} onClick={() => { if (harness) onCreate(harness.id); }}><Plus size={14} />{t("recruitAddMember")}</button>
+            <div>
+              <button type="button" className="icon-button" disabled={!harness} aria-label={t("configureHarness", { name: harness?.name ?? "" })} title={t("configureHarness", { name: harness?.name ?? "" })} onClick={() => { if (harness) onOpenHarnessSettings(harness.id); }}><Settings2 size={15} /></button>
+              <button type="button" className="primary-button" disabled={!ready || !harness} onClick={() => { if (harness) onCreate(harness.id); }}><Plus size={14} />{t("recruitAddMember")}</button>
+            </div>
           </div>
 
           {!ready ? <div className="recruit-empty"><span className="button-spinner" />{t("loadingAgents")}</div> : members.length ? <div className="recruit-member-list">

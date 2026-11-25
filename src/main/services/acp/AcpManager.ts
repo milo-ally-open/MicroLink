@@ -663,7 +663,6 @@ export class AcpManager {
       harness,
       workspace: this.workspace.path,
       searchDirectories: this.harnessSearchPaths(),
-      baseDirectory: this.appRoot,
       nodeRuntimePath: this.runtime?.path ?? null,
       environment: this.harnessEnvironment(harness)
     });

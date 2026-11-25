@@ -24,10 +24,21 @@ npm run dev
 
 1. 左下角个人资料中设置名字和头像；名字会进入发给 Agent 的提示词。可在个人资料里切换简体中文、日语或英语。
 2. 创建工作空间并关联一个或多个本地文件夹。第一个文件夹是 Agent 会话工作目录，其余文件夹也会加入允许访问范围。
-3. 在 Agent 配置中管理 Harness 下的成员实例：模型、推理档位、提示词、头像和 Tools、MCP、Skills、Plugins。
+3. 在 Agent 配置中管理 Harness 下的成员实例：模型、推理档位、提示词、头像和 Tools、MCP、Skills、Plugins。Harness 的启动命令与连通测试在同一入口的「连接配置」中完成。
 4. Codex 首次使用时发起登录。OAuth 会在**系统外部浏览器**打开；完成授权后回到应用，再刷新模型列表。开发版 Codex Home 位于 `.dev-microlink-data/codex-home/`。
 5. DeepSeek Harness 使用其 `acp` profile。应用通过随项目提供的配置适配 profile；DeepSeek 账户和登录状态由 Harness 管理，与 MicroLink 数据库分开。
 6. 在工作空间成员列表里选择该会话要参与的 Agent。Agent 在首次收到消息时按需启动。
+
+## Harness 连接配置与连通测试
+
+MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务。因此每个 Harness 都要显式指定启动方式，并且由用户亲自测试一次。
+
+- 首次启动且没有任何可用 Harness 时，会打开「连接你的 Harness」：每张卡片填写名称、能力类型、启动命令、参数（每行一个）、工作目录和环境变量（每行 `KEY=VALUE`），然后点「测试连接」。至少一个连接测试通过后「开始使用」才可用；也可以「稍后配置」，之后从 Agent 配置的齿轮或「添加 Harness」回到同一界面。
+- 测试会真实启动一次服务并完成 ACP 握手（`initialize` + `session/new`），但不会发送消息、不会写入文件，也不消耗模型额度。成功时显示服务名与版本、协议、实际使用的可执行文件、模型与推理档位、能力清单和耗时；失败时显示原因、下一步和服务自己的错误输出。
+- 失败类型：PATH 中找不到命令、没有执行权限、进程启动后退出、协议版本不是 ACP v1、握手报错、能连接但无法创建会话、20 秒内未完成。按提示修改命令、路径或用该服务自己的方式登录后重测。
+- 结果会随 Harness 保存为「已验证 / 验证失败 + 时间」。它只是上次测试的快照，服务被卸载或账户失效后不会自动变化。修改命令、参数、工作目录、环境变量或能力类型后，旧结果自动作废，需要重新测试。
+- 平时可在「智能体配置」里点某个 Harness 的齿轮，或点「添加 Harness」打开全局的 Harness 设置：测试连接、编辑、删除（仍有 Agent 使用时会被拒绝）和新增自定义 ACP 服务。新增 Harness 保存后再为它添加 Agent。
+- 「测试连接」使用与正式会话相同的环境，包括 `CODEX_HOME`、`DSH_HOME` 和 `DSH_PERMISSION_MODE`；草稿配置按新 Agent 的默认值构造。因此测试通过与正式启动的可信度一致。
 
 ## 快捷命令
 
@@ -53,6 +64,7 @@ npm run dev
 10. 使用 `Ctrl` + `+`、`Ctrl` + `-` 缩放，并用 `Ctrl` + `0` 恢复默认缩放。
 11. 打开 `/harness` 和各 Harness 设置，确认用量面板可手动刷新、每 30 秒自动更新，并在窗口重新获得焦点时刷新。Codex ChatGPT 登录显示 5 小时/7 天窗口；DeepSeek 查询需要单独输入 API Key。
 12. 发起一次工具调用，等待 Agent 完成或停止；确认工具记录从运行状态变为完成或失败，不会继续空转。
+13. 在 Harness 设置里把启动命令改成不存在的名字并测试连接，确认显示「在 PATH 中未找到」和下一步；改回正确命令再测试，确认显示服务名、版本、模型、能力和「已验证」。重启应用后验证时间仍在；只改名称不会作废旧结果，改动启动命令、参数或环境变量后会回到「未验证」。
 
 ## 持久化位置与重置
 
@@ -90,3 +102,11 @@ npm start
 ```
 
 `npm run build` 会先执行 TypeScript 静态检查，再生成 `dist/`。`npm start` 预览已构建的应用资源。Windows x64 安装包按顺序执行 `npm ci`、`npm run package:win`：脚本下载固定版本 Node.js 24.22.3 并校验官方 SHA-256，使用锁定的 electron-builder 和依赖锁文件打包。产物、SHA-256 校验文件和构建信息清单放在 `release/`。细节和发布前检查见[发布准备清单](RELEASE_CHECKLIST.md)。
+
+不启动 Electron 的检查：
+
+```powershell
+npm run check:harness   # Harness 配置、迁移、启动解析
+npm run check:acp       # 会话作用域、启动重试、客户端写入授权
+npm run check:probe     # 连通测试的成功与各类失败（假 ACP 服务）
+```

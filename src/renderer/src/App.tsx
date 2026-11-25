@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
+import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessConfiguration, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
 import { AgentRail } from "./components/AgentRail";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
@@ -10,6 +10,7 @@ import { MessageList } from "./components/MessageList";
 import { PermissionInbox } from "./components/PermissionInbox";
 import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
+import { HarnessSetupDialog } from "./components/HarnessSetupDialog";
 import { StartupSplash } from "./components/StartupSplash";
 import { Toast } from "./components/Toast";
 import { UserProfileDialog } from "./components/UserProfileDialog";
@@ -21,6 +22,8 @@ import {
 import type { ChatMessage, Conversation, PlanItem, ProjectWorkspace, UserProfile } from "./model";
 
 const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
+/** Set once the user configured a Harness or explicitly chose to do it later. */
+const HARNESS_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
 
 export function App() {
   const [language, setLanguage] = useState<AppLanguage>("zh-CN");
@@ -42,6 +45,9 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [agentDialogHarnessId, setAgentDialogHarnessId] = useState<HarnessId | null>(null);
   const [editingAgentId, setEditingAgentId] = useState<AgentId | null>(null);
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
+  const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
+  const [harnessSetupOpen, setHarnessSetupOpen] = useState(false);
+  const harnessSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
   const [firstSendAnimationRoomId, setFirstSendAnimationRoomId] = useState<string | null>(null);
@@ -237,6 +243,15 @@ function AppContent({ language }: { language: AppLanguage }) {
     const timer = window.setTimeout(() => setToastMessage(""), 2600);
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
+
+  // A fresh install has no launchable Harness, so the first useful screen is
+  // the explicit setup. It is evaluated once; dismissing it is remembered.
+  useEffect(() => {
+    if (!status || harnessSetupEvaluated.current) return;
+    harnessSetupEvaluated.current = true;
+    const usable = status.agents.some((agent) => agent.configured) || status.harnesses.some((harness) => harness.verification?.ok);
+    if (!usable && localStorage.getItem(HARNESS_SETUP_SEEN_KEY) !== "1") setHarnessSetupOpen(true);
+  }, [status]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -742,8 +757,11 @@ function AppContent({ language }: { language: AppLanguage }) {
     };
   }
 
-  async function saveAgents(updates: AgentUpdate[], activateAgentId?: AgentId, successMessage = activateAgentId ? t("addAgentCreated") : t("settingsSaved")) {
+  async function saveAgents(updates: AgentUpdate[], activateAgentId?: AgentId, successMessage = activateAgentId ? t("addAgentCreated") : t("settingsSaved"), harnesses?: HarnessConfiguration[]) {
     const configured = await window.microlink.configureAgents(updates);
+    // Harness changes are saved after agent changes so removing a Harness and
+    // its Agents in one submit does not trip the "still in use" guard.
+    if (harnesses) await window.microlink.configureHarnesses(harnesses);
     const nextStatus = await window.microlink.getStatus();
     setStatus(nextStatus);
     const retained = new Set(configured.filter((agent) => agent.configured).map((agent) => agent.id));
@@ -818,6 +836,26 @@ function AppContent({ language }: { language: AppLanguage }) {
     }
   }
 
+  /** `null` opens the global Harness list, which can add or remove entries. */
+  function openHarnessSettings(id: HarnessId | null) {
+    setHarnessSettingsId(id);
+    setHarnessSettingsOpen(true);
+  }
+
+  function dismissHarnessSetup() {
+    localStorage.setItem(HARNESS_SETUP_SEEN_KEY, "1");
+    setHarnessSetupOpen(false);
+  }
+
+  async function saveHarnessSetup(harnesses: HarnessConfiguration[]) {
+    await window.microlink.configureHarnesses(harnesses);
+    const nextStatus = await window.microlink.getStatus();
+    setStatus(nextStatus);
+    localStorage.setItem(HARNESS_SETUP_SEEN_KEY, "1");
+    setHarnessSetupOpen(false);
+    toast(t("harnessSetupSaved"));
+  }
+
   function openAgentCreator(harnessId: HarnessId) {
     agentCreationWorkspaceRef.current = null;
     setEditingAgentId(null);
@@ -868,16 +906,17 @@ function AppContent({ language }: { language: AppLanguage }) {
         <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((open) => !open)} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList conversation={activeConversation} agents={status?.agents ?? []} userProfile={displayProfile} onToast={toast} />
-          <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={setHarnessSettingsId} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 
       <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
-      {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={setHarnessSettingsId} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />}
+      {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />}
 
-      <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} />
+      <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} onAddHarness={() => { setRecruitMembersOpen(false); openHarnessSettings(null); }} />
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <SettingsDialog open={harnessSettingsId !== null} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsId(null)} onSave={async (updates) => { await saveAgents(updates); setHarnessSettingsId(null); }} />
+      <HarnessSetupDialog open={harnessSetupOpen} harnesses={status?.harnesses ?? []} onClose={dismissHarnessSetup} onSave={saveHarnessSetup} />
+      <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsOpen(false)} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); setHarnessSettingsOpen(false); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
