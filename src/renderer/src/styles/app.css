@@ -419,6 +419,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .member-add:hover { color: #fff; background: #292927; border-color: #292927; }
 .member-agent-list { display: flex; flex-direction: column; gap: 6px; padding: 0 7px 8px; }
 .member-agent { overflow: hidden; background: #fff; border: 1px solid #e7e7e3; border-radius: 7px; }
+/* Let the pending badge's pulse ring escape the card. */
+.member-agent.has-permission { overflow: visible; }
 .member-agent.is-open { border-color: #d9d9d4; }
 .member-agent-row { display: flex; min-width: 0; min-height: 46px; align-items: center; gap: 4px; padding: 4px 5px; }
 .member-agent-expand { width: 20px; height: 25px; color: #90908c; background: transparent; border: 0; border-radius: 5px; }
@@ -560,8 +562,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 17px; color: #999995; background: #f5f5f3; border-top: 1px solid #e8e8e5; font-size: 8px; }
 /* WeChat-style pending-approval badge on the member rail avatar. */
 .member-avatar-wrap { position: relative; display: inline-flex; flex: none; }
-.member-permission-badge { position: absolute; top: -5px; right: -6px; z-index: 1; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #e5484d; border: 2px solid #fbfbfa; border-radius: 999px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; cursor: pointer; }
+.member-permission-badge { position: absolute; top: -5px; right: -6px; z-index: 1; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #e5484d; border: 2px solid #fbfbfa; border-radius: 999px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; cursor: pointer; animation: permission-pop .38s cubic-bezier(.22, 1.4, .36, 1) both, permission-pulse 1.8s ease-in-out .38s infinite; }
 .member-permission-badge:hover { background: #d3363c; }
+.member-permission-badge::after { content: ""; position: absolute; inset: -3px; border: 2px solid #e5484d; border-radius: 999px; pointer-events: none; animation: permission-ring 1.8s ease-out .2s infinite; }
+@keyframes permission-pop { 0% { transform: scale(.45); opacity: .3; } 65% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes permission-pulse { 0%, 100% { box-shadow: 0 0 0 0 #e5484d70; } 55% { box-shadow: 0 0 0 6px #e5484d00; } }
+@keyframes permission-ring { 0% { transform: scale(.75); opacity: .8; } 100% { transform: scale(2.1); opacity: 0; } }
+/* The dark theme inverts the whole shell; invert this badge back so it stays red. */
+.app-shell[data-theme="dark"] .member-permission-badge { filter: invert(1); }
+@media (prefers-reduced-motion: reduce) {
+  .member-permission-badge, .member-permission-badge::after { animation: none; }
+}
 /* Approval inbox opened from the badge. */
 .permission-inbox { display: flex; flex-direction: column; width: min(100%, 560px); max-height: min(84vh, 720px); }
 .permission-inbox-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 4px 18px 18px; }
