@@ -54,16 +54,20 @@ export class DownloadManager {
     this.publish();
   }
 
-  /** Opens the folder containing the file; launching an associated app is not possible from Low integrity. */
-  async showInFolder(id: string): Promise<void> {
+  /**
+   * Asks the already-running Explorer to reveal the file. This goes through the
+   * shell's folder-and-select call, so MicroLink never starts an Explorer process
+   * itself; that is what a normal browser does and what avoids the permission
+   * error a Low-integrity process gets when it tries to start one.
+   */
+  showInFolder(id: string): void {
     const transfer = this.transfers.get(id);
     if (!transfer?.path) return;
     if (!existsSync(transfer.path)) {
       this.markMissing(transfer);
       return;
     }
-    const error = await shell.openPath(path.dirname(transfer.path));
-    if (error) this.fail(transfer, error);
+    shell.showItemInFolder(transfer.path);
   }
 
   clear(): void {
