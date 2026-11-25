@@ -134,10 +134,35 @@ function createWindow(): void {
       preload: path.join(currentDirectory, "../preload/index.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      webviewTag: true
     }
   });
   mainWindow = window;
+  // The in-app browser card is the only webview host. Strip anything that would
+  // give a sign-in page Node access, and only allow http(s) pages.
+  window.webContents.on("will-attach-webview", (event, webPreferences, params) => {
+    delete (webPreferences as { preload?: string }).preload;
+    webPreferences.nodeIntegration = false;
+    webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
+    if (!/^https?:/i.test(params.src)) event.preventDefault();
+  });
+  window.webContents.on("did-attach-webview", (_event, contents) => {
+    contents.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    contents.setWindowOpenHandler(({ url }) => {
+      if (!/^https?:/i.test(url)) return { action: "deny" };
+      return {
+        action: "allow",
+        overrideBrowserWindowOptions: {
+          width: 980,
+          height: 800,
+          autoHideMenuBar: true,
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
+        }
+      };
+    });
+  });
   let rendererRecoveryAttempts = 0;
   let recoveryResetTimer: NodeJS.Timeout | undefined;
   window.once("ready-to-show", () => window.show());
@@ -248,7 +273,9 @@ app.whenReady().then(async () => {
   app.quit();
 });
 
-app.on("before-quit", () => manager?.dispose());
+app.on("before-quit", () => {
+  manager?.dispose();
+});
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });

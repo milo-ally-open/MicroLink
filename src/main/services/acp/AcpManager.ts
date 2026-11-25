@@ -3,10 +3,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, stat, writeFile, copyFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import sharp from "sharp";
 import type {
-  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
 } from "../../../shared/types";
 import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { PermissionService } from "../PermissionService";
@@ -23,6 +23,8 @@ import {
   type AgentTemplate, type StoredAgent
 } from "./HarnessRegistry";
 import { probeHarnessConfiguration } from "./HarnessProbe";
+import { DEEPSEEK_WEB_URL_PATTERN, accountGrantFromCredentials, deepseekWebArgs, isLoopbackWebUrl } from "./deepseekLogin";
+import { parseCodexLogin, stripAnsi } from "./codexLogin";
 import { AgentCommunicationServer, type CommunicationAgent } from "./AgentCommunicationServer";
 import { AppDatabase } from "../AppDatabase";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
@@ -39,6 +41,15 @@ function imageMimeType(filePath: string): string {
   return IMAGE_MIME_TYPES[path.extname(filePath).toLowerCase()] ?? "";
 }
 
+/** Reads only the account record's presence and hash; the token stays on disk. */
+function readAccountGrant(file: string): { signedIn: boolean; fingerprint: string } {
+  try {
+    return accountGrantFromCredentials(readFileSync(file, "utf8"));
+  } catch {
+    return { signedIn: false, fingerprint: "" };
+  }
+}
+
 const SETTINGS_VERSION = 2;
 
 interface RelayMessage {
@@ -46,6 +57,29 @@ interface RelayMessage {
   sourceAgentId: AgentId;
   message: string;
   depth: number;
+}
+
+/** A temporary dsh web profile serving the DeepSeek sign-in page on loopback. */
+interface DeepSeekLoginProcess {
+  child: ChildProcessWithoutNullStreams;
+  url: string;
+  accountFingerprint: string;
+  signedIn: boolean;
+  updatedAt?: number;
+  error?: string;
+  poll: NodeJS.Timeout | null;
+  timeout: NodeJS.Timeout | null;
+}
+
+/** A Codex CLI device-code login waiting for the user to authorize it. */
+interface CodexLoginProcess {
+  child: ChildProcessWithoutNullStreams;
+  url?: string;
+  code?: string;
+  signedIn: boolean;
+  updatedAt?: number;
+  error?: string;
+  timeout: NodeJS.Timeout | null;
 }
 
 const MAX_RELAY_DEPTH = 4;
@@ -140,6 +174,10 @@ export class AcpManager {
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
   /** Recent connectivity-test results, keyed by launch signature. */
   private readonly probeResults = new Map<string, { verification: HarnessVerification; at: number }>();
+  /** Temporary `dsh web` servers used only to complete DeepSeek sign-in. */
+  private readonly deepSeekLogins = new Map<HarnessId, DeepSeekLoginProcess>();
+  /** Codex CLI device-code logins waiting for browser authorization. */
+  private readonly codexLogins = new Map<HarnessId, CodexLoginProcess>();
   private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
   private readonly workspaceImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
   private readonly attachmentUploads = new Map<string, AttachmentUploadState>();
@@ -636,6 +674,11 @@ export class AcpManager {
       if (!previous || JSON.stringify(previous) !== JSON.stringify(harness)) changed.add(harness.id);
     }
     for (const id of this.harnesses.keys()) if (!ids.has(id)) changed.add(id);
+    // A running sign-in page belongs to the launch configuration it started with.
+    for (const id of changed) {
+      this.stopDeepSeekLogin(id);
+      this.stopCodexLogin(id);
+    }
 
     this.harnesses.clear();
     for (const harness of normalized) this.harnesses.set(harness.id, harness);
@@ -806,6 +849,270 @@ export class AcpManager {
       },
       environment
     );
+  }
+
+  /**
+   * dsh's ACP profile advertises no auth method: its DeepSeek sign-in is a
+   * browser flow owned by the Host web UI. Booting the same Harness under the
+   * `web` profile on loopback lets the user sign in with dsh's own page; the
+   * grant is written to the Harness DSH_HOME that ACP sessions already use.
+   */
+  async startDeepSeekLogin(harnessId: HarnessId): Promise<DeepSeekLoginStartResult> {
+    const harness = this.harnesses.get(harnessId);
+    if (!harness) throw new Error("找不到该 Harness 配置。");
+    if (capabilityProfileOf(harness.capabilityProfile) !== "deepseek") throw new Error("只有 DeepSeek Harness 使用 DeepSeek 登录。");
+    if (harness.cwd && !existsSync(harness.cwd)) throw new Error(`Harness 的工作目录不存在：${harness.cwd}`);
+    const args = deepseekWebArgs(harness.args);
+    this.stopDeepSeekLogin(harnessId);
+
+    const resolution = buildLaunchCommand({ ...harness, args }, {
+      searchDirectories: this.harnessSearchPaths(),
+      baseDirectory: harness.cwd || this.appRoot,
+      nodeRuntimePath: this.runtime?.path ?? null
+    });
+    if (!resolution.launch) throw new Error(resolution.error);
+    const launch = resolution.launch;
+    if (harness.cwd) launch.cwd = harness.cwd;
+    const credentialsPath = path.join(resolveHarnessDshHome(harness, this.userDataPath), ".credentials.yaml");
+    const initial = readAccountGrant(credentialsPath);
+
+    const child = spawn(launch.command, launch.args, {
+      cwd: launch.cwd || this.workspace.path,
+      env: this.harnessEnvironment(harness),
+      windowsHide: true,
+      windowsVerbatimArguments: launch.windowsVerbatimArguments,
+      shell: false,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+
+    let url: string;
+    try {
+      url = await new Promise<string>((resolve, reject) => {
+        let buffer = "";
+        let settled = false;
+        const finish = (action: () => void) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          child.stdout.off("data", onData);
+          action();
+        };
+        // A first boot builds the web profile, which can take a while.
+        const timer = setTimeout(() => finish(() => reject(new Error(stderr.trim() || "启动 DeepSeek 登录界面超时。"))), 90_000);
+        const onData = (chunk: string) => {
+          buffer = (buffer + chunk).slice(-8000);
+          const match = DEEPSEEK_WEB_URL_PATTERN.exec(buffer);
+          if (match) finish(() => resolve(match[1]));
+        };
+        child.stdout.setEncoding("utf8");
+        child.stdout.on("data", onData);
+        child.once("error", (error) => finish(() => reject(error)));
+        child.once("close", (code) => finish(() => reject(new Error(
+          `DeepSeek 登录界面已退出${code === null ? "" : `（退出码 ${code}）`}${stderr.trim() ? `：${stderr.trim()}` : ""}`
+        ))));
+      });
+    } catch (error) {
+      this.terminateLoginProcess(child);
+      throw error;
+    }
+    if (!isLoopbackWebUrl(url)) {
+      this.terminateLoginProcess(child);
+      throw new Error("DeepSeek 登录界面返回了非本机地址，已取消。");
+    }
+
+    const entry: DeepSeekLoginProcess = {
+      child,
+      url,
+      accountFingerprint: initial.fingerprint,
+      signedIn: initial.signedIn,
+      poll: null,
+      timeout: null
+    };
+    entry.poll = setInterval(() => {
+      const snapshot = readAccountGrant(credentialsPath);
+      if (snapshot.signedIn && snapshot.fingerprint !== entry.accountFingerprint) {
+        entry.accountFingerprint = snapshot.fingerprint;
+        entry.signedIn = true;
+        entry.updatedAt = Date.now();
+      }
+    }, 1500);
+    entry.timeout = setTimeout(() => this.stopDeepSeekLogin(harnessId), 10 * 60 * 1000);
+    child.once("close", (code) => {
+      if (this.deepSeekLogins.get(harnessId) !== entry) return;
+      if (entry.poll) clearInterval(entry.poll);
+      if (entry.timeout) clearTimeout(entry.timeout);
+      entry.error = `登录界面已退出${code === null ? "" : `（退出码 ${code}）`}。`;
+    });
+    this.deepSeekLogins.set(harnessId, entry);
+    return { url };
+  }
+
+  getDeepSeekLoginState(harnessId: HarnessId): DeepSeekLoginState {
+    const entry = this.deepSeekLogins.get(harnessId);
+    if (!entry) {
+      // No temporary page is running: report the stored grant so the dialog can
+      // say whether signing in is still needed.
+      const harness = this.harnesses.get(harnessId);
+      const signedIn = harness && capabilityProfileOf(harness.capabilityProfile) === "deepseek"
+        ? readAccountGrant(path.join(resolveHarnessDshHome(harness, this.userDataPath), ".credentials.yaml")).signedIn
+        : false;
+      return { running: false, signedIn };
+    }
+    return {
+      running: entry.child.exitCode === null,
+      signedIn: entry.signedIn,
+      url: entry.url,
+      ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
+      ...(entry.error ? { error: entry.error } : {})
+    };
+  }
+
+  cancelDeepSeekLogin(harnessId: HarnessId): void {
+    this.stopDeepSeekLogin(harnessId);
+  }
+
+  private stopDeepSeekLogin(harnessId: HarnessId): void {
+    const entry = this.deepSeekLogins.get(harnessId);
+    if (!entry) return;
+    this.deepSeekLogins.delete(harnessId);
+    if (entry.poll) clearInterval(entry.poll);
+    if (entry.timeout) clearTimeout(entry.timeout);
+    this.terminateLoginProcess(entry.child);
+  }
+
+  private terminateLoginProcess(child: ChildProcessWithoutNullStreams): void {
+    const pid = child.pid;
+    if (process.platform === "win32" && pid) {
+      try {
+        spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `taskkill /pid ${pid} /T /F`], {
+          windowsHide: true,
+          stdio: "ignore",
+          timeout: 5000
+        });
+      } catch { /* the process may already be gone */ }
+    }
+    try { child.stdin.end(); } catch { /* already closed */ }
+    try { child.kill(); } catch { /* already closed */ }
+  }
+
+  /**
+   * Codex sign-in always starts a fresh device-code flow through the Codex CLI,
+   * so the button opens a browser window even when the account is already
+   * connected. The ACP `authenticate` method returns silently in that case,
+   * which made the previous button look dead.
+   */
+  async startCodexLogin(harnessId: HarnessId): Promise<CodexLoginStartResult> {
+    const harness = this.harnesses.get(harnessId);
+    if (!harness) throw new Error("找不到该 Harness 配置。");
+    if (capabilityProfileOf(harness.capabilityProfile) !== "codex") throw new Error("只有 Codex Harness 使用 Codex 登录。");
+    if (harness.cwd && !existsSync(harness.cwd)) throw new Error(`Harness 的工作目录不存在：${harness.cwd}`);
+    this.stopCodexLogin(harnessId);
+
+    const environment = this.harnessEnvironment(harness);
+    const runtime = this.runtime?.path ?? null;
+    const bundledEntry = path.join(this.adapterRoot, "node_modules", "@openai", "codex", "bin", "codex.js");
+    const external = environment.CODEX_PATH && existsSync(environment.CODEX_PATH) ? environment.CODEX_PATH : "";
+    const resolution = runtime && existsSync(bundledEntry)
+      ? buildLaunchCommand({ ...harness, command: "node", args: [bundledEntry, "login", "--device-auth"] }, {
+        searchDirectories: this.harnessSearchPaths(),
+        baseDirectory: harness.cwd || this.appRoot,
+        nodeRuntimePath: runtime
+      })
+      : external
+        ? buildLaunchCommand({ ...harness, command: external, args: ["login", "--device-auth"] }, {
+          searchDirectories: this.harnessSearchPaths(),
+          baseDirectory: harness.cwd || this.appRoot,
+          nodeRuntimePath: runtime
+        })
+        : null;
+    if (!resolution) throw new Error("找不到 Codex CLI，无法开始登录。请确认 Codex 已安装，或在 Harness 环境变量中设置 CODEX_PATH。");
+    if (!resolution.launch) throw new Error(resolution.error);
+    const launch = resolution.launch;
+    if (harness.cwd) launch.cwd = harness.cwd;
+
+    const child = spawn(launch.command, launch.args, {
+      cwd: launch.cwd || this.workspace.path,
+      env: environment,
+      windowsHide: true,
+      windowsVerbatimArguments: launch.windowsVerbatimArguments,
+      shell: false,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+
+    const entry: CodexLoginProcess = { child, signedIn: false, timeout: null };
+    let buffer = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      buffer = (buffer + chunk).slice(-64_000);
+      const parsed = parseCodexLogin(buffer);
+      if (parsed.code && entry.code !== parsed.code) entry.code = parsed.code;
+      if (!entry.url && parsed.url) entry.url = parsed.url;
+    });
+    child.once("error", (error) => {
+      if (this.codexLogins.get(harnessId) !== entry) return;
+      if (entry.timeout) clearTimeout(entry.timeout);
+      entry.error = error.message;
+    });
+    child.once("close", (code) => {
+      if (this.codexLogins.get(harnessId) !== entry) return;
+      if (entry.timeout) clearTimeout(entry.timeout);
+      if (code === 0) {
+        entry.signedIn = true;
+        entry.updatedAt = Date.now();
+      } else {
+        entry.error = `Codex 登录未完成${code === null ? "" : `（退出码 ${code}）`}${stderr.trim() ? `：${stripAnsi(stderr).trim()}` : ""}`;
+      }
+    });
+    entry.timeout = setTimeout(() => {
+      if (this.codexLogins.get(harnessId) !== entry) return;
+      entry.error = "Codex 登录超时，请重新开始。";
+      this.terminateLoginProcess(child);
+    }, 15 * 60 * 1000);
+    this.codexLogins.set(harnessId, entry);
+    // The in-app browser loads `url` as soon as the CLI prints it; the code
+    // follows through the state poll so the card can show it.
+    return { started: true };
+  }
+
+  getCodexLoginState(harnessId: HarnessId): CodexLoginState {
+    const entry = this.codexLogins.get(harnessId);
+    const signedIn = this.codexSignedIn(harnessId);
+    if (!entry) return { running: false, signedIn };
+    return {
+      running: entry.child.exitCode === null,
+      signedIn: entry.signedIn || signedIn,
+      ...(entry.url ? { url: entry.url } : {}),
+      ...(entry.code ? { code: entry.code } : {}),
+      ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
+      ...(entry.error ? { error: entry.error } : {})
+    };
+  }
+
+  cancelCodexLogin(harnessId: HarnessId): void {
+    this.stopCodexLogin(harnessId);
+  }
+
+  private stopCodexLogin(harnessId: HarnessId): void {
+    const entry = this.codexLogins.get(harnessId);
+    if (!entry) return;
+    this.codexLogins.delete(harnessId);
+    if (entry.timeout) clearTimeout(entry.timeout);
+    this.terminateLoginProcess(entry.child);
+  }
+
+  /** `auth.json` in the Harness Codex home is Codex's own signed-in marker. */
+  private codexSignedIn(harnessId: HarnessId): boolean {
+    const harness = this.harnesses.get(harnessId);
+    if (!harness || capabilityProfileOf(harness.capabilityProfile) !== "codex") return false;
+    const configured = Object.entries(harness.env).find(([key]) => key.toUpperCase() === "CODEX_HOME")?.[1]?.trim();
+    const home = configured || process.env.CODEX_HOME || this.codexHomePath;
+    return existsSync(path.join(home, "auth.json"));
   }
 
   async chooseWorkspaceFolders(): Promise<string[] | null> {
@@ -1144,6 +1451,8 @@ export class AcpManager {
   dispose(): void {
     this.generatedImagePreviews.clear();
     this.workspaceImagePreviews.clear();
+    for (const harnessId of [...this.deepSeekLogins.keys()]) this.stopDeepSeekLogin(harnessId);
+    for (const harnessId of [...this.codexLogins.keys()]) this.stopCodexLogin(harnessId);
     this.attachmentUploads.clear();
     this.reservedAttachmentUploadBytes = 0;
     for (const session of this.sessions.values()) session.dispose();

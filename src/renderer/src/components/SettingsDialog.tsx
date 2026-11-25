@@ -7,7 +7,8 @@ import { AgentAvatar } from "./AgentAvatar";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
 import { ReasoningEffortField } from "./ReasoningEffortField";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
-import { useHarnessAuthentication } from "../hooks/useHarnessAuthentication";
+import { useCodexLogin } from "../hooks/useCodexLogin";
+import { useDeepSeekLogin } from "../hooks/useDeepSeekLogin";
 import { harnessName, readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 
@@ -20,6 +21,8 @@ interface Props {
   status: RuntimeStatus | null;
   onClose: () => void;
   onSave: (updates: AgentUpdate[], harnesses: HarnessConfiguration[]) => Promise<void>;
+  /** Opens the in-app browser card with a sign-in page. */
+  onOpenBrowser: (url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) => void;
 }
 
 function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
@@ -31,7 +34,7 @@ function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
   };
 }
 
-export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Props) {
+export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpenBrowser }: Props) {
   const { t } = useI18n();
   const [agents, setAgents] = useState<AgentConfiguration[]>([]);
   const [harnesses, setHarnesses] = useState<HarnessConfiguration[]>([]);
@@ -77,21 +80,24 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     return request;
   };
 
-  /** Harness-level OAuth: the sign-in state lives in the Harness home. */
-  const {
-    authenticatingHarnessId,
-    authenticationUrl,
-    authenticationBrowserError,
-    authenticationError,
-    setAuthenticationBrowserError,
-    authenticate,
-    resetAuthentication
-  } = useHarnessAuthentication({
+  const codexLogin = useCodexLogin({
     open,
-    agents: status?.agents ?? [],
-    onAuthenticated: (harnessId) => {
+    harnessIds: (status?.harnesses ?? []).filter((harness) => harness.capabilityProfile === "codex").map((harness) => harness.id),
+    onUrl: (targetHarnessId, url, code) => onOpenBrowser(url, "codex", targetHarnessId, code),
+    onSignedIn: (targetHarnessId) => {
       for (const agent of agents) {
-        if (agent.harnessId === harnessId && agent.configured) void loadModels(agent, agent.model, true);
+        if (agent.harnessId === targetHarnessId && agent.configured) void loadModels(agent, agent.model, true);
+      }
+    }
+  });
+
+  const deepseekLogin = useDeepSeekLogin({
+    open,
+    harnessIds: (status?.harnesses ?? []).filter((harness) => harness.capabilityProfile === "deepseek").map((harness) => harness.id),
+    onUrl: (targetHarnessId, url) => onOpenBrowser(url, "deepseek", targetHarnessId),
+    onSignedIn: (targetHarnessId) => {
+      for (const agent of agents) {
+        if (agent.harnessId === targetHarnessId && agent.configured) void loadModels(agent, agent.model, true);
       }
     }
   });
@@ -121,7 +127,6 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     setHarnesses((status?.harnesses ?? []).map(cloneHarness));
     setTestReports({});
     setTestingHarnessId(null);
-    resetAuthentication();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, harnessId]);
 
@@ -242,12 +247,20 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
                   report={testReports[harness.id] ?? null}
                   onRemove={harnessId === null ? () => removeHarness(harness.id) : undefined}
                   removeHint={removeHint}
-                  onAuthenticate={() => void authenticate(harness.id)}
-                  authenticating={authenticatingHarnessId === harness.id}
-                  authenticationUrl={authenticationUrl?.harnessId === harness.id ? authenticationUrl : null}
-                  authenticationBrowserError={authenticationBrowserError}
-                  onBrowserError={setAuthenticationBrowserError}
-                  authenticationError={authenticationError?.harnessId === harness.id ? authenticationError.message : ""}
+                  codexLogin={harness.capabilityProfile === "codex" ? {
+                    state: codexLogin.states[harness.id],
+                    starting: codexLogin.startingId === harness.id,
+                    error: codexLogin.error?.harnessId === harness.id ? codexLogin.error.message : "",
+                    onStart: () => void codexLogin.start(harness.id),
+                    onCancel: () => void codexLogin.cancel(harness.id)
+                  } : undefined}
+                  deepseekLogin={harness.capabilityProfile === "deepseek" ? {
+                    state: deepseekLogin.states[harness.id],
+                    starting: deepseekLogin.startingId === harness.id,
+                    error: deepseekLogin.error?.harnessId === harness.id ? deepseekLogin.error.message : "",
+                    onStart: () => void deepseekLogin.start(harness.id),
+                    onCancel: () => void deepseekLogin.cancel(harness.id)
+                  } : undefined}
                 />
                 <HarnessUsagePanel harnessId={harness.id} harnessName={harness.name} profile={harness.capabilityProfile} active={open} />
                 {assigned.map((agent) => <AgentSettings

@@ -23,6 +23,8 @@ execFileSync(process.execPath, [
   "src/main/utils/dshHome.ts",
   "src/shared/agentScope.ts",
   "src/main/services/acp/HarnessRegistry.ts",
+  "src/main/services/acp/deepseekLogin.ts",
+  "src/main/services/acp/codexLogin.ts",
   "--outDir", outDir,
   "--module", "commonjs",
   "--target", "es2022",
@@ -42,6 +44,8 @@ const launch = require(path.join(outDir, "main", "utils", "launchCommand.js"));
 const dshHome = require(path.join(outDir, "main", "utils", "dshHome.js"));
 const agentScope = require(path.join(outDir, "shared", "agentScope.js"));
 const registry = require(path.join(outDir, "main", "services", "acp", "HarnessRegistry.js"));
+const deepseekLogin = require(path.join(outDir, "main", "services", "acp", "deepseekLogin.js"));
+const codexLogin = require(path.join(outDir, "main", "services", "acp", "codexLogin.js"));
 
 const checks = [];
 const check = (name, run) => checks.push({ name, run });
@@ -169,6 +173,78 @@ check("agent permissions use the three dsh modes and reject unknown values", () 
   assert.deepEqual(registry.normalizeAgentPermission({ mode: "read-only", readOnlyFolders: ["C:\\a", "C:\\a", "", 5] }), { mode: "read-only", readOnlyFolders: ["C:\\a"] });
   assert.equal(registry.normalizeAgentPermission({ mode: "weird" }).mode, "workspace-write");
   assert.equal(registry.normalizeAgentPermission({ scope: "primary-only" }).mode, "workspace-write", "legacy scope rows fall back to the dsh default");
+});
+
+// --- DeepSeek sign-in through the dsh web profile ---------------------------
+
+check("the web sign-in swaps the profile and drops ACP-only patches", () => {
+  assert.deepEqual(
+    deepseekLogin.deepseekWebArgs(["--profile", "acp", "--patch", "C:\\patch.yml"]),
+    ["--profile", "web", "--host", "127.0.0.1", "--port", "0", "--no-open"]
+  );
+  assert.deepEqual(
+    deepseekLogin.deepseekWebArgs(["--profile=acp", "--verbose"]),
+    ["--profile=web", "--verbose", "--host", "127.0.0.1", "--port", "0", "--no-open"]
+  );
+  assert.throws(() => deepseekLogin.deepseekWebArgs(["--verbose"]), /--profile/);
+});
+
+check("only a loopback dsh web address may be opened", () => {
+  assert.equal(deepseekLogin.isLoopbackWebUrl("http://127.0.0.1:58391/?token=abc"), true);
+  assert.equal(deepseekLogin.isLoopbackWebUrl("http://localhost:1234/"), true);
+  assert.equal(deepseekLogin.isLoopbackWebUrl("https://127.0.0.1:1234/"), false);
+  assert.equal(deepseekLogin.isLoopbackWebUrl("http://example.com:1234/"), false);
+  assert.equal(deepseekLogin.isLoopbackWebUrl("not a url"), false);
+});
+
+check("the Codex device-code output yields the URL and the one-time code", () => {
+  const output = [
+    "Welcome to Codex [v\u001b[90m0.171.0\u001b[0m]",
+    "1. Open this link in your browser and sign in to your account",
+    "   \u001b[94mhttps://auth.openai.com/codex/device\u001b[0m",
+    "2. Enter this one-time code \u001b[90m(expires in 15 minutes)\u001b[0m",
+    "   \u001b[94m1KR1-P4JR9\u001b[0m"
+  ].join("\n");
+  const parsed = codexLogin.parseCodexLogin(output);
+  assert.equal(parsed.url, "https://auth.openai.com/codex/device");
+  assert.equal(parsed.code, "1KR1-P4JR9");
+  assert.equal(codexLogin.stripAnsi("\u001b[90mx\u001b[0m"), "x");
+  assert.deepEqual(codexLogin.parseCodexLogin("no instructions yet"), {});
+});
+
+check("the credential store reports an account grant without exposing the token", () => {  const signedOut = [
+    "version: 1",
+    "records:",
+    "  client-connection/browser-session:",
+    "    kind: secret",
+    "    payload:",
+    "      version: 1",
+    "      secret: browser-token"
+  ].join("\n");
+  const signedIn = [
+    "version: 1",
+    "records:",
+    "  client-connection/browser-session:",
+    "    kind: secret",
+    "    payload:",
+    "      version: 1",
+    "      secret: browser-token",
+    "  deepseek-account-platform/default:",
+    "    kind: secret",
+    "    payload:",
+    "      version: 1",
+    "      token: account-token-a",
+    "      issuer: https://platform.deepseek.com"
+  ].join("\n");
+  const otherToken = signedIn.replace("account-token-a", "account-token-b");
+
+  const absent = deepseekLogin.accountGrantFromCredentials(signedOut);
+  assert.equal(absent.signedIn, false);
+  const present = deepseekLogin.accountGrantFromCredentials(signedIn);
+  assert.equal(present.signedIn, true);
+  assert.match(present.fingerprint, /^[a-f0-9]{64}$/);
+  assert.notEqual(present.fingerprint, deepseekLogin.accountGrantFromCredentials(otherToken).fingerprint);
+  assert.notEqual(present.fingerprint, absent.fingerprint);
 });
 
 // --- Session scope declaration ----------------------------------------------

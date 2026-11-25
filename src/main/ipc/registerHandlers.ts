@@ -55,6 +55,30 @@ export function registerIpcHandlers(manager: AcpManager): void {
     if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 Harness 认证请求。");
     return manager.authenticateHarness(harnessId);
   });
+  ipcMain.handle(IPC.deepseekLoginStart, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 DeepSeek 登录请求。");
+    return manager.startDeepSeekLogin(harnessId);
+  });
+  ipcMain.handle(IPC.deepseekLoginState, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 DeepSeek 登录状态请求。");
+    return manager.getDeepSeekLoginState(harnessId);
+  });
+  ipcMain.handle(IPC.deepseekLoginCancel, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 DeepSeek 登录取消请求。");
+    manager.cancelDeepSeekLogin(harnessId);
+  });
+  ipcMain.handle(IPC.codexLoginStart, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 Codex 登录请求。");
+    return manager.startCodexLogin(harnessId);
+  });
+  ipcMain.handle(IPC.codexLoginState, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 Codex 登录状态请求。");
+    return manager.getCodexLoginState(harnessId);
+  });
+  ipcMain.handle(IPC.codexLoginCancel, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 Codex 登录取消请求。");
+    manager.cancelCodexLogin(harnessId);
+  });
   ipcMain.handle(IPC.harnessUsage, (_event, harnessId: HarnessId) => {
     if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("Invalid Harness usage request.");
     return manager.getHarnessUsage(harnessId);

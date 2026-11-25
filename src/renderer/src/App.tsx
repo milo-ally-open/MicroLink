@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessConfiguration, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
 import { AgentRail } from "./components/AgentRail";
+import { BrowserPanel } from "./components/BrowserPanel";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
@@ -47,6 +48,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
   const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
   const [harnessSetupOpen, setHarnessSetupOpen] = useState(false);
+  const [loginBrowser, setLoginBrowser] = useState<{ url: string; kind: "codex" | "deepseek"; harnessId: HarnessId; code?: string } | null>(null);
   const harnessSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
@@ -842,6 +844,25 @@ function AppContent({ language }: { language: AppLanguage }) {
     setHarnessSettingsOpen(true);
   }
 
+  /** Shows the in-app browser card for a sign-in page. */
+  function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
+    setLoginBrowser({ url, kind, harnessId, ...(code ? { code } : {}) });
+    setHarnessSettingsOpen(false);
+    setHarnessSetupOpen(false);
+    setRecruitMembersOpen(false);
+    setInspectorOpen(true);
+  }
+
+  async function closeLoginBrowser() {
+    const current = loginBrowser;
+    setLoginBrowser(null);
+    if (!current) return;
+    try {
+      if (current.kind === "codex") await window.microlink.cancelCodexLogin(current.harnessId);
+      else await window.microlink.cancelDeepSeekLogin(current.harnessId);
+    } catch { /* already finished */ }
+  }
+
   function dismissHarnessSetup() {
     localStorage.setItem(HARNESS_SETUP_SEEN_KEY, "1");
     setHarnessSetupOpen(false);
@@ -911,12 +932,20 @@ function AppContent({ language }: { language: AppLanguage }) {
       </main>
 
       <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
-      {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />}
+      {inspectorOpen && <div className="inspector-stack">
+        <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
+        {loginBrowser && <BrowserPanel
+          url={loginBrowser.url}
+          title={loginBrowser.kind === "codex" ? t("loginCodex") : t("deepseekLogin")}
+          code={loginBrowser.code}
+          onClose={() => void closeLoginBrowser()}
+        />}
+      </div>}
 
       <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} onAddHarness={() => { setRecruitMembersOpen(false); openHarnessSettings(null); }} />
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <HarnessSetupDialog open={harnessSetupOpen} harnesses={status?.harnesses ?? []} onClose={dismissHarnessSetup} onSave={saveHarnessSetup} />
-      <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsOpen(false)} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); setHarnessSettingsOpen(false); }} />
+      <HarnessSetupDialog open={harnessSetupOpen} harnesses={status?.harnesses ?? []} onClose={dismissHarnessSetup} onSave={saveHarnessSetup} onOpenBrowser={openLoginBrowser} />
+      <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsOpen(false)} onOpenBrowser={openLoginBrowser} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); setHarnessSettingsOpen(false); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />

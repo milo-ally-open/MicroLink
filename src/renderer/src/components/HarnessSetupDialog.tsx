@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, PlugZap, X } from "lucide-react";
 import type { HarnessConfiguration, HarnessId, HarnessProbeReport } from "@shared/types";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
-import { useHarnessAuthentication } from "../hooks/useHarnessAuthentication";
+import { useCodexLogin } from "../hooks/useCodexLogin";
+import { useDeepSeekLogin } from "../hooks/useDeepSeekLogin";
 import { readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 
@@ -11,6 +12,7 @@ interface Props {
   harnesses: HarnessConfiguration[];
   onClose: () => void;
   onSave: (harnesses: HarnessConfiguration[]) => Promise<void>;
+  onOpenBrowser: (url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) => void;
 }
 
 function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
@@ -27,7 +29,7 @@ function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
  * command and proves it works before the app is considered ready. It can be
  * dismissed, and the same editor is available later under Settings.
  */
-export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) {
+export function HarnessSetupDialog({ open, harnesses, onClose, onSave, onOpenBrowser }: Props) {
   const { t } = useI18n();
   const [drafts, setDrafts] = useState<HarnessConfiguration[]>([]);
   const [reports, setReports] = useState<Record<HarnessId, HarnessProbeReport>>({});
@@ -36,7 +38,16 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
   const [error, setError] = useState("");
   // Codex may need a sign-in before its models work, so the same Harness-level
   // login is available during first-run setup.
-  const authentication = useHarnessAuthentication({ open, agents: [] });
+  const codexLogin = useCodexLogin({
+    open,
+    harnessIds: harnesses.filter((harness) => harness.capabilityProfile === "codex").map((harness) => harness.id),
+    onUrl: (targetHarnessId, url, code) => onOpenBrowser(url, "codex", targetHarnessId, code)
+  });
+  const deepseekLogin = useDeepSeekLogin({
+    open,
+    harnessIds: harnesses.filter((harness) => harness.capabilityProfile === "deepseek").map((harness) => harness.id),
+    onUrl: (targetHarnessId, url) => onOpenBrowser(url, "deepseek", targetHarnessId)
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -44,7 +55,6 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
     setReports({});
     setTestingId(null);
     setError("");
-    authentication.resetAuthentication();
     // The draft is seeded once per opening; live status updates must not
     // overwrite what the user is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -103,12 +113,20 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
             onTest={() => void test(harness)}
             testing={testingId === harness.id}
             report={reports[harness.id] ?? null}
-            onAuthenticate={() => void authentication.authenticate(harness.id)}
-            authenticating={authentication.authenticatingHarnessId === harness.id}
-            authenticationUrl={authentication.authenticationUrl?.harnessId === harness.id ? authentication.authenticationUrl : null}
-            authenticationBrowserError={authentication.authenticationBrowserError}
-            onBrowserError={authentication.setAuthenticationBrowserError}
-            authenticationError={authentication.authenticationError?.harnessId === harness.id ? authentication.authenticationError.message : ""}
+            codexLogin={harness.capabilityProfile === "codex" ? {
+              state: codexLogin.states[harness.id],
+              starting: codexLogin.startingId === harness.id,
+              error: codexLogin.error?.harnessId === harness.id ? codexLogin.error.message : "",
+              onStart: () => void codexLogin.start(harness.id),
+              onCancel: () => void codexLogin.cancel(harness.id)
+            } : undefined}
+            deepseekLogin={harness.capabilityProfile === "deepseek" ? {
+              state: deepseekLogin.states[harness.id],
+              starting: deepseekLogin.startingId === harness.id,
+              error: deepseekLogin.error?.harnessId === harness.id ? deepseekLogin.error.message : "",
+              onStart: () => void deepseekLogin.start(harness.id),
+              onCancel: () => void deepseekLogin.cancel(harness.id)
+            } : undefined}
           />)}
           {error && <div className="form-error">{error}</div>}
         </div>

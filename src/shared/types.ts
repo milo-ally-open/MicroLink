@@ -40,6 +40,41 @@ export interface HarnessVerification {
   detail?: string;
 }
 
+/** Result of starting dsh's DeepSeek sign-in; the page runs in the in-app browser. */
+export interface DeepSeekLoginStartResult {
+  url: string;
+}
+
+/** Result of starting a Codex device-code login. */
+export interface CodexLoginStartResult {
+  started: boolean;
+}
+
+/** Live state of the Codex device-code sign-in process. */
+export interface CodexLoginState {
+  running: boolean;
+  signedIn: boolean;
+  /** Authorization page to load in the in-app browser. */
+  url?: string;
+  /** One-time device code the user enters on the authorization page. */
+  code?: string;
+  updatedAt?: number;
+  error?: string;
+}
+
+/** Live state of the temporary dsh web profile used for DeepSeek sign-in. */
+export interface DeepSeekLoginState {
+  /** The temporary dsh web server is still running. */
+  running: boolean;
+  /** The credential store holds an account grant. */
+  signedIn: boolean;
+  /** dsh login page to load in the in-app browser. */
+  url?: string;
+  /** When this attempt observed a new or changed grant. */
+  updatedAt?: number;
+  error?: string;
+}
+
 export type HarnessProbeErrorCode =
   | "invalid-config"
   | "missing-command"
@@ -320,6 +355,14 @@ export interface DesktopApi {
   authenticateAgent(agentId: AgentId): Promise<void>;
   /** Starts the Harness-level sign-in; OAuth state belongs to the Harness home. */
   authenticateHarness(harnessId: HarnessId): Promise<void>;
+  /** Opens dsh's own DeepSeek sign-in page through a temporary web profile. */
+  startDeepSeekLogin(harnessId: HarnessId): Promise<DeepSeekLoginStartResult>;
+  getDeepSeekLoginState(harnessId: HarnessId): Promise<DeepSeekLoginState>;
+  cancelDeepSeekLogin(harnessId: HarnessId): Promise<void>;
+  /** Starts a fresh Codex device-code login. */
+  startCodexLogin(harnessId: HarnessId): Promise<CodexLoginStartResult>;
+  getCodexLoginState(harnessId: HarnessId): Promise<CodexLoginState>;
+  cancelCodexLogin(harnessId: HarnessId): Promise<void>;
   getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot>;
   hasDeepSeekUsageApiKey(): Promise<boolean>;
   saveDeepSeekUsageApiKey(apiKey: string): Promise<void>;

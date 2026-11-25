@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, LoaderCircle, LogIn, PlugZap, Trash2 } from "lucide-react";
-import type { HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport } from "@shared/types";
+import { AlertCircle, CheckCircle2, ChevronDown, Copy, KeyRound, LoaderCircle, PlugZap, Trash2 } from "lucide-react";
+import type { CodexLoginState, DeepSeekLoginState, HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport } from "@shared/types";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";
 
@@ -16,13 +16,22 @@ interface Props {
   defaultOpen?: boolean;
   /** Nested under a Harness heading: the summary only names the section. */
   compactSummary?: boolean;
-  /** Present only where sign-in can be started, i.e. the Harness settings. */
-  onAuthenticate?: () => void;
-  authenticating?: boolean;
-  authenticationUrl?: { url: string; message: string } | null;
-  authenticationBrowserError?: string;
-  authenticationError?: string;
-  onBrowserError?: (message: string) => void;
+  /** Codex profile only: a fresh device-code login in the in-app browser. */
+  codexLogin?: {
+    state?: CodexLoginState;
+    starting: boolean;
+    error: string;
+    onStart: () => void;
+    onCancel: () => void;
+  };
+  /** DeepSeek profile only: dsh's own sign-in through a web profile. */
+  deepseekLogin?: {
+    state?: DeepSeekLoginState;
+    starting: boolean;
+    error: string;
+    onStart: () => void;
+    onCancel: () => void;
+  };
 }
 
 const PROFILES: HarnessCapabilityProfile[] = ["codex", "deepseek", "generic"];
@@ -53,12 +62,21 @@ function formatList(values: string[] | undefined, empty: string, visible = 6): s
   return `${values.slice(0, visible).join(" · ")} +${values.length - visible}`;
 }
 
-export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, removeHint, testing, report, defaultOpen = false, compactSummary = false, onAuthenticate, authenticating = false, authenticationUrl = null, authenticationBrowserError = "", authenticationError = "", onBrowserError }: Props) {
+export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, removeHint, testing, report, defaultOpen = false, compactSummary = false, codexLogin, deepseekLogin }: Props) {
   const { t, language } = useI18n();
   const [argsText, setArgsText] = useState(harness.args.join("\n"));
   const [envText, setEnvText] = useState(formatEnvText(harness.env));
+  const [copiedCode, setCopiedCode] = useState(false);
   const cardRef = useRef<HTMLDetailsElement>(null);
   const reportRef = useRef<HTMLDivElement>(null);
+  const loginRef = useRef<HTMLDivElement>(null);
+
+  // A sign-in panel must be visible as soon as a login starts.
+  useEffect(() => {
+    if (!codexLogin?.state?.running && !deepseekLogin?.state?.running) return;
+    const frame = requestAnimationFrame(() => loginRef.current?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [codexLogin?.state?.running, deepseekLogin?.state?.running]);
 
   // A finished test must be visible: the panel opens and the verdict is
   // scrolled into view even when the user had collapsed the section.
@@ -98,6 +116,13 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
       if (selected) onChange({ cwd: selected });
     } catch { /* the native picker is optional */ }
   };
+
+  const deepseekUpdatedLabel = deepseekLogin?.state?.updatedAt
+    ? t("deepseekLoginUpdated", { time: new Date(deepseekLogin.state.updatedAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) })
+    : "";
+  const codexUpdatedLabel = codexLogin?.state?.updatedAt
+    ? t("codexLoginUpdated", { time: new Date(codexLogin.state.updatedAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) })
+    : "";
 
   return (
     <details className="harness-connection-card" ref={cardRef} open={defaultOpen || undefined}>
@@ -175,13 +200,17 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
         <p className="harness-connection-note">{t("harnessTestReadOnly")}</p>
 
         <div className="harness-connection-actions">
-          <button className="primary-button" type="button" onClick={onTest} disabled={testing || authenticating}>
+          <button className="primary-button" type="button" onClick={onTest} disabled={testing || Boolean(codexLogin?.starting) || Boolean(deepseekLogin?.starting)}>
             {testing ? <LoaderCircle size={14} className="spin" /> : <PlugZap size={14} />}
             {testing ? t("harnessTesting") : t("harnessTestConnection")}
           </button>
-          {onAuthenticate && harness.capabilityProfile === "codex" && <button className="secondary-button" type="button" onClick={onAuthenticate} disabled={authenticating || testing}>
-            {authenticating ? <LoaderCircle size={14} className="spin" /> : <LogIn size={14} />}
-            {authenticating ? t("waitingForDeviceLogin") : t("loginCodex")}
+          {codexLogin && harness.capabilityProfile === "codex" && <button className="secondary-button" type="button" onClick={codexLogin.onStart} disabled={codexLogin.starting || Boolean(codexLogin.state?.running) || testing}>
+            {codexLogin.starting ? <LoaderCircle size={14} className="spin" /> : <KeyRound size={14} />}
+            {codexLogin.starting ? t("codexLoginStarting") : codexLogin.state?.signedIn ? t("loginCodexAgain") : t("loginCodex")}
+          </button>}
+          {deepseekLogin && harness.capabilityProfile === "deepseek" && <button className="secondary-button" type="button" onClick={deepseekLogin.onStart} disabled={deepseekLogin.starting || Boolean(deepseekLogin.state?.running) || testing}>
+            {deepseekLogin.starting ? <LoaderCircle size={14} className="spin" /> : <KeyRound size={14} />}
+            {deepseekLogin.starting ? t("deepseekLoginStarting") : deepseekLogin.state?.signedIn ? t("deepseekRelogin") : t("deepseekLogin")}
           </button>}
           {onRemove && <button className="secondary-button harness-connection-remove" type="button" onClick={onRemove} disabled={Boolean(removeHint)} title={removeHint || t("harnessRemove")}>
             <Trash2 size={13} />{t("harnessRemove")}
@@ -189,17 +218,51 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
           {removeHint && <small className="harness-connection-remove-hint">{removeHint}</small>}
         </div>
 
-        {onAuthenticate && harness.capabilityProfile === "codex" && <p className="harness-connection-note">{t("harnessCodexLoginHint")}</p>}
-        {authenticationError && <p className="model-list-note has-error">{authenticationError}</p>}
+        {deepseekLogin?.starting && <p className="harness-connection-note">{t("deepseekLoginSlow")}</p>}
 
-        {authenticationUrl && <div className="auth-url-card">
-          <div><b>{t("authBrowserHeading")}</b><p>{authenticationUrl.message}</p><code>{authenticationUrl.url}</code></div>
-          {authenticationBrowserError && <p className="model-list-note has-error">{t("browserLaunchError", { error: authenticationBrowserError })}</p>}
-          <button className="secondary-button" type="button" onClick={() => {
-            onBrowserError?.("");
-            void window.microlink.openExternal(authenticationUrl.url).catch((reason: unknown) => onBrowserError?.(reason instanceof Error ? reason.message : String(reason)));
-          }}>{t("openSystemBrowser")}</button>
-        </div>}
+        {codexLogin && harness.capabilityProfile === "codex" && <>
+          <p className="harness-connection-note">{t("harnessCodexLoginHint")}</p>
+          {codexLogin.state?.running && <div className="harness-login-panel" ref={loginRef}>
+            <b>{t("codexLoginOpened")}</b>
+            {codexLogin.state.code && <div className="harness-login-code">
+              <span>{t("codexLoginCodeLabel")}</span>
+              <code>{codexLogin.state.code}</code>
+              <button className="secondary-button" type="button" onClick={() => {
+                void navigator.clipboard.writeText(codexLogin.state?.code ?? "").then(() => {
+                  setCopiedCode(true);
+                  window.setTimeout(() => setCopiedCode(false), 1800);
+                }).catch(() => undefined);
+              }}>{copiedCode ? t("copiedLoginCode") : <><Copy size={12} />{t("copyLoginCode")}</>}</button>
+            </div>}
+            <small>{t("codexLoginInstructions")}</small>
+            {codexUpdatedLabel
+              ? <p className="harness-login-success"><CheckCircle2 size={13} />{codexUpdatedLabel}</p>
+              : <p>{t("codexLoginWaiting")}</p>}
+            {codexLogin.state.error && <p className="model-list-note has-error">{codexLogin.state.error}</p>}
+            <div className="harness-login-actions">
+              <button className="secondary-button" type="button" onClick={codexLogin.onCancel}>{t("codexLoginCancel")}</button>
+            </div>
+          </div>}
+          {!codexLogin.state?.running && codexUpdatedLabel && <p className="harness-login-success"><CheckCircle2 size={13} />{codexUpdatedLabel}</p>}
+          {codexLogin.error && <p className="model-list-note has-error">{codexLogin.error}</p>}
+        </>}
+
+        {deepseekLogin && harness.capabilityProfile === "deepseek" && <>
+          <p className="harness-connection-note">{t("deepseekLoginHint")}</p>
+          {deepseekLogin.state?.running && <div className="harness-login-panel" ref={loginRef}>
+            <b>{t("deepseekLoginOpened")}</b>
+            <small>{t("deepseekLoginTemp")}</small>
+            {deepseekUpdatedLabel
+              ? <p className="harness-login-success"><CheckCircle2 size={13} />{deepseekUpdatedLabel}</p>
+              : <p>{deepseekLogin.state.signedIn ? t("deepseekLoginAlready") : t("deepseekLoginWaiting")}</p>}
+            {deepseekLogin.state.error && <p className="model-list-note has-error">{deepseekLogin.state.error}</p>}
+            <div className="harness-login-actions">
+              <button className="secondary-button" type="button" onClick={deepseekLogin.onCancel}>{t("deepseekLoginFinish")}</button>
+            </div>
+          </div>}
+          {!deepseekLogin.state?.running && deepseekUpdatedLabel && <p className="harness-login-success"><CheckCircle2 size={13} />{deepseekUpdatedLabel}</p>}
+          {deepseekLogin.error && <p className="model-list-note has-error">{deepseekLogin.error}</p>}
+        </>}
 
         {testing && <div className="harness-test-pending"><LoaderCircle size={13} className="spin" />{t("harnessTestPending")}</div>}
 
