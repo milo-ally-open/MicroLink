@@ -407,7 +407,7 @@ export interface DesktopApi {
   chooseWorkspaceFolders(): Promise<string[] | null>;
   listDownloads(): Promise<DownloadItem[]>;
   cancelDownload(id: string): Promise<void>;
-  showDownloadInFolder(id: string): Promise<void>;
+  showDownloadInFolder(id: string): Promise<string | null>;
   clearDownloads(): Promise<void>;
   onDownloads(listener: (items: DownloadItem[]) => void): () => void;
   onEvent(listener: (event: AcpEvent) => void): () => void;

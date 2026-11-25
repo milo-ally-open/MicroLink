@@ -112,17 +112,12 @@ function createWindow(): void {
   window.webContents.on("did-attach-webview", (_event, contents) => {
     downloads?.attach(contents.session);
     contents.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    // Popups (including download links with target="_blank") must not create a
+    // second blank window: load them in the same webview so the download handler
+    // sees the response and the page stays where it is.
     contents.setWindowOpenHandler(({ url }) => {
-      if (!/^https?:/i.test(url)) return { action: "deny" };
-      return {
-        action: "allow",
-        overrideBrowserWindowOptions: {
-          width: 980,
-          height: 800,
-          autoHideMenuBar: true,
-          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true }
-        }
-      };
+      if (/^https?:/i.test(url)) void contents.loadURL(url);
+      return { action: "deny" };
     });
   });
   let rendererRecoveryAttempts = 0;

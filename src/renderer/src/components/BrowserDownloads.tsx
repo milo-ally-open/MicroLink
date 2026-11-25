@@ -44,6 +44,7 @@ export function BrowserDownloads() {
   const popoverRef = useRef<HTMLElement>(null);
   const seen = useRef<string | null>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
+  const [locationHint, setLocationHint] = useState<string | null>(null);
 
   const openBubble = useCallback(() => {
     const button = buttonRef.current;
@@ -112,6 +113,7 @@ export function BrowserDownloads() {
               <button type="button" className="downloads-clear" onClick={() => void window.microlink.clearDownloads()}>{t("downloadsClear")}</button>}
           </header>
           {fallbackFolder && <p className="downloads-hint">{t("downloadsFallbackHint", { folder: fallbackFolder })}</p>}
+          {locationHint && <p className="downloads-hint">{t("downloadPathHint", { path: locationHint })}</p>}
           {items.length === 0
             ? <p className="downloads-empty">{t("downloadsEmpty")}</p>
             : <ul className="downloads-list">
@@ -128,7 +130,14 @@ export function BrowserDownloads() {
                     {item.state === "progressing" &&
                       <button type="button" aria-label={t("downloadCancel")} title={t("downloadCancel")} onClick={() => void window.microlink.cancelDownload(item.id)}><X size={12} /></button>}
                     {item.state === "completed" && <>
-                      <button type="button" aria-label={t("downloadShowInFolder")} title={t("downloadShowInFolder")} onClick={() => void window.microlink.showDownloadInFolder(item.id)}><FolderOpen size={12} /></button>
+                      <button type="button" aria-label={t("downloadShowInFolder")} title={t("downloadShowInFolder")} onClick={() => {
+                        void window.microlink.showDownloadInFolder(item.id).then((path) => {
+                          if (!path) return;
+                          void navigator.clipboard?.writeText(path).catch(() => undefined);
+                          setLocationHint(path);
+                          window.setTimeout(() => setLocationHint((current) => current === path ? null : current), 6000);
+                        });
+                      }}><FolderOpen size={12} /></button>
                     </>}
                   </div>
                 </li>;

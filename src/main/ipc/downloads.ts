@@ -1,4 +1,5 @@
 import { app, ipcMain, shell, type Session } from "electron";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync, type WriteStream } from "node:fs";
 import path from "node:path";
@@ -60,14 +61,24 @@ export class DownloadManager {
    * itself; that is what a normal browser does and what avoids the permission
    * error a Low-integrity process gets when it tries to start one.
    */
-  showInFolder(id: string): void {
+  showInFolder(id: string): string | null {
     const transfer = this.transfers.get(id);
-    if (!transfer?.path) return;
+    if (!transfer?.path) return null;
     if (!existsSync(transfer.path)) {
       this.markMissing(transfer);
-      return;
+      return null;
     }
-    shell.showItemInFolder(transfer.path);
+    const target = transfer.path;
+    // Explorer only accepts /select,<path> as a single argument. A normal
+    // (medium-integrity) app gets the folder opened and the file selected here.
+    try {
+      const child = spawn("explorer.exe", ["/select," + target], { detached: true, stdio: "ignore", windowsHide: true });
+      child.once("error", () => shell.showItemInFolder(target));
+      child.unref();
+    } catch {
+      shell.showItemInFolder(target);
+    }
+    return target;
   }
 
   clear(): void {
