@@ -1,4 +1,4 @@
-import { ipcMain, shell } from "electron";
+import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { HarnessId } from "../../shared/types";
 import type { AcpManager } from "../services/acp/AcpManager";
@@ -28,6 +28,15 @@ export function registerIpcHandlers(manager: AcpManager): void {
   ipcMain.handle(IPC.testHarnessConfiguration, (_event, harness) => {
     if (!harness || typeof harness !== "object" || Array.isArray(harness)) throw new Error("无效的 Harness 连通测试请求。");
     return manager.testHarnessConfiguration(harness);
+  });
+  ipcMain.handle(IPC.chooseHarnessExecutable, async () => {
+    // A harness installed outside PATH is a normal case; let the user point at it.
+    const result = await dialog.showOpenDialog({ properties: ["openFile"] });
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
+  });
+  ipcMain.handle(IPC.chooseHarnessDirectory, async () => {
+    const result = await dialog.showOpenDialog({ properties: ["openDirectory", "createDirectory"] });
+    return result.canceled || !result.filePaths.length ? null : result.filePaths[0];
   });
   ipcMain.handle(IPC.listAgentModels, (_event, agentId: string, modelOverride?: string) => {
     if (typeof agentId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(agentId)) throw new Error("无效的模型列表请求。");

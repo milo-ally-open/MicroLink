@@ -110,9 +110,36 @@ rl.on("line", (line) => {
 });
 `);
 
+// A server that advertises a device-code auth method and asks the client to
+// open a URL, mirroring the Codex sign-in handshake.
+writeFileSync(path.join(fixturesDir, "auth-acp.cjs"), `
+const readline = require("node:readline");
+const rl = readline.createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+let authenticateRequest = null;
+rl.on("line", (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.id !== undefined && !message.method) {
+    if (message.id === 700) {
+      if (authenticateRequest !== null) send({ jsonrpc: "2.0", id: authenticateRequest, result: {} });
+    }
+    return;
+  }
+  if (message.id === undefined) return;
+  if (message.method === "initialize") {
+    return send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: 1, authMethods: [{ id: "chat-gpt-device-code", name: "Sign in" }], agentCapabilities: {} } });
+  }
+  if (message.method === "authenticate") {
+    authenticateRequest = message.id;
+    return send({ jsonrpc: "2.0", id: 700, method: "elicitation/create", params: { mode: "url", url: "https://example.com/device", message: "Open this page to sign in" } });
+  }
+  send({ jsonrpc: "2.0", id: message.id, result: {} });
+});
+`);
+
 // Records every request so the checks can assert what MicroLink actually declared.
-writeFileSync(path.join(fixturesDir, "scope-acp.cjs"), `
-const fs = require("node:fs");
+writeFileSync(path.join(fixturesDir, "scope-acp.cjs"), `const fs = require("node:fs");
 const readline = require("node:readline");
 const logFile = process.env.SCOPE_LOG;
 const advertiseAdditionalDirectories = process.env.SCOPE_MODE === "additional";
@@ -407,6 +434,32 @@ check("read-only mode still declares extra folders but refuses client writes", a
   } finally {
     delete process.env.WRITE_LOG;
     delete process.env.WRITE_DIR;
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
+check("a Codex-style sign-in relays the browser URL and finishes without a session", async () => {
+  const events = [];
+  const { connection, communication } = createConnection("auth-acp.cjs", events);
+  try {
+    await connection.authenticate("chat-gpt-device-code");
+    const authUrl = events.find((event) => event.type === "auth_url");
+    assert.equal(authUrl?.url, "https://example.com/device");
+    assert.match(authUrl.message, /sign in/);
+    assert.equal(events.filter((event) => event.type === "agent_status" && event.status === "online").length, 0, "sign-in must not create a chat session");
+  } finally {
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
+check("an auth method the server never advertised is rejected", async () => {
+  const events = [];
+  const { connection, communication } = createConnection("fake-acp.cjs", events);
+  try {
+    await assert.rejects(() => connection.authenticate("chat-gpt-device-code"), /没有提供所需的登录方式/);
+  } finally {
     connection.dispose();
     communication.dispose();
   }

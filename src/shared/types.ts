@@ -311,6 +311,10 @@ export interface DesktopApi {
   configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]>;
   /** Launches a (possibly unsaved) Harness and completes an ACP handshake. */
   testHarnessConfiguration(harness: HarnessConfiguration): Promise<HarnessProbeReport>;
+  /** Native file picker for the Harness launch command. */
+  chooseHarnessExecutable(): Promise<string | null>;
+  /** Native folder picker for the Harness working directory. */
+  chooseHarnessDirectory(): Promise<string | null>;
   listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
   getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport>;
   authenticateAgent(agentId: AgentId): Promise<void>;

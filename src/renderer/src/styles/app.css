@@ -877,6 +877,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .harness-connection-fields label > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .harness-connection-fields label small { color: #9a9a95; font-size: 9px; text-align: right; }
 .harness-connection-fields .harness-connection-field-wide { grid-column: 1 / -1; }
+.harness-field-row { display: flex; min-width: 0; align-items: center; gap: 7px; }
+.harness-field-row input { flex: 1; min-width: 0; }
+.harness-field-row .secondary-button { flex: none; height: 34px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
 .harness-connection-fields input, .harness-connection-fields select, .harness-connection-fields textarea { width: 100%; min-width: 0; padding: 8px 10px; color: #333330; background: #fff; border: 1px solid #dfdfdb; border-radius: 7px; outline: 0; font: 11px/1.55 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
 .harness-connection-fields input, .harness-connection-fields select { height: 34px; }
 .harness-connection-fields textarea { min-height: 54px; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10px; resize: vertical; }

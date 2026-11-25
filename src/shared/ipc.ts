@@ -10,6 +10,8 @@ export const IPC = {
   configureAgents: "settings:agents",
   configureHarnesses: "settings:harnesses",
   testHarnessConfiguration: "settings:harness-test",
+  chooseHarnessExecutable: "settings:choose-harness-executable",
+  chooseHarnessDirectory: "settings:choose-harness-directory",
   listAgentModels: "settings:agent-models",
   agentCapabilities: "settings:agent-capabilities",
   authenticateAgent: "settings:agent-authenticate",

@@ -85,6 +85,20 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
     report?.capabilities?.systemPrompt ? t("harnessCapSystemPrompt") : ""
   ].filter(Boolean);
 
+  const pickExecutable = async () => {
+    try {
+      const selected = await window.microlink.chooseHarnessExecutable();
+      if (selected) onChange({ command: selected });
+    } catch { /* the native picker is optional */ }
+  };
+
+  const pickDirectory = async () => {
+    try {
+      const selected = await window.microlink.chooseHarnessDirectory();
+      if (selected) onChange({ cwd: selected });
+    } catch { /* the native picker is optional */ }
+  };
+
   return (
     <details className="harness-connection-card" ref={cardRef} open={defaultOpen || undefined}>
       <summary className="harness-connection-summary">
@@ -117,7 +131,10 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
           </label>
           <label className="harness-connection-field-wide">
             <span>{t("harnessCommand")}</span>
-            <input value={harness.command} spellCheck={false} placeholder={harness.capabilityProfile === "deepseek" ? "dsh" : "codex-acp"} onChange={(event) => onChange({ command: event.target.value })} />
+            <div className="harness-field-row">
+              <input value={harness.command} spellCheck={false} placeholder={harness.capabilityProfile === "deepseek" ? "dsh" : "codex-acp"} onChange={(event) => onChange({ command: event.target.value })} />
+              <button type="button" className="secondary-button" onClick={() => void pickExecutable()}>{t("harnessChooseFile")}</button>
+            </div>
           </label>
           <label className="harness-connection-field-wide">
             <span>{t("harnessArguments")} <small>{t("harnessArgumentsHint")}</small></span>
@@ -135,7 +152,10 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
           </label>
           <label className="harness-connection-field-wide">
             <span>{t("harnessWorkingDirectory")}</span>
-            <input value={harness.cwd} spellCheck={false} placeholder={t("harnessWorkingDirectoryPlaceholder")} onChange={(event) => onChange({ cwd: event.target.value })} />
+            <div className="harness-field-row">
+              <input value={harness.cwd} spellCheck={false} placeholder={t("harnessWorkingDirectoryPlaceholder")} onChange={(event) => onChange({ cwd: event.target.value })} />
+              <button type="button" className="secondary-button" onClick={() => void pickDirectory()}>{t("harnessChooseFolder")}</button>
+            </div>
           </label>
           <label className="harness-connection-field-wide">
             <span>{t("harnessEnv")} <small>{t("harnessEnvHint")}</small></span>
