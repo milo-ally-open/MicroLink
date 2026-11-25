@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "microlink-desktop",
   "productName": "MicroLink",
   "version": "0.3.0",
@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "check:harness": "node scripts/verify-harness-config.mjs",
+    "check:probe": "node scripts/verify-harness-probe.mjs",
     "check:acp": "node scripts/verify-acp.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",

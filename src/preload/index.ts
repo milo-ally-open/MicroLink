@@ -13,6 +13,7 @@ const api: DesktopApi = {
   cancelAgent: (roomId: string, agentId: AgentId) => ipcRenderer.invoke(IPC.cancelAgent, roomId, agentId),
   configureAgents: (agents: AgentUpdate[]) => ipcRenderer.invoke(IPC.configureAgents, agents),
   configureHarnesses: (harnesses: HarnessConfiguration[]) => ipcRenderer.invoke(IPC.configureHarnesses, harnesses),
+  testHarnessConfiguration: (harness: HarnessConfiguration) => ipcRenderer.invoke(IPC.testHarnessConfiguration, harness),
   listAgentModels: (agentId: AgentId, modelOverride?: string) => ipcRenderer.invoke(IPC.listAgentModels, agentId, modelOverride),
   getAgentCapabilities: (agentId: AgentId) => ipcRenderer.invoke(IPC.agentCapabilities, agentId),
   authenticateAgent: (agentId: AgentId) => ipcRenderer.invoke(IPC.authenticateAgent, agentId),

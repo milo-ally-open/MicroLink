@@ -26,6 +26,56 @@ export interface HarnessConfiguration {
   capabilityProfile: HarnessCapabilityProfile;
   /** Seeded by MicroLink; built-in entries can be edited but not treated as bundled. */
   builtIn: boolean;
+  /** Result of the last explicit connectivity test; never a live status. */
+  verification?: HarnessVerification;
+}
+
+/** Persisted outcome of one "test connection" run. */
+export interface HarnessVerification {
+  ok: boolean;
+  checkedAt: number;
+  agentName?: string;
+  agentVersion?: string;
+  /** Human-readable failure reason; never contains file contents or tokens. */
+  detail?: string;
+}
+
+export type HarnessProbeErrorCode =
+  | "invalid-config"
+  | "missing-command"
+  | "not-executable"
+  | "launch-failed"
+  | "process-exited"
+  | "protocol-mismatch"
+  | "initialize-failed"
+  | "session-failed"
+  | "timeout"
+  | "internal";
+
+export interface HarnessProbeError {
+  code: HarnessProbeErrorCode;
+  /** What happened, in the user's language. */
+  message: string;
+  /** What the user can do next. */
+  nextStep: string;
+  /** Tail of the service's stderr, when it produced one. */
+  stderr?: string;
+}
+
+/** A draft configuration has no id or is not saved yet; the report is informational. */
+export interface HarnessProbeReport {
+  ok: boolean;
+  checkedAt: number;
+  durationMs: number;
+  /** Resolved executable path, useful to show which install was actually used. */
+  executable?: string;
+  agentName?: string;
+  agentVersion?: string;
+  protocolVersion?: number;
+  models?: string[];
+  reasoningEfforts?: string[];
+  capabilities?: AgentCapabilitiesReport;
+  error?: HarnessProbeError;
 }
 
 export type AgentId = string;
@@ -259,6 +309,8 @@ export interface DesktopApi {
   cancelAgent(roomId: string, agentId: AgentId): Promise<{ cancelled: true }>;
   configureAgents(agents: AgentUpdate[]): Promise<AgentConfiguration[]>;
   configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]>;
+  /** Launches a (possibly unsaved) Harness and completes an ACP handshake. */
+  testHarnessConfiguration(harness: HarnessConfiguration): Promise<HarnessProbeReport>;
   listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
   getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport>;
   authenticateAgent(agentId: AgentId): Promise<void>;

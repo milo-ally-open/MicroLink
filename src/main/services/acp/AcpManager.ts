@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import sharp from "sharp";
 import type {
-  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessUsageSnapshot, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
 } from "../../../shared/types";
 import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { PermissionService } from "../PermissionService";
@@ -17,10 +17,12 @@ import { resolveHarnessDshHome, resolveUserDshHome } from "../../utils/dshHome";
 import { AcpConnection } from "./AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./AgentAuthenticationManager";
 import {
-  agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, isAgentId, isCodexReasoningEffort,
-  isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
+  agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, harnessSignature, isAgentId, isCodexReasoningEffort,
+  isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessConfiguration, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
+  verificationFromReport,
   type AgentTemplate, type StoredAgent
 } from "./HarnessRegistry";
+import { probeHarnessConfiguration } from "./HarnessProbe";
 import { AgentCommunicationServer, type CommunicationAgent } from "./AgentCommunicationServer";
 import { AppDatabase } from "../AppDatabase";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
@@ -56,6 +58,8 @@ const MAX_RESERVED_ATTACHMENT_UPLOAD_BYTES = 40 * 1024 * 1024;
 const ATTACHMENT_UPLOAD_TTL_MS = 5 * 60 * 1000;
 const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
 const GENERATED_IMAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
+/** How long a test result may be attached to a save without re-testing. */
+const PROBE_RESULT_TTL_MS = 30 * 60 * 1000;
 
 interface AttachmentUploadState extends StartAttachmentUploadRequest {
   chunks: Buffer[];
@@ -134,6 +138,8 @@ export class AcpManager {
   private readonly defaultDshHomePath: string;
   private readonly harnesses = new Map<HarnessId, HarnessConfiguration>();
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
+  /** Recent connectivity-test results, keyed by launch signature. */
+  private readonly probeResults = new Map<string, { verification: HarnessVerification; at: number }>();
   private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
   private readonly workspaceImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
   private readonly attachmentUploads = new Map<string, AttachmentUploadState>();
@@ -346,8 +352,11 @@ export class AcpManager {
   }
 
   /** Resolves an agent's Harness into a spawn invocation without side effects. */
-  private inspectLaunch(agent: AgentDefinition, session?: { roomId: string; workspace: WorkspaceService }): { launch: LaunchCommand | null; executablePath: string | null; error: string; harness: HarnessConfiguration | null } {
-    const harness = this.harnesses.get(agent.harnessId);
+  private inspectLaunch(agent: AgentDefinition, session?: { roomId: string; workspace: WorkspaceService }) {
+    return this.resolveHarnessLaunch(agent, this.harnesses.get(agent.harnessId) ?? null, session);
+  }
+
+  private resolveHarnessLaunch(agent: AgentDefinition, harness: HarnessConfiguration | null, session?: { roomId: string; workspace: WorkspaceService }): { launch: LaunchCommand | null; executablePath: string | null; error: string; harness: HarnessConfiguration | null } {
     if (!harness) {
       return { launch: null, executablePath: null, harness: null, error: `找不到 Agent「${agent.name}」所属的 Harness 配置。请重新创建 Harness，或删除这个 Agent。` };
     }
@@ -609,7 +618,12 @@ export class AcpManager {
   async configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]> {
     if (!Array.isArray(harnesses) || !harnesses.length) throw new Error("至少需要保留一个 Harness 配置。");
     if (harnesses.length > 16) throw new Error("Harness 配置数量不能超过 16 个。");
-    const normalized = normalizeHarnessList(harnesses);
+    const normalized = normalizeHarnessList(harnesses).map((harness) => {
+      // Verification is owned by the main process; a renderer copy is ignored.
+      const { verification: _untrusted, ...rest } = harness;
+      const verification = this.verificationFor(rest);
+      return verification ? { ...rest, verification } : rest;
+    });
     if (normalized.length !== harnesses.length) throw new Error("Harness 配置格式无效，或存在重复的 ID。");
     const ids = new Set(normalized.map((harness) => harness.id));
     for (const agent of this.agentSettings.values()) {
@@ -634,6 +648,48 @@ export class AcpManager {
     await this.writeDeepSeekModelPatches();
     await this.saveSettings();
     return this.getHarnesses();
+  }
+
+  /**
+   * Launches a Harness — saved or still a draft — and completes an ACP
+   * handshake so the user can see that their configuration actually works.
+   * The result is cached by launch signature, so saving that exact draft keeps
+   * the verification the dialog just displayed.
+   */
+  async testHarnessConfiguration(value: HarnessConfiguration): Promise<HarnessProbeReport> {
+    const harness = normalizeHarnessConfiguration(value);
+    if (!harness) throw new Error("Harness 配置格式无效。");
+    const report = await probeHarnessConfiguration({
+      harness,
+      workspace: this.workspace.path,
+      searchDirectories: this.harnessSearchPaths(),
+      baseDirectory: this.appRoot,
+      nodeRuntimePath: this.runtime?.path ?? null,
+      environment: this.harnessEnvironment(harness)
+    });
+    const signature = harnessSignature(harness);
+    const verification = verificationFromReport(report);
+    this.probeResults.set(signature, { verification, at: Date.now() });
+    if (this.probeResults.size > 32) {
+      const oldest = [...this.probeResults.entries()].sort((left, right) => left[1].at - right[1].at)[0];
+      if (oldest) this.probeResults.delete(oldest[0]);
+    }
+    // Only an existing, identical saved configuration may be marked as tested.
+    const saved = this.harnesses.get(harness.id);
+    if (saved && harnessSignature(saved) === signature) {
+      this.harnesses.set(harness.id, { ...saved, verification });
+      await this.saveSettings();
+    }
+    return report;
+  }
+
+  private verificationFor(harness: HarnessConfiguration): HarnessVerification | undefined {
+    const signature = harnessSignature(harness);
+    const cached = this.probeResults.get(signature);
+    if (cached && Date.now() - cached.at <= PROBE_RESULT_TTL_MS) return cached.verification;
+    const previous = this.harnesses.get(harness.id);
+    if (previous && previous.verification && harnessSignature(previous) === signature) return previous.verification;
+    return undefined;
   }
 
   async listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog> {
@@ -1135,13 +1191,21 @@ export class AcpManager {
    * variables that Harness needs to honor MicroLink's per-agent settings.
    */
   private agentEnvironment(agent: AgentDefinition): NodeJS.ProcessEnv {
-    const harness = this.harnesses.get(agent.harnessId);
+    return this.harnessEnvironment(this.harnesses.get(agent.harnessId), agent);
+  }
+
+  /**
+   * The same environment for any Harness configuration, including an unsaved
+   * draft. A connectivity test passes no Agent, so it runs with the defaults a
+   * new Agent would get.
+   */
+  private harnessEnvironment(harness: HarnessConfiguration | undefined, agent?: Partial<Pick<AgentDefinition, "model" | "reasoningEffort" | "capabilities" | "permission">>): NodeJS.ProcessEnv {
     const profile = capabilityProfileOf(harness?.capabilityProfile);
     const environment = buildLaunchEnvironment(
       process.env,
       harness ?? {
-        id: agent.harnessId,
-        name: agent.harnessId,
+        id: "",
+        name: "",
         description: "",
         command: "",
         args: [],
@@ -1164,11 +1228,11 @@ export class AcpManager {
       const configured = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === "DSH_HOME")?.[1]?.trim();
       environment.DSH_HOME = configured || this.defaultDshHomePath;
       // dsh's own permission preset: read-only / workspace-write / danger-full-access.
-      environment.DSH_PERMISSION_MODE = agent.permission?.mode ?? "workspace-write";
+      environment.DSH_PERMISSION_MODE = agent?.permission?.mode ?? "workspace-write";
     }
-    const model = agent.model.trim();
-    const reasoningEffort = agent.reasoningEffort ?? "";
-    if (profile === "codex" && (model || reasoningEffort || agent.capabilities?.mode === "custom")) {
+    const model = (agent?.model ?? "").trim();
+    const reasoningEffort = agent?.reasoningEffort ?? "";
+    if (profile === "codex" && (model || reasoningEffort || agent?.capabilities?.mode === "custom")) {
       let codexConfig: Record<string, unknown> = {};
       if (environment.CODEX_CONFIG) {
         try {
@@ -1179,7 +1243,7 @@ export class AcpManager {
           throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并模型设置。");
         }
       }
-      const capabilities = agent.capabilities;
+      const capabilities = agent?.capabilities;
       const skills = codexConfig.skills && typeof codexConfig.skills === "object" ? codexConfig.skills as Record<string, any> : {};
       const bundled = skills.bundled && typeof skills.bundled === "object" ? skills.bundled as Record<string, unknown> : {};
       const plugins = codexConfig.plugins && typeof codexConfig.plugins === "object" ? codexConfig.plugins as Record<string, any> : {};
@@ -1205,7 +1269,7 @@ export class AcpManager {
       });
     }
     if (profile === "deepseek") {
-      const capabilities = agent.capabilities;
+      const capabilities = agent?.capabilities;
       const dshMcpResourceTools = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
       const selectedDshMcpTools = capabilities?.mcpServers.includes("microlink_agent_communication") && capabilities.mcpServers.includes("deepseek_mcp_resources")
         ? capabilities.mcpTools.deepseek_mcp_resources ?? []
@@ -1297,7 +1361,7 @@ export class AcpManager {
       let patch = requestedModel
         ? template.replace(/^(\s+model:\s*).+$/m, (_line, prefix: string) => `${prefix}${JSON.stringify(requestedModel)}`)
         : template;
-      const capabilities = agent.capabilities;
+      const capabilities = agent?.capabilities;
       if (capabilities?.mode === "custom") {
         patch += `\n- insert:\n    - id: microlink-agent-capability-policy\n      name: ${JSON.stringify(this.deepseekCapabilityPolicyPath)}\n`;
         if (!capabilities.skills.includes("skills")) {

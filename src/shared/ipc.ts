@@ -9,6 +9,7 @@ export const IPC = {
   cancelAgent: "runtime:cancel-agent",
   configureAgents: "settings:agents",
   configureHarnesses: "settings:harnesses",
+  testHarnessConfiguration: "settings:harness-test",
   listAgentModels: "settings:agent-models",
   agentCapabilities: "settings:agent-capabilities",
   authenticateAgent: "settings:agent-authenticate",

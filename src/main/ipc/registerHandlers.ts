@@ -25,6 +25,10 @@ export function registerIpcHandlers(manager: AcpManager): void {
   });
   ipcMain.handle(IPC.configureAgents, (_event, agents) => manager.configureAgents(agents));
   ipcMain.handle(IPC.configureHarnesses, (_event, harnesses) => manager.configureHarnesses(harnesses));
+  ipcMain.handle(IPC.testHarnessConfiguration, (_event, harness) => {
+    if (!harness || typeof harness !== "object" || Array.isArray(harness)) throw new Error("无效的 Harness 连通测试请求。");
+    return manager.testHarnessConfiguration(harness);
+  });
   ipcMain.handle(IPC.listAgentModels, (_event, agentId: string, modelOverride?: string) => {
     if (typeof agentId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(agentId)) throw new Error("无效的模型列表请求。");
     if (modelOverride !== undefined && (typeof modelOverride !== "string" || modelOverride.length > 180 || /[\r\n\0]/.test(modelOverride))) throw new Error("无效的模型列表请求。");

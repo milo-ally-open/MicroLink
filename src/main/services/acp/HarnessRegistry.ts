@@ -1,4 +1,4 @@
-import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, ReasoningEffort } from "../../../shared/types";
+import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport, HarnessVerification, ReasoningEffort } from "../../../shared/types";
 import { capabilityProfileOf, defaultCapabilitiesFor, normalizeAgentCapabilities } from "../../../shared/agentCapabilities";
 import { defaultPromptFor } from "./agentPrompts";
 
@@ -114,6 +114,49 @@ function normalizeEnv(value: unknown): Record<string, string> {
   return Object.fromEntries(entries.map(([key, entry]) => [key, entry as string]));
 }
 
+function optionalText(value: unknown, limit: number): string | undefined {
+  return typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : undefined;
+}
+
+/** Keeps only what a connectivity test is allowed to persist. */
+export function normalizeHarnessVerification(value: unknown): HarnessVerification | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const candidate = value as Record<string, unknown>;
+  if (typeof candidate.ok !== "boolean") return undefined;
+  if (typeof candidate.checkedAt !== "number" || !Number.isFinite(candidate.checkedAt) || candidate.checkedAt <= 0) return undefined;
+  const agentName = optionalText(candidate.agentName, 120);
+  const agentVersion = optionalText(candidate.agentVersion, 120);
+  const detail = optionalText(candidate.detail, 600);
+  return {
+    ok: candidate.ok,
+    checkedAt: candidate.checkedAt,
+    ...(agentName ? { agentName } : {}),
+    ...(agentVersion ? { agentVersion } : {}),
+    ...(detail ? { detail } : {})
+  };
+}
+
+/** The subset of a report that survives a restart; the rest stays in the dialog. */
+export function verificationFromReport(report: HarnessProbeReport): HarnessVerification {
+  return {
+    ok: report.ok,
+    checkedAt: report.checkedAt,
+    ...(report.agentName ? { agentName: report.agentName } : {}),
+    ...(report.agentVersion ? { agentVersion: report.agentVersion } : {}),
+    ...(report.error ? { detail: report.error.message.slice(0, 600) } : {})
+  };
+}
+
+/**
+ * Identity of a launch configuration. Editing the command, arguments,
+ * directory, environment or capability profile invalidates an earlier test;
+ * renaming or writing a description does not.
+ */
+export function harnessSignature(harness: HarnessConfiguration): string {
+  const env = Object.entries(harness.env).sort(([left], [right]) => left.localeCompare(right));
+  return JSON.stringify([harness.id, harness.command.trim(), harness.args, harness.cwd.trim(), env, harness.capabilityProfile]);
+}
+
 export function normalizeHarnessConfiguration(value: unknown): HarnessConfiguration | null {
   if (!value || typeof value !== "object") return null;
   const candidate = value as Record<string, unknown>;
@@ -122,6 +165,7 @@ export function normalizeHarnessConfiguration(value: unknown): HarnessConfigurat
   const command = typeof candidate.command === "string" ? candidate.command.trim().slice(0, MAX_COMMAND_LENGTH) : "";
   const cwd = typeof candidate.cwd === "string" ? candidate.cwd.trim().slice(0, MAX_COMMAND_LENGTH) : "";
   const name = typeof candidate.name === "string" && candidate.name.trim() ? candidate.name.trim().slice(0, 60) : id;
+  const verification = normalizeHarnessVerification(candidate.verification);
   return {
     id,
     name,
@@ -131,7 +175,8 @@ export function normalizeHarnessConfiguration(value: unknown): HarnessConfigurat
     cwd,
     env: normalizeEnv(candidate.env),
     capabilityProfile: capabilityProfileOf(candidate.capabilityProfile),
-    builtIn: candidate.builtIn === true
+    builtIn: candidate.builtIn === true,
+    ...(verification ? { verification } : {})
   };
 }
 
