@@ -49,7 +49,7 @@ React renderer
 - 工作空间维护该空间的成员；会话参与者来自用户在工作空间中选择的 Agent 成员。对话消息发给参与者，`@` 可指定具体 Agent。
 - 删除工作空间只会移除 MicroLink 中的工作空间记录和视图，不会删除关联文件夹或其中的用户文件。
 - 删除会话会从 SQLite 中删除会话及其消息记录；这不会删除工作区附件目录中的文件。
-- Agent 会话按需启动。Harness 的认证、审批、隔离和沙箱规则仍由 Harness 控制。
+- Agent 会话按需启动。Harness 的认证、审批、隔离和沙箱规则仍由 Harness 控制。工作区作用域与审批的设计见 [DSH 工作区权限与作用域](DSH-PERMISSIONS-PLAN.md)。
 - Codex OAuth 在系统外部浏览器完成；应用仅负责启动登录和接收认证结果。
 
 ## Tools、MCP、Skills、Plugins
