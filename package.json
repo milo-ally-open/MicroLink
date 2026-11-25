@@ -14,7 +14,8 @@
     "check:acp": "node scripts/verify-acp.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
-    "package:win": "powershell -ExecutionPolicy Bypass -File scripts/package-win.ps1"
+    "package:win": "powershell -ExecutionPolicy Bypass -File scripts/package-win.ps1",
+    "fix:downloads": "powershell -ExecutionPolicy Bypass -File scripts/dev-downloads-permission.ps1"
   },
   "dependencies": {
     "@agentclientprotocol/codex-acp": "2.10.0",
