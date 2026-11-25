@@ -1,5 +1,6 @@
 # Dependencies
 /node_modules/
+/src/renderer/public/zrimo/
 
 # Local application state, credentials, and developer-specific configuration
 /.dev-user-data/

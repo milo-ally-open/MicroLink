@@ -29,7 +29,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>("");
   const [instructions, setInstructions] = useState("");
   const [avatar, setAvatar] = useState("");
-  const [capabilities, setCapabilities] = useState<AgentCapabilitySettings>(() => defaultCapabilitiesFor("generic"));
+  const [capabilities, setCapabilities] = useState<AgentCapabilitySettings>(() => defaultCapabilitiesFor("codex"));
   const [permission, setPermission] = useState<AgentPermissionProfile>(() => ({ mode: "workspace-write", readOnlyFolders: [] }));
   const [extensionInventory, setExtensionInventory] = useState<HarnessExtensionInventory | null>(null);
   const [avatarError, setAvatarError] = useState("");

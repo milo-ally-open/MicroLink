@@ -7,15 +7,15 @@ export interface AgentCapabilityOption {
   tools?: AgentCapabilityOption[];
 }
 
-export const HARNESS_PROFILES: HarnessCapabilityProfile[] = ["codex", "deepseek", "generic"];
+export const HARNESS_PROFILES: HarnessCapabilityProfile[] = ["codex", "deepseek"];
 
 export function isHarnessCapabilityProfile(value: unknown): value is HarnessCapabilityProfile {
   return typeof value === "string" && (HARNESS_PROFILES as readonly string[]).includes(value);
 }
 
-/** Unknown or missing profiles must never silently inherit another Harness's switches. */
+/** Missing profiles use the primary built-in connection until their Harness is resolved. */
 export function capabilityProfileOf(value: unknown): HarnessCapabilityProfile {
-  return isHarnessCapabilityProfile(value) ? value : "generic";
+  return isHarnessCapabilityProfile(value) ? value : "codex";
 }
 
 const MICROLINK_COMMUNICATION_SERVER: AgentCapabilityOption = {
@@ -62,15 +62,6 @@ export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<C
     // ACP profiles load their plugin composition process-wide. No per-extension isolation is advertised yet.
     plugins: []
   },
-  // A Harness MicroLink has no vendor knowledge about: only the capabilities the
-  // client itself contributes are controllable. Everything else belongs to the
-  // ACP server and must not be shown as a switch that cannot take effect.
-  generic: {
-    tools: [],
-    mcpServers: [{ ...MICROLINK_COMMUNICATION_SERVER, tools: [...(MICROLINK_COMMUNICATION_SERVER.tools ?? [])] }],
-    skills: [],
-    plugins: []
-  }
 };
 
 export const DEFAULT_AGENT_CAPABILITIES: AgentCapabilitySettings = {
@@ -83,7 +74,7 @@ export const DEFAULT_AGENT_CAPABILITIES: AgentCapabilitySettings = {
 };
 
 export function capabilityOptionsFor(profile: HarnessCapabilityProfile | undefined): Record<CapabilityKind, AgentCapabilityOption[]> {
-  return AGENT_CAPABILITY_OPTIONS[profile ?? "generic"];
+  return AGENT_CAPABILITY_OPTIONS[profile ?? "codex"];
 }
 
 export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapabilityProfile): AgentCapabilitySettings {

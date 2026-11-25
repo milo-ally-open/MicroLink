@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
 import type { AgentConfiguration, HarnessConfiguration } from "@shared/types";
-import type { ProjectWorkspace } from "../model";
+import { uniqueWorkspaceFolders, type ProjectWorkspace } from "../model";
 import { useI18n } from "../i18n";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
@@ -42,7 +42,7 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
 
   const addFolders = async () => {
     const selected = await onChooseFolders();
-    if (selected?.length) setFolders((current) => [...new Set([...current, ...selected])]);
+    if (selected?.length) setFolders((current) => uniqueWorkspaceFolders([...current, ...selected]));
   };
 
   const submit = (event: FormEvent) => {

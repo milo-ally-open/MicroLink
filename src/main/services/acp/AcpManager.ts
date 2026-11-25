@@ -4,11 +4,10 @@ import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type {
-  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest, WorkspaceFileEntry, WorkspaceFilePreview
 } from "../../../shared/types";
 import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { PermissionService } from "../PermissionService";
-import { WorkspaceService } from "../WorkspaceService";
 import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
 import { diagnosticError } from "../../utils/diagnosticLog";
 import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
@@ -35,6 +34,7 @@ import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
 import { DeepSeekPatches } from "./dsh/dshPatches";
 import { AppDatabase } from "../AppDatabase";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
+import { FileWorkbenchService, WorkspaceService, type WorkspaceFilePreviewTarget } from "../workspace";
 
 /** Stored agent settings. Harness name/profile are derived from the Harness registry. */
 type AgentDefinition = StoredAgent;
@@ -103,6 +103,7 @@ export class AcpManager {
   private readonly questions: McpQuestionService;
   private readonly authentication = new AgentAuthenticationManager();
   private readonly usage: HarnessUsageService;
+  private readonly fileWorkbench: FileWorkbenchService;
 
   constructor(
     private readonly userDataPath: string,
@@ -112,6 +113,10 @@ export class AcpManager {
     this.adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : this.appRoot;
     this.settingsPath = path.join(userDataPath, "settings.json");
     this.database = new AppDatabase(userDataPath);
+    this.fileWorkbench = new FileWorkbenchService((workspaceId) => {
+      const workspace = this.database.loadAppData()?.workspaces.find((value) => (value as { id?: unknown })?.id === workspaceId) as { folders?: unknown } | undefined;
+      return Array.isArray(workspace?.folders) ? workspace.folders.map((folder) => typeof folder === "string" ? folder : "") : null;
+    });
     this.codexHomePath = path.join(userDataPath, "codex-home");
     this.codexTempPath = path.join(userDataPath, "codex-temp");
     this.deepseekPatches = new DeepSeekPatches({
@@ -463,8 +468,7 @@ export class AcpManager {
   }
 
   async configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]> {
-    if (!Array.isArray(harnesses) || !harnesses.length) throw new Error("至少需要保留一个 Harness 配置。");
-    if (harnesses.length > 16) throw new Error("Harness 配置数量不能超过 16 个。");
+    if (!Array.isArray(harnesses) || harnesses.length !== 2) throw new Error("Both Codex and DeepSeek connection configurations are required.");
     const normalized = normalizeHarnessList(harnesses).map((harness) => {
       // Verification is owned by the main process; a renderer copy is ignored.
       const { verification: _untrusted, ...rest } = harness;
@@ -473,6 +477,7 @@ export class AcpManager {
     });
     if (normalized.length !== harnesses.length) throw new Error("Harness 配置格式无效，或存在重复的 ID。");
     const ids = new Set(normalized.map((harness) => harness.id));
+    if (!ids.has("codex") || !ids.has("deepseek")) throw new Error("Only Codex and DeepSeek connections are supported.");
     for (const agent of this.agentSettings.values()) {
       if (!ids.has(agent.harnessId)) throw new Error(`Harness 仍被 Agent「${agent.name}」使用。请先删除或迁移该 Agent。`);
     }
@@ -740,6 +745,53 @@ export class AcpManager {
     if (error) throw new Error(error);
   }
 
+  listWorkspaceDirectory(workspaceId: string, folderIndex: number, relativePath = ""): Promise<WorkspaceFileEntry[]> {
+    return this.fileWorkbench.listDirectory(workspaceId, folderIndex, relativePath);
+  }
+
+  watchWorkspaceFiles(workspaceId: string, subscriptionId: string, targets: import("../../../shared/types").WorkspaceWatchTarget[], listener: Parameters<FileWorkbenchService["watchWorkspace"]>[3]) {
+    return this.fileWorkbench.watchWorkspace(workspaceId, subscriptionId, targets, listener);
+  }
+
+  createWorkspaceTextFile(workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string): Promise<WorkspaceFileEntry> {
+    return this.fileWorkbench.createTextFile(workspaceId, folderIndex, relativeDirectory, fileName);
+  }
+
+  readWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ content: string; modifiedAt: number; revision: string }> {
+    return this.fileWorkbench.readTextFile(workspaceId, folderIndex, relativePath);
+  }
+
+  writeWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal = false): Promise<{ modifiedAt: number; revision: string }> {
+    return this.fileWorkbench.writeTextFile(workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal);
+  }
+
+  previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview> {
+    return this.fileWorkbench.previewFile(workspaceId, folderIndex, relativePath);
+  }
+
+  listWorkspaceNotebookKernels() {
+    return this.fileWorkbench.listNotebookKernels();
+  }
+
+  importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) {
+    return this.fileWorkbench.importMarkdownImage(workspaceId, folderIndex, markdownPath, fileName, content);
+  }
+
+  async previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null> {
+    const imageFile = await this.fileWorkbench.resolveMarkdownImage(workspaceId, folderIndex, markdownPath, imageSource);
+    return imageFile ? this.images.workspaceToken(imageFile) : null;
+  }
+
+  async openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void> {
+    const file = await this.fileWorkbench.resolveFileForOpen(workspaceId, folderIndex, relativePath);
+    const error = await shell.openPath(file);
+    if (error) throw new Error(error);
+  }
+
+  resolveFilePreview(token: string): Promise<WorkspaceFilePreviewTarget | null> {
+    return this.fileWorkbench.resolvePreviewToken(token);
+  }
+
   /** Every folder registered by any workspace, not just the active one. */
   private workspaceRoots(): string[] {
     const roots = new Set<string>(this.workspace.paths);
@@ -847,6 +899,7 @@ export class AcpManager {
 
   dispose(): void {
     this.images.dispose();
+    this.fileWorkbench.dispose();
     this.uploads.dispose();
     this.deepSeekLogin.dispose();
     this.codexLogin.dispose();

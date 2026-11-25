@@ -1,10 +1,10 @@
-import { Bot, Compass, Globe, Plus, X } from "lucide-react";
+import { Bot, Compass, FileCode2, Globe, Plus, X } from "lucide-react";
 import { useI18n } from "../i18n";
 
 export interface InspectorTab {
   id: string;
   label: string;
-  kind: "start" | "agents" | "browser";
+  kind: "start" | "agents" | "browser" | "files";
   onClose?: () => void;
 }
 
@@ -23,7 +23,9 @@ export function InspectorTabs({ active, tabs, onSelect, onNewTab, badges = {} }:
   return (
     <div className="inspector-tabs" role="tablist">
       {tabs.map((tab) => <div key={tab.id} className={`inspector-tab${active === tab.id ? " is-active" : ""}`}>
-        {tab.kind === "browser"
+        {tab.kind === "files"
+          ? <FileCode2 size={12} className="inspector-tab-icon" />
+          : tab.kind === "browser"
           ? <Globe size={12} className="inspector-tab-icon" />
           : tab.kind === "agents"
             ? <Bot size={12} className="inspector-tab-icon" />

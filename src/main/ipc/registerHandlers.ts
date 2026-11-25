@@ -1,7 +1,13 @@
 import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { AcpManager } from "../services/acp/AcpManager";
-import { requireAgentId, requireConversationId, requireFilePath, requireHarnessId, requireText } from "./validate";
+import { requireAgentId, requireConversationId, requireFilePath, requireHarnessId, requireText, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
+
+const workspaceWatchStops = new Map<string, () => void>();
+
+function workspaceWatchKey(webContentsId: number, subscriptionId: string): string {
+  return `${webContentsId}:${subscriptionId}`;
+}
 
 /**
  * Maps the renderer API onto the manager. Payload shapes are validated here so
@@ -69,6 +75,93 @@ export function registerIpcHandlers(manager: AcpManager): void {
   ipcMain.handle(IPC.generatedImagePreview, (_event, imagePath) => manager.generatedImagePreview(requireFilePath(imagePath, "无效的图片路径。")));
   ipcMain.handle(IPC.workspaceImagePreview, (_event, filePath) => manager.workspaceImagePreview(requireFilePath(filePath, "无效的图片路径。")));
   ipcMain.handle(IPC.openWorkspacePath, (_event, filePath) => manager.openWorkspacePath(requireFilePath(filePath, "无效的文件路径。")));
+  ipcMain.handle(IPC.workspaceFilesList, (_event, workspaceId, folderIndex, relativePath) => {
+    const id = requireWorkspaceId(workspaceId, "Invalid file workbench request.");
+    const index = requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection.");
+    if (relativePath !== undefined && (typeof relativePath !== "string" || relativePath.length > 4096)) throw new Error("Invalid workspace-relative path.");
+    return manager.listWorkspaceDirectory(id, index, relativePath ?? "");
+  });
+  ipcMain.handle(IPC.workspaceWatchStart, async (event, workspaceId, subscriptionId, targets) => {
+    const id = requireWorkspaceId(workspaceId, "Invalid workspace watch request.");
+    const subscription = requireText(subscriptionId, "Invalid workspace watch subscription.");
+    if (subscription.length > 128) throw new Error("Invalid workspace watch subscription.");
+    const watchTargets = requireWorkspaceWatchTargets(targets, "Invalid workspace watch targets.");
+    const key = workspaceWatchKey(event.sender.id, subscription);
+    workspaceWatchStops.get(key)?.();
+    const stop = await manager.watchWorkspaceFiles(id, key, watchTargets, (change) => {
+      if (!event.sender.isDestroyed()) event.sender.send(IPC.workspaceFileChanged, subscription, change);
+    });
+    workspaceWatchStops.set(key, stop);
+    event.sender.once("destroyed", () => {
+      if (workspaceWatchStops.get(key) !== stop) return;
+      workspaceWatchStops.delete(key);
+      stop();
+    });
+  });
+  ipcMain.handle(IPC.workspaceWatchStop, (event, subscriptionId) => {
+    const subscription = requireText(subscriptionId, "Invalid workspace watch subscription.");
+    const key = workspaceWatchKey(event.sender.id, subscription);
+    workspaceWatchStops.get(key)?.();
+    workspaceWatchStops.delete(key);
+  });
+  ipcMain.handle(IPC.workspaceTextCreate, (_event, workspaceId, folderIndex, relativeDirectory, fileName) => {
+    if (typeof relativeDirectory !== "string" || relativeDirectory.length > 4096) throw new Error("Invalid workspace-relative path.");
+    if (typeof fileName !== "string" || fileName.length > 180) throw new Error("Invalid text file name.");
+    return manager.createWorkspaceTextFile(
+      requireWorkspaceId(workspaceId, "Invalid text file creation request."),
+      requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+      relativeDirectory,
+      fileName
+    );
+  });
+  ipcMain.handle(IPC.workspaceTextRead, (_event, workspaceId, folderIndex, relativePath) => manager.readWorkspaceTextFile(
+    requireWorkspaceId(workspaceId, "Invalid file editor request."),
+    requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+    requireFilePath(relativePath, "Invalid workspace-relative path.")
+  ));
+  ipcMain.handle(IPC.workspaceTextWrite, (_event, workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal) => {
+    if (typeof content !== "string") throw new Error("Invalid editor content.");
+    if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/i.test(expectedRevision))) throw new Error("Invalid editor revision.");
+    if (overwriteExternal !== undefined && typeof overwriteExternal !== "boolean") throw new Error("Invalid overwrite option.");
+    return manager.writeWorkspaceTextFile(
+      requireWorkspaceId(workspaceId, "Invalid file save request."),
+      requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+      requireFilePath(relativePath, "Invalid workspace-relative path."),
+      content,
+      expectedRevision,
+      overwriteExternal ?? false
+    );
+  });
+  ipcMain.handle(IPC.workspaceFilePreview, (_event, workspaceId, folderIndex, relativePath) => manager.previewWorkspaceFile(
+    requireWorkspaceId(workspaceId, "Invalid file preview request."),
+    requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+    requireFilePath(relativePath, "Invalid workspace-relative path.")
+  ));
+  ipcMain.handle(IPC.workspaceNotebookKernels, () => manager.listWorkspaceNotebookKernels());
+  ipcMain.handle(IPC.workspaceMarkdownImageImport, (_event, workspaceId, folderIndex, markdownPath, fileName, content) => {
+    if (typeof fileName !== "string" || fileName.length > 260 || !(content instanceof Uint8Array)) throw new Error("Invalid Markdown image upload.");
+    return manager.importWorkspaceMarkdownImage(
+      requireWorkspaceId(workspaceId, "Invalid Markdown image upload."),
+      requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+      requireFilePath(markdownPath, "Invalid Markdown file path."),
+      fileName,
+      content
+    );
+  });
+  ipcMain.handle(IPC.workspaceMarkdownImagePreview, (_event, workspaceId, folderIndex, markdownPath, imageSource) => {
+    if (typeof imageSource !== "string" || imageSource.length > 4096) throw new Error("Invalid Markdown image path.");
+    return manager.previewWorkspaceMarkdownImage(
+      requireWorkspaceId(workspaceId, "Invalid Markdown image preview request."),
+      requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+      requireFilePath(markdownPath, "Invalid Markdown file path."),
+      imageSource
+    );
+  });
+  ipcMain.handle(IPC.workspaceFileOpen, (_event, workspaceId, folderIndex, relativePath) => manager.openWorkspaceFile(
+    requireWorkspaceId(workspaceId, "Invalid file open request."),
+    requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+    requireFilePath(relativePath, "Invalid workspace-relative path.")
+  ));
   ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath) => manager.copyGeneratedImageToClipboard(requireFilePath(imagePath, "Invalid image copy request.")));
   ipcMain.handle(IPC.startCommunication, () => manager.startCommunication());
   ipcMain.handle(IPC.respondPermission, (_event, approvalId, optionId) => {

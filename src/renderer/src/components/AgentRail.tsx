@@ -23,7 +23,7 @@ interface Props {
 
 export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, onStopAgent, onAddAgent, onEditAgent, onDeleteAgent, onOpenHarnessSettings, pendingCounts, onOpenPending }: Props) {
   const { t } = useI18n();
-  const [collapsedHarnesses, setCollapsedHarnesses] = useState<Record<HarnessId, boolean>>({});
+  const [collapsedHarnesses, setCollapsedHarnesses] = useState<Partial<Record<HarnessId, boolean>>>({});
   const [expandedAgents, setExpandedAgents] = useState<Record<AgentId, boolean>>({});
   const rosterIds = workspace?.memberAgentIds;
   const agents = (status?.agents ?? []).filter((agent) => !rosterIds || rosterIds.includes(agent.id));

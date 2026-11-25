@@ -25,18 +25,18 @@ export class WorkspaceService {
 
   async setPath(directory: string): Promise<string> {
     const resolved = await realpath(path.resolve(directory));
-    if (!(await stat(resolved)).isDirectory()) throw new Error("请选择一个文件夹作为工作空间。");
+    if (!(await stat(resolved)).isDirectory()) throw new Error("The workspace path must be a directory.");
     this.roots = [resolved];
     return resolved;
   }
 
   async setPaths(directories: string[]): Promise<string[]> {
     if (!Array.isArray(directories) || directories.length < 1 || directories.length > 20) {
-      throw new Error("一个工作空间需要 1 到 20 个本地文件夹。");
+      throw new Error("A workspace must have between 1 and 20 local folders.");
     }
     const resolved = await Promise.all(directories.map(async (directory) => {
       const real = await realpath(path.resolve(directory));
-      if (!(await stat(real)).isDirectory()) throw new Error("工作空间中的路径必须是文件夹。");
+      if (!(await stat(real)).isDirectory()) throw new Error("Workspace paths must point to directories.");
       return real;
     }));
     this.roots = [...new Set(resolved)];
@@ -45,14 +45,14 @@ export class WorkspaceService {
 
   async choosePaths(): Promise<string[] | null> {
     const result = await dialog.showOpenDialog({
-      title: "为工作空间添加文件夹",
+      title: "Add folders to workspace",
       defaultPath: this.path,
       properties: ["openDirectory", "createDirectory", "multiSelections"]
     });
     if (result.canceled || !result.filePaths.length) return null;
     const selected = await Promise.all(result.filePaths.map(async (folder) => {
       const resolved = await realpath(path.resolve(folder));
-      if (!(await stat(resolved)).isDirectory()) throw new Error("请选择文件夹。");
+      if (!(await stat(resolved)).isDirectory()) throw new Error("Select a folder.");
       return resolved;
     }));
     return [...new Set(selected)];
@@ -80,26 +80,26 @@ export class WorkspaceService {
 
   async validateFilePath(filePath: string): Promise<string> {
     const safePath = await this.resolveInside(filePath, true);
-    if (!(await stat(safePath)).isFile()) throw new Error("附件路径必须指向一个文件。");
+    if (!(await stat(safePath)).isFile()) throw new Error("The attachment path must point to a file.");
     return safePath;
   }
 
   private async resolveInside(filePath: string, mustExist: boolean): Promise<string> {
-    if (!path.isAbsolute(filePath)) throw new Error("文件路径必须是绝对路径。");
+    if (!path.isAbsolute(filePath)) throw new Error("The file path must be absolute.");
     const candidate = path.resolve(filePath);
-    if (!this.roots.some((root) => isInside(root, candidate))) throw new Error("文件路径超出当前工作空间。");
+    if (!this.roots.some((root) => isInside(root, candidate))) throw new Error("The file path is outside the current workspace.");
 
     if (mustExist) {
       const actual = await realpath(candidate);
-      if (!this.roots.some((root) => isInside(root, actual))) throw new Error("解析后的文件路径超出当前工作空间。");
+      if (!this.roots.some((root) => isInside(root, actual))) throw new Error("The resolved file path is outside the current workspace.");
       return actual;
     }
 
     const parent = await realpath(path.dirname(candidate));
-    if (!this.roots.some((root) => isInside(root, parent))) throw new Error("目标目录超出当前工作空间。");
+    if (!this.roots.some((root) => isInside(root, parent))) throw new Error("The target directory is outside the current workspace.");
     try {
       const actual = await realpath(candidate);
-      if (!this.roots.some((root) => isInside(root, actual))) throw new Error("目标路径超出当前工作空间。");
+      if (!this.roots.some((root) => isInside(root, actual))) throw new Error("The target path is outside the current workspace.");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }

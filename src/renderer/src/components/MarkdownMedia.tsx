@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useI18n } from "../i18n";
+import { FileTypeIcon } from "./FileTypeIcon";
 
-const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif)$/i;
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|svg)$/i;
 const DIRECT_SOURCES = /^(data:image\/|https?:|microlink-image:)/i;
 
 /**
@@ -35,10 +36,12 @@ export function safeUrlTransform(url: string): string {
 
 /** Windows `file:///E:/x` and bare `E:\x` both become `E:/x`-style paths. */
 function localPathFromHref(href: string): string | null {
+  if (href.startsWith("#")) return null;
   if (/^file:\/\//i.test(href)) {
     try {
       const url = new URL(href);
       let pathname = decodeURIComponent(url.pathname);
+      if (url.hostname && url.hostname.toLowerCase() !== "localhost") return `\\\\${url.hostname}${pathname.replace(/\//g, "\\")}`;
       if (/^\/[a-zA-Z]:/.test(pathname)) pathname = pathname.slice(1);
       return pathname;
     } catch {
@@ -82,14 +85,16 @@ type MarkdownProps = {
   children?: React.ReactNode;
   node?: unknown;
   onToast: (message: string) => void;
+  onOpenWorkspaceFile?: (path: string) => void;
 };
 
-export function MarkdownLink({ href, children, node: _node, onToast, ...rest }: MarkdownProps & Record<string, unknown>) {
+export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorkspaceFile, ...rest }: MarkdownProps & Record<string, unknown>) {
   const { t } = useI18n();
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
   const open = async (event: React.MouseEvent) => {
-    event.preventDefault();
     if (!href) return;
+    if (href.startsWith("#")) return;
+    event.preventDefault();
     if (/^https:\/\//i.test(href)) {
       await window.microlink.openExternal(href).catch(() => onToast(t("mediaLinkUnsupported")));
       return;
@@ -97,6 +102,10 @@ export function MarkdownLink({ href, children, node: _node, onToast, ...rest }: 
     if (/^http:\/\//i.test(href)) { onToast(t("mediaLinkUnsupported")); return; }
     const local = localPathFromHref(href);
     if (!local) { onToast(t("mediaLinkUnsupported")); return; }
+    if (onOpenWorkspaceFile) {
+      onOpenWorkspaceFile(local);
+      return;
+    }
     if (IMAGE_EXTENSIONS.test(local)) {
       const src = await window.microlink.previewWorkspaceImage(local).catch(() => null);
       if (src) setPreview({ src, alt: String(children ?? "") });
@@ -110,8 +119,16 @@ export function MarkdownLink({ href, children, node: _node, onToast, ...rest }: 
       onToast(t("mediaImageUnavailable"));
     }
   };
+  const localPath = href ? localPathFromHref(href) : null;
+  const fileName = localPath?.split(/[\\/]/).at(-1) || href || "";
+  const className = typeof rest.className === "string" ? rest.className : "";
   return <>
-    <a {...rest} href={href} onClick={(event) => void open(event)} title={href}>{children}</a>
+    {localPath
+      ? <button type="button" className={`markdown-file-reference${className ? ` ${className}` : ""}`} onClick={(event) => void open(event)} title={href}>
+        <FileTypeIcon fileName={fileName} compact />
+        <span>{children ?? fileName}</span>
+      </button>
+      : <a {...rest} href={href} onClick={(event) => void open(event)} title={href}>{children}</a>}
     {preview && <Lightbox src={preview.src} alt={preview.alt} onClose={() => setPreview(null)} />}
   </>;
 }

@@ -1,5 +1,5 @@
 import { Children, isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { ArrowDown, Check, ChevronDown, ChevronRight, CircleCheck, Copy, FileImage, FileText, LoaderCircle, Wrench, WrapText } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, CircleCheck, Copy, FileImage, LoaderCircle, Wrench, WrapText } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -12,6 +12,7 @@ import type { Conversation, ChatMessage, UserProfile } from "../model";
 import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreeting } from "../greetings";
 import { AgentAvatar, UserAvatar } from "./AgentAvatar";
+import { FileTypeIcon } from "./FileTypeIcon";
 import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform } from "./MarkdownMedia";
 import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
@@ -21,12 +22,13 @@ interface Props {
   agents: AgentConfiguration[];
   userProfile: UserProfile;
   onToast: (text: string) => void;
+  onOpenWorkspaceFile: (path: string) => void;
   /** An interactive element (a Harness question) that belongs at the end of the chat. */
   trailing?: ReactNode;
   trailingKey?: string;
 }
 
-export function MessageList({ conversation, agents, userProfile, onToast, trailing, trailingKey }: Props) {
+export function MessageList({ conversation, agents, userProfile, onToast, onOpenWorkspaceFile, trailing, trailingKey }: Props) {
   const { t, language } = useI18n();
   const [limit, setLimit] = useState(60);
   const [showJump, setShowJump] = useState(false);
@@ -88,7 +90,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, traili
             </div>
           ) : (
             <div className="message-stack" key={conversation.id}>
-              {rendered.map((message) => <MessageRow key={message.id} message={message} agents={agents} userProfile={userProfile} onToast={onToast} />)}
+              {rendered.map((message) => <MessageRow key={message.id} message={message} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />)}
             </div>
           )}
           {trailing}
@@ -99,7 +101,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, traili
   );
 }
 
-function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void }) {
+function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string) => void }) {
   const { t } = useI18n();
   if (message.kind === "system") {
     const agent = message.agentId ? agents.find((item) => item.id === message.agentId) : undefined;
@@ -112,7 +114,7 @@ function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMe
 
   const isUser = message.kind === "user";
   const agentId = message.agentId ?? "codex";
-  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "generic", harnessName: "Agent", name: agentName(agentId), avatar: "" };
+  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
   return (
     <article className={`message-row ${isUser ? "is-user" : "is-agent"}`}>
       {!isUser && <AgentAvatar agent={agent} className="message-avatar" />}
@@ -125,8 +127,8 @@ function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMe
         {(message.text || message.attachments?.length) ? <div className={`message-bubble ${isUser ? "user-bubble" : "agent-bubble"}`}>
           {message.attachments?.length ? <div className="message-attachment-list">{message.attachments.map((attachment, index) => attachment.kind === "image"
             ? <ImageAttachment key={`${attachment.path}-${index}`} attachment={attachment} />
-            : <div className="message-file-attachment" key={`${attachment.path}-${index}`}>{<FileText size={18} />}<span>{attachment.name}</span></div>)}</div> : null}
-          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} />, a: (props) => <MarkdownLink {...props} onToast={onToast} />, img: (props) => <MarkdownImage {...props} onToast={onToast} /> }}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : null}
+            : <div className="message-file-attachment" key={`${attachment.path}-${index}`}><FileTypeIcon fileName={attachment.name} /><span>{attachment.name}</span></div>)}</div> : null}
+          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} />, a: (props) => <MarkdownLink {...props} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />, img: (props) => <MarkdownImage {...props} onToast={onToast} /> }}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : null}
         </div> : null}
       </div>
       {isUser && <UserAvatar profile={userProfile} className="message-avatar user-avatar" />}
@@ -244,7 +246,7 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
   const status = working ? t("inProgress") : failed ? t("failed") : cancelled ? t("cancelled") : done ? t("completed") : message.state || t("record");
   const detail = compactToolOutput(message.detail || message.text || t("noToolDetails"));
   const agentId = message.agentId ?? "codex";
-  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "generic", harnessName: "Agent", name: agentName(agentId), avatar: "" };
+  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
   return (
     <div className={`activity-card ${expanded ? "is-expanded" : ""}`}>
       <button type="button" className="activity-trigger" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>

@@ -3,12 +3,15 @@ import type { AppLanguage } from "@shared/types";
 
 const messages = {
   "zh-CN": {
+    confirmActionTitle: "请确认此操作",
     newChat: "新建对话", workspaces: "工作空间", createWorkspace: "新建工作空间", searchConversations: "搜索会话", closeWorkspace: "折叠工作空间", openWorkspace: "展开工作空间", editWorkspace: "编辑工作空间信息", addFolder: "添加本地文件夹", newWorkspaceChat: "在此工作空间新建会话", addFolderStart: "添加本地文件夹以开始使用", noConversations: "还没有会话", noWorkspaces: "创建工作空间来整理本地项目和会话", noSearchResults: "没有找到匹配的会话", configuredAgents: "{count} 个 Agent 已配置", profile: "个人资料", profileHeading: "个人信息", profileSubheading: "这个称呼会放进每次发送给 Agent 的提示词中。", personalAvatar: "个人头像", avatarDescription: "用于聊天记录和个人资料入口展示，最大 1 MB。", removeAvatar: "移除头像", conversation: "对话", unnamedConversation: "新的协作", renameConversation: "重命名对话", saveName: "保存名称", cancel: "取消", toggleLight: "切换亮色主题", toggleDark: "切换暗色主题", hideDetails: "隐藏详情栏", showDetails: "显示详情栏", hideSidebar: "隐藏侧栏", showSidebar: "显示侧栏", language: "界面语言", chinese: "简体中文", japanese: "日本語", english: "English", languageHint: "更改后立即生效。", settings: "设置", close: "关闭", save: "保存", saving: "保存中…", agentSettings: "Agent 服务设置", manageConnections: "管理服务端连接、模型和 Agent 提示词", model: "模型", instructions: "Agent 提示词", refresh: "刷新列表", loading: "读取中…", saveSettings: "保存设置", noAgents: "当前没有可配置的 Agent 服务。", userName: "你的名字", namePrompt: "Agent 应该怎么称呼你", saveProfile: "保存信息", workspaceName: "工作空间名称", description: "简介", send: "发送", stop: "停止", attachment: "附件", mentionAgent: "提及 Agent", selectAgent: "选择 Agent", sendHint: "Enter 发送 · Shift + Enter 换行", composerPlaceholder: "今天想一起做点什么？输入 / 查看命令，输入 @ 提及 Agent…", noMatchingAgent: "没有匹配的 Agent", noMatchingCommand: "没有匹配的命令", quickCommands: "快捷命令", start: "启动", communication: "MCP 工具", harnesses: "Harness 与 Agent", mcpTools: "MCP 工具", startMcp: "手动启动 MCP 服务", refreshStatus: "刷新服务状态", running: "运行中", pending: "待启动", listening: "服务端正在监听", notStarted: "服务端尚未启动", localCommunication: "Agent 通信、定向消息与向用户提问", endpoint: "监听端点", registeredSessions: "已注册会话", currentAgents: "当前对话 Agent", currentChat: "当前对话", closePanel: "关闭信息面板", openSystemBrowser: "在系统浏览器打开", useDefaultModel: "使用服务默认模型", defaultModelDescription: "沿用服务端当前配置", uploadAvatar: "上传头像", changeAvatar: "更换头像", defaultLogo: "恢复默认 Logo", agentName: "Agent 名称", role: "角色", add: "添加", edit: "编辑", delete: "删除", confirm: "确认", deleteConversationConfirm: "确定删除“{title}”？此操作无法撤销。", conversationDeleted: "对话已删除", conversationSaved: "对话名称已更新", profileSaved: "个人信息已更新，接下来的消息会告知 Agent 你的称呼", localOnly: "个人信息仅保存在本机。", settingsSaved: "Agent 设置已保存", workspaceSaved: "工作空间信息已更新", defaultAgent: "设为默认 Agent", enterCommand: "输入 / 查看命令，输入 @ 提及 Agent", agents: "Agent", waiting: "等待中…", chooseLanguage: "选择界面语言"
   },
   en: {
+    confirmActionTitle: "Confirm this action",
     newChat: "New chat", workspaces: "Workspaces", createWorkspace: "New workspace", searchConversations: "Search chats", closeWorkspace: "Collapse workspace", openWorkspace: "Expand workspace", editWorkspace: "Edit workspace details", addFolder: "Add local folder", newWorkspaceChat: "New chat in this workspace", addFolderStart: "Add a local folder to get started", noConversations: "No chats yet", noWorkspaces: "Create a workspace to organize local projects and chats", noSearchResults: "No matching chats", configuredAgents: "{count} agents configured", profile: "Profile", profileHeading: "Profile", profileSubheading: "This name is included in prompts sent to agents.", personalAvatar: "Your avatar", avatarDescription: "Shown in chat and profile. Maximum size: 1 MB.", removeAvatar: "Remove avatar", conversation: "Chat", unnamedConversation: "New collaboration", renameConversation: "Rename chat", saveName: "Save name", cancel: "Cancel", toggleLight: "Switch to light theme", toggleDark: "Switch to dark theme", hideDetails: "Hide details panel", showDetails: "Show details panel", hideSidebar: "Hide sidebar", showSidebar: "Show sidebar", language: "Language", chinese: "简体中文", japanese: "日本語", english: "English", languageHint: "Changes take effect immediately.", settings: "Settings", close: "Close", save: "Save", saving: "Saving…", agentSettings: "Agent service settings", manageConnections: "Manage server connections, models, and agent instructions", model: "Model", instructions: "Agent instructions", refresh: "Refresh list", loading: "Loading…", saveSettings: "Save settings", noAgents: "No Agent services to configure.", userName: "Your name", namePrompt: "How should agents address you?", saveProfile: "Save profile", workspaceName: "Workspace name", description: "Description", send: "Send", stop: "Stop", attachment: "Attachment", mentionAgent: "Mention agent", selectAgent: "Select agents", sendHint: "Enter to send · Shift + Enter for a new line", composerPlaceholder: "What would you like to work on? Type / for commands or @ to mention an agent…", noMatchingAgent: "No matching agents", noMatchingCommand: "No matching commands", quickCommands: "Commands", start: "Start", communication: "MCP tools", harnesses: "Harnesses and agents", mcpTools: "MCP tools", startMcp: "Start MCP server", refreshStatus: "Refresh status", running: "Running", pending: "Not started", listening: "Server is listening", notStarted: "Server is not running", localCommunication: "Agent messaging, directed messages, and user questions", endpoint: "Endpoint", registeredSessions: "Registered sessions", currentAgents: "Agents in this chat", currentChat: "Current chat", closePanel: "Close information panel", openSystemBrowser: "Open in system browser", useDefaultModel: "Use service default model", defaultModelDescription: "Use the server's current configuration", uploadAvatar: "Upload avatar", changeAvatar: "Change avatar", defaultLogo: "Restore default logo", agentName: "Agent name", role: "Role", add: "Add", edit: "Edit", delete: "Delete", confirm: "Confirm", deleteConversationConfirm: "Delete “{title}”? This cannot be undone.", conversationDeleted: "Chat deleted", conversationSaved: "Chat name updated", profileSaved: "Profile updated. Agents will use your name in future messages.", localOnly: "Your profile is stored on this device.", settingsSaved: "Agent settings saved", workspaceSaved: "Workspace details updated", defaultAgent: "Set as default agent", enterCommand: "Type / for commands or @ to mention an agent", agents: "Agents", waiting: "Waiting…", chooseLanguage: "Choose interface language"
   },
   ja: {
+    confirmActionTitle: "この操作を確認",
     newChat: "新しいチャット", workspaces: "ワークスペース", createWorkspace: "新しいワークスペース", searchConversations: "チャットを検索", closeWorkspace: "ワークスペースを折りたたむ", openWorkspace: "ワークスペースを展開", editWorkspace: "ワークスペース情報を編集", addFolder: "ローカルフォルダーを追加", newWorkspaceChat: "このワークスペースで新しいチャット", addFolderStart: "開始するにはローカルフォルダーを追加してください", noConversations: "チャットはありません", noWorkspaces: "ワークスペースを作成してプロジェクトとチャットを整理", noSearchResults: "一致するチャットはありません", configuredAgents: "Agent 設定数: {count}", profile: "プロフィール", profileHeading: "プロフィール", profileSubheading: "この名前は Agent に送るプロンプトに含まれます。", personalAvatar: "プロフィール画像", avatarDescription: "チャットとプロフィールに表示されます。最大 1 MB。", removeAvatar: "画像を削除", conversation: "チャット", unnamedConversation: "新しい協業", renameConversation: "チャット名を変更", saveName: "名前を保存", cancel: "キャンセル", toggleLight: "ライトテーマに切り替え", toggleDark: "ダークテーマに切り替え", hideDetails: "詳細パネルを隠す", showDetails: "詳細パネルを表示", hideSidebar: "サイドバーを隠す", showSidebar: "サイドバーを表示", language: "表示言語", chinese: "簡体字中国語", japanese: "日本語", english: "英語", languageHint: "変更はすぐに反映されます。", settings: "設定", close: "閉じる", save: "保存", saving: "保存中…", agentSettings: "Agent サービス設定", manageConnections: "サーバー接続、モデル、Agent の指示を管理", model: "モデル", instructions: "Agent の指示", refresh: "一覧を更新", loading: "読み込み中…", saveSettings: "設定を保存", noAgents: "設定できる Agent サービスはありません。", userName: "名前", namePrompt: "Agent にどう呼ばれたいですか？", saveProfile: "プロフィールを保存", workspaceName: "ワークスペース名", description: "説明", send: "送信", stop: "停止", attachment: "添付ファイル", mentionAgent: "Agent にメンション", selectAgent: "Agent を選択", sendHint: "Enter で送信 · Shift + Enter で改行", composerPlaceholder: "何をしましょう？ / でコマンド、@ で Agent を指定…", noMatchingAgent: "一致する Agent はありません", noMatchingCommand: "一致するコマンドはありません", quickCommands: "コマンド", start: "開始", communication: "MCP 工具", harnesses: "Harness と Agent", mcpTools: "MCP ツール", startMcp: "MCP サーバーを起動", refreshStatus: "状態を更新", running: "実行中", pending: "未起動", listening: "サーバー待受中", notStarted: "サーバーは未起動です", localCommunication: "Agent 通信、定向メッセージ、ユーザーへの質問", endpoint: "エンドポイント", registeredSessions: "登録済みセッション", currentAgents: "このチャットの Agent", currentChat: "現在のチャット", closePanel: "情報パネルを閉じる", openSystemBrowser: "システムブラウザーで開く", useDefaultModel: "サービスのデフォルトモデルを使用", defaultModelDescription: "サーバーの現在の設定を使用", uploadAvatar: "アバターをアップロード", changeAvatar: "アバターを変更", defaultLogo: "デフォルトロゴに戻す", agentName: "Agent 名", role: "役割", add: "追加", edit: "編集", delete: "削除", confirm: "確認", deleteConversationConfirm: "「{title}」を削除しますか？この操作は取り消せません。", conversationDeleted: "チャットを削除しました", conversationSaved: "チャット名を更新しました", profileSaved: "プロフィールを更新しました。今後の Agent へのメッセージに名前が含まれます。", localOnly: "プロフィールはこの端末に保存されます。", settingsSaved: "Agent 設定を保存しました", workspaceSaved: "ワークスペース情報を更新しました", defaultAgent: "デフォルト Agent に設定", enterCommand: "/ でコマンド、@ で Agent を指定", agents: "Agent", waiting: "待機中…", chooseLanguage: "表示言語を選択"
   }
 } satisfies Record<AppLanguage, Record<string, string>>;
@@ -240,16 +243,15 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
   }
 };
 
-const harnessSetupMessages: Record<AppLanguage, Record<string, string>> = {
+const connectionMessages: Record<AppLanguage, Record<string, string>> = {
   "zh-CN": {
-    harnessDefaultName: "新 Harness",
     harnessCommandMissing: "尚未填写启动命令",
     harnessUntested: "未验证",
     harnessVerifiedAt: "已验证 · {time}",
     harnessVerifyFailedAt: "验证失败 · {time}",
     harnessConnectionSection: "连接配置",
-    harnessGlobalSettingsTitle: "Harness 设置",
-    harnessGlobalSettingsDescription: "配置每个 Harness 的启动方式、测试连通性，并管理对应的 Agent。",
+    connectionSettingsTitle: "本机连接设置",
+    connectionSettingsDescription: "配置 Codex 与 DeepSeek ACP 服务连接，并管理登录、用量和 Agent。",
     harnessConnectionHelp: "MicroLink 不内置 Harness。请指定本机已安装的 ACP 服务，并用真实启动参数测试连接。",
     harnessCodexLoginHint: "Codex 登录状态保存在这个 Harness 的 Codex 主目录，所有使用它的 Agent 共用；登录在系统浏览器中完成。",
     deepseekLogin: "登录 DeepSeek",
@@ -327,29 +329,15 @@ const harnessSetupMessages: Record<AppLanguage, Record<string, string>> = {
     harnessCapSystemPrompt: "系统提示词",
     harnessNextStep: "下一步：{step}",
     harnessStderr: "查看服务的错误输出",
-    harnessRemove: "删除 Harness",
-    harnessAdd: "添加 Harness",
-    harnessDeleteBlocked: "仍有 {count} 个 Agent 使用这个 Harness，请先删除或迁移它们。",
-    harnessKeepOne: "至少需要保留一个 Harness。",
-    harnessCustomHint: "保存后可以为它添加 Agent。",
-    harnessSetupTitle: "连接你的 Harness",
-    harnessSetupIntro: "MicroLink 本身不带 Harness。请指定本机已安装的 ACP 服务，点「测试连接」确认它真的能启动。",
-    harnessSetupLater: "稍后配置",
-    harnessSetupStart: "开始使用",
-    harnessSetupRequirement: "至少需要有一个连接测试通过才能开始使用；也可以稍后配置。",
-    harnessSetupFooter: "设置保存在本机，之后可以在「设置」里修改并重新测试。",
-    harnessSetupReady: "{count} 个连接已通过测试",
-    harnessSetupSaved: "连接配置已保存",
   },
   en: {
-    harnessDefaultName: "New Harness",
     harnessCommandMissing: "No launch command yet",
     harnessUntested: "Not tested",
     harnessVerifiedAt: "Verified · {time}",
     harnessVerifyFailedAt: "Test failed · {time}",
     harnessConnectionSection: "Connection",
-    harnessGlobalSettingsTitle: "Harness settings",
-    harnessGlobalSettingsDescription: "Configure how each Harness starts, test that it connects, and manage its agents.",
+    connectionSettingsTitle: "Local connection settings",
+    connectionSettingsDescription: "Configure the Codex and DeepSeek ACP connections, sign-in, usage, and agents.",
     harnessConnectionHelp: "MicroLink does not ship a Harness. Point it at an ACP server installed on this machine and test the real launch command.",
     harnessCodexLoginHint: "Codex sign-in is stored in this Harness's Codex home and shared by all of its agents; it completes in your system browser.",
     deepseekLogin: "Sign in to DeepSeek",
@@ -427,29 +415,15 @@ const harnessSetupMessages: Record<AppLanguage, Record<string, string>> = {
     harnessCapSystemPrompt: "System prompt",
     harnessNextStep: "Next step: {step}",
     harnessStderr: "Show the service's error output",
-    harnessRemove: "Remove Harness",
-    harnessAdd: "Add Harness",
-    harnessDeleteBlocked: "{count} agents still use this Harness. Delete or move them first.",
-    harnessKeepOne: "At least one Harness must remain.",
-    harnessCustomHint: "Add an agent for it after saving.",
-    harnessSetupTitle: "Connect your Harness",
-    harnessSetupIntro: "MicroLink does not bundle a Harness. Point it at an ACP server installed on this machine and run a connection test to prove it starts.",
-    harnessSetupLater: "Set up later",
-    harnessSetupStart: "Start using MicroLink",
-    harnessSetupRequirement: "At least one connection must pass before you start; you can also do this later.",
-    harnessSetupFooter: "Settings are stored on this device and can be changed and re-tested from Settings.",
-    harnessSetupReady: "{count} connections passed the test",
-    harnessSetupSaved: "Connection settings saved",
   },
   ja: {
-    harnessDefaultName: "新しい Harness",
     harnessCommandMissing: "起動コマンドが未入力です",
     harnessUntested: "未検証",
     harnessVerifiedAt: "検証済み · {time}",
     harnessVerifyFailedAt: "検証失敗 · {time}",
     harnessConnectionSection: "接続設定",
-    harnessGlobalSettingsTitle: "Harness 設定",
-    harnessGlobalSettingsDescription: "各 Harness の起動方法を設定し、接続をテストして Agent を管理します。",
+    connectionSettingsTitle: "ローカル接続設定",
+    connectionSettingsDescription: "Codex と DeepSeek ACP の接続、ログイン、使用量、Agent を設定します。",
     harnessConnectionHelp: "MicroLink は Harness を同梱しません。この端末にインストールされた ACP サービスを指定し、実際の起動コマンドで接続をテストしてください。",
     harnessCodexLoginHint: "Codex のログイン状態はこの Harness の Codex home に保存され、配下のすべての Agent で共有されます。ログインはシステムブラウザーで完了します。",
     deepseekLogin: "DeepSeek にログイン",
@@ -527,19 +501,6 @@ const harnessSetupMessages: Record<AppLanguage, Record<string, string>> = {
     harnessCapSystemPrompt: "システムプロンプト",
     harnessNextStep: "次の手順: {step}",
     harnessStderr: "サービスのエラー出力を表示",
-    harnessRemove: "Harness を削除",
-    harnessAdd: "Harness を追加",
-    harnessDeleteBlocked: "この Harness を {count} 個の Agent が使用しています。先に削除または移動してください。",
-    harnessKeepOne: "Harness は最低 1 つ必要です。",
-    harnessCustomHint: "保存後に Agent を追加できます。",
-    harnessSetupTitle: "Harness を接続",
-    harnessSetupIntro: "MicroLink は Harness を同梱していません。この端末の ACP サービスを指定し、「接続をテスト」で起動を確認してください。",
-    harnessSetupLater: "後で設定",
-    harnessSetupStart: "使い始める",
-    harnessSetupRequirement: "少なくとも 1 つの接続テストに合格すると開始できます。後で設定することもできます。",
-    harnessSetupFooter: "設定はこの端末に保存され、「設定」から変更・再テストできます。",
-    harnessSetupReady: "{count} 件の接続がテストに合格しました",
-    harnessSetupSaved: "接続設定を保存しました",
   }
 };
 
@@ -564,6 +525,87 @@ const mediaMessages: Record<AppLanguage, Record<string, string>> = {
   }
 };
 
+const workbenchMessages: Record<AppLanguage, Record<string, string>> = {
+  "zh-CN": {
+    fileWorkbench: "文件工作台", openFileWorkbench: "打开文件工作台", startFilesHint: "浏览、编辑和预览工作空间中的文件",
+    workbenchExplorer: "资源管理器", workbenchSelectWorkspace: "选择工作空间", workbenchSelectFolder: "选择工作目录", workbenchRoot: "根目录",
+    workbenchLoading: "正在读取文件…", workbenchTextLoading: "正在打开文件…", workbenchNoFolders: "此工作空间尚未关联本地文件夹。请编辑工作空间并添加文件夹。",
+    workbenchNoFiles: "此文件夹为空。", workbenchChooseFile: "选择文件以开始预览或编辑。", workbenchFileNotFound: "工作空间中找不到此文件。", workbenchFolderUnavailable: "此文件夹已从工作空间移除。请重新添加后保存。", workbenchFileReferenceOutsideWorkspace: "此文件不属于已关联的工作空间目录。", workbenchParent: "返回上级文件夹",
+    workbenchRefresh: "刷新文件列表", workbenchCreateFile: "新建文本文件", workbenchNamePlaceholder: "输入文件名，例如 notes.tex",
+    workbenchCreate: "创建", workbenchCancel: "取消", workbenchSave: "保存", workbenchSaveShortcut: "保存文件 (Ctrl+S)",
+    workbenchSaving: "保存中…", workbenchSaved: "已保存", workbenchUnsaved: "未保存更改", workbenchExternalChange: "文件已在 MicroLink 外部修改。编辑内容已保留；点击保存可覆盖，或重新加载磁盘版本。", workbenchExternalChangeShort: "检测到外部修改", workbenchExternalRemoved: "此文件已在外部删除。当前编辑仍保留。", workbenchFileRemoved: "此文件已从工作区中删除。", workbenchReloadExternal: "重新加载磁盘版本", workbenchReloadExternalTitle: "放弃当前编辑并重新加载？", workbenchReloadExternalConfirm: "这会用磁盘上的最新文件替换当前编辑内容。此操作无法撤销。", workbenchOverwriteExternal: "将当前编辑覆盖到文件", workbenchOpenSystem: "用系统应用打开",
+    workbenchUnsupported: "此格式暂不支持在应用内预览。", workbenchMediaUnsupported: "当前系统不支持播放此媒体编码。", workbenchCloseFile: "关闭文件",
+    workbenchZoomIn: "放大", workbenchZoomOut: "缩小", workbenchZoomReset: "重置缩放", workbenchNotebookEdit: "编辑笔记本", workbenchNotebookPreview: "返回预览",
+    workbenchMarkdownSearchLanguage: "搜索语言…", workbenchMarkdownCopyCode: "复制代码", workbenchMarkdownNoLanguage: "没有匹配的语言", workbenchMarkdownEditCode: "编辑代码", workbenchMarkdownHideCode: "隐藏代码", workbenchMarkdownPlaceholder: "在此编写 Markdown…", workbenchMarkdownEditorInitFailed: "Markdown 编辑器启动失败，已切换到源码编辑。",
+    workbenchMarkdownBold: "粗体", workbenchMarkdownItalic: "斜体", workbenchMarkdownInlineCode: "行内代码", workbenchMarkdownLink: "链接", workbenchMarkdownStrikethrough: "删除线", workbenchMarkdownLatex: "公式", workbenchMarkdownEditLink: "编辑链接", workbenchMarkdownRemoveLink: "移除链接", workbenchMarkdownConfirmLink: "确认链接", workbenchMarkdownLinkPlaceholder: "输入链接地址", workbenchMarkdownImageUpload: "上传图片", workbenchMarkdownImageSuggestion: "选择本地图片…", workbenchMarkdownImagePromptExpired: "图片插入位置已变化，请重新输入 ![描述]( 后再选择图片。", workbenchMarkdownImageSyntaxLabel: "图片 Markdown 语法", workbenchMarkdownImageApply: "应用", workbenchMarkdownImageSyntaxInvalid: "请使用 ![描述](路径) 格式；路径包含空格时可写成 ![描述](<图片 路径>)。", workbenchMarkdownImageNodeMissing: "图片已更改或移除，请重新点击图片。", workbenchMarkdownCloseImageSyntax: "关闭图片语法提示", workbenchMarkdownImageUnavailable: "无法读取 Markdown 图片，请检查文件是否存在且位于工作空间内。",
+    workbenchPreviewFailed: "无法预览此文件。", workbenchDocumentLoading: "正在渲染文档…",
+    workbenchNotebookKernel: "内核", workbenchNotebookMarkdownCell: "Markdown 单元", workbenchNotebookCodeCell: "代码单元", workbenchNotebookRawCell: "原始单元",
+    workbenchNotebookOutputs: "输出", workbenchNotebookStdout: "标准输出", workbenchNotebookStderr: "标准错误", workbenchNotebookImageOutput: "笔记本图像输出",
+    workbenchNotebookEmpty: "此笔记本没有单元格。", workbenchNotebookTruncated: "为保持预览流畅，超出限制的单元格或输出已省略。",
+    workbenchNotebookAddMarkdown: "添加 Markdown 单元", workbenchNotebookAddCode: "添加代码单元", workbenchNotebookAddBelow: "在下方添加单元",
+    workbenchNotebookEditCell: "编辑单元", workbenchNotebookDoneEditing: "完成编辑", workbenchNotebookDeleteCell: "删除单元", workbenchNotebookMoveUp: "上移单元", workbenchNotebookMoveDown: "下移单元",
+    workbenchNotebookKernelsLoading: "正在读取本机内核…", workbenchNotebookKernelsError: "读取内核失败", workbenchNotebookNoKernels: "未找到可用内核", workbenchNotebookKernelUnavailable: "当前内核不可用", workbenchNotebookKernelHint: "内核选择会保存到笔记本；运行单元格请使用对应的 Jupyter 环境。", workbenchNotebookLocal: "本机", workbenchNotebookKernelsRefresh: "刷新内核",
+    workbenchReadOnlyHint: "更改会直接保存到当前工作目录中的文件。", workbenchFileCount: "{count} 个项目",
+    viewerPrevious: "上一页", viewerNext: "下一页", viewerPage: "页", viewerOf: "/", viewerZoomIn: "放大", viewerZoomOut: "缩小",
+    viewerFitWidth: "适合宽度", viewerFitPage: "适合页面", viewerSearch: "查找", viewerSearchPlaceholder: "查找文本…",
+    viewerMatches: "个匹配项", viewerThumbnails: "缩略图", viewerFullscreen: "全屏", viewerExitFullscreen: "退出全屏",
+    viewerDownload: "下载", viewerSheets: "工作表", viewerSelectedRange: "所选区域", viewerLoading: "正在加载…",
+    viewerClose: "关闭", viewerNoMatches: "没有匹配项"
+  },
+  en: {
+    fileWorkbench: "Files", openFileWorkbench: "Open file workbench", startFilesHint: "Browse, edit, and preview workspace files",
+    workbenchExplorer: "Explorer", workbenchSelectWorkspace: "Select workspace", workbenchSelectFolder: "Select folder", workbenchRoot: "Root",
+    workbenchLoading: "Loading files…", workbenchTextLoading: "Opening file…", workbenchNoFolders: "This workspace has no linked local folders. Edit the workspace to add one.",
+    workbenchNoFiles: "This folder is empty.", workbenchChooseFile: "Select a file to preview or edit.", workbenchFileNotFound: "This file was not found in the workspace.", workbenchFolderUnavailable: "This folder has been removed from the workspace. Add it again to save this file.", workbenchFileReferenceOutsideWorkspace: "This file is outside the linked workspace folders.", workbenchParent: "Go to parent folder",
+    workbenchRefresh: "Refresh file list", workbenchCreateFile: "New text file", workbenchNamePlaceholder: "File name, for example notes.tex",
+    workbenchCreate: "Create", workbenchCancel: "Cancel", workbenchSave: "Save", workbenchSaveShortcut: "Save file (Ctrl+S)",
+    workbenchSaving: "Saving…", workbenchSaved: "Saved", workbenchUnsaved: "Unsaved changes", workbenchExternalChange: "This file changed outside MicroLink. Your edits are preserved. Save to overwrite, or reload the disk version.", workbenchExternalChangeShort: "External change detected", workbenchExternalRemoved: "This file was removed outside MicroLink. Your edits are preserved.", workbenchFileRemoved: "This file was removed from the workspace.", workbenchReloadExternal: "Reload disk version", workbenchReloadExternalTitle: "Discard edits and reload?", workbenchReloadExternalConfirm: "This replaces the current editor contents with the latest file on disk. This cannot be undone.", workbenchOverwriteExternal: "Overwrite file with current edits", workbenchOpenSystem: "Open with system app",
+    workbenchUnsupported: "In-app preview is not available for this format.", workbenchMediaUnsupported: "This media codec is not supported on this system.", workbenchCloseFile: "Close file",
+    workbenchZoomIn: "Zoom in", workbenchZoomOut: "Zoom out", workbenchZoomReset: "Reset zoom", workbenchNotebookEdit: "Edit notebook", workbenchNotebookPreview: "Notebook preview",
+    workbenchMarkdownSearchLanguage: "Search languages…", workbenchMarkdownCopyCode: "Copy code", workbenchMarkdownNoLanguage: "No matching language", workbenchMarkdownEditCode: "Edit code", workbenchMarkdownHideCode: "Hide code", workbenchMarkdownPlaceholder: "Write Markdown here…", workbenchMarkdownEditorInitFailed: "The Markdown editor failed to start and switched to source editing.",
+    workbenchMarkdownBold: "Bold", workbenchMarkdownItalic: "Italic", workbenchMarkdownInlineCode: "Inline code", workbenchMarkdownLink: "Link", workbenchMarkdownStrikethrough: "Strikethrough", workbenchMarkdownLatex: "Math", workbenchMarkdownEditLink: "Edit link", workbenchMarkdownRemoveLink: "Remove link", workbenchMarkdownConfirmLink: "Confirm link", workbenchMarkdownLinkPlaceholder: "Enter a link address", workbenchMarkdownImageUpload: "Upload image", workbenchMarkdownImageSuggestion: "Choose an image…", workbenchMarkdownImagePromptExpired: "The image insertion point changed. Type ![description]( again, then choose an image.", workbenchMarkdownImageSyntaxLabel: "Markdown image syntax", workbenchMarkdownImageApply: "Apply", workbenchMarkdownImageSyntaxInvalid: "Use ![description](path). For paths with spaces, write ![description](<image path>).", workbenchMarkdownImageNodeMissing: "This image changed or was removed. Click it again to edit its syntax.", workbenchMarkdownCloseImageSyntax: "Close image syntax", workbenchMarkdownImageUnavailable: "Could not load the Markdown image. Check that it exists inside the workspace.",
+    workbenchPreviewFailed: "This file could not be previewed.", workbenchDocumentLoading: "Rendering document…",
+    workbenchNotebookKernel: "Kernel", workbenchNotebookMarkdownCell: "Markdown cell", workbenchNotebookCodeCell: "Code cell", workbenchNotebookRawCell: "Raw cell",
+    workbenchNotebookOutputs: "Outputs", workbenchNotebookStdout: "stdout", workbenchNotebookStderr: "stderr", workbenchNotebookImageOutput: "Notebook image output",
+    workbenchNotebookEmpty: "This notebook has no cells.", workbenchNotebookTruncated: "Some cells or outputs were omitted to keep the preview responsive.",
+    workbenchNotebookAddMarkdown: "Add Markdown cell", workbenchNotebookAddCode: "Add code cell", workbenchNotebookAddBelow: "Add cell below",
+    workbenchNotebookEditCell: "Edit cell", workbenchNotebookDoneEditing: "Finish editing", workbenchNotebookDeleteCell: "Delete cell", workbenchNotebookMoveUp: "Move cell up", workbenchNotebookMoveDown: "Move cell down",
+    workbenchNotebookKernelsLoading: "Discovering local kernels…", workbenchNotebookKernelsError: "Could not read kernels", workbenchNotebookNoKernels: "No kernels found", workbenchNotebookKernelUnavailable: "Current kernel is unavailable", workbenchNotebookKernelHint: "Kernel selection is saved in the notebook. Run cells in the matching Jupyter environment.", workbenchNotebookLocal: "Local", workbenchNotebookKernelsRefresh: "Refresh kernels",
+    workbenchReadOnlyHint: "Changes are saved directly to the file in the selected workspace folder.", workbenchFileCount: "{count} items",
+    viewerPrevious: "Previous", viewerNext: "Next", viewerPage: "Page", viewerOf: "of", viewerZoomIn: "Zoom in", viewerZoomOut: "Zoom out",
+    viewerFitWidth: "Fit width", viewerFitPage: "Fit page", viewerSearch: "Search", viewerSearchPlaceholder: "Find text…",
+    viewerMatches: "matches", viewerThumbnails: "Thumbnails", viewerFullscreen: "Fullscreen", viewerExitFullscreen: "Exit fullscreen",
+    viewerDownload: "Download", viewerSheets: "Sheets", viewerSelectedRange: "Selected range", viewerLoading: "Loading…",
+    viewerClose: "Close", viewerNoMatches: "No matches"
+  },
+  ja: {
+    fileWorkbench: "ファイル", openFileWorkbench: "ファイルワークベンチを開く", startFilesHint: "ワークスペース内のファイルを閲覧・編集・プレビュー",
+    workbenchExplorer: "エクスプローラー", workbenchSelectWorkspace: "ワークスペースを選択", workbenchSelectFolder: "フォルダーを選択", workbenchRoot: "ルート",
+    workbenchLoading: "ファイルを読み込み中…", workbenchTextLoading: "ファイルを開いています…", workbenchNoFolders: "このワークスペースにはローカルフォルダーがありません。ワークスペースを編集して追加してください。",
+    workbenchNoFiles: "このフォルダーは空です。", workbenchChooseFile: "プレビューまたは編集するファイルを選択してください。", workbenchFileNotFound: "ワークスペース内にファイルが見つかりません。", workbenchFolderUnavailable: "このフォルダーはワークスペースから削除されました。保存するには再追加してください。", workbenchFileReferenceOutsideWorkspace: "このファイルはリンク済みのワークスペースフォルダーにありません。", workbenchParent: "親フォルダーへ戻る",
+    workbenchRefresh: "ファイル一覧を更新", workbenchCreateFile: "テキストファイルを新規作成", workbenchNamePlaceholder: "ファイル名（例: notes.tex）",
+    workbenchCreate: "作成", workbenchCancel: "キャンセル", workbenchSave: "保存", workbenchSaveShortcut: "ファイルを保存 (Ctrl+S)",
+    workbenchSaving: "保存中…", workbenchSaved: "保存済み", workbenchUnsaved: "未保存の変更", workbenchExternalChange: "このファイルは MicroLink 外部で変更されました。編集内容は保持されています。保存すると上書きし、再読み込みするとディスク上の内容に戻ります。", workbenchExternalChangeShort: "外部変更を検出", workbenchExternalRemoved: "このファイルは外部で削除されました。編集中の内容は保持されています。", workbenchFileRemoved: "このファイルはワークスペースから削除されました。", workbenchReloadExternal: "ディスク版を再読み込み", workbenchReloadExternalTitle: "編集内容を破棄して再読み込みしますか？", workbenchReloadExternalConfirm: "現在の編集内容をディスク上の最新版に置き換えます。この操作は取り消せません。", workbenchOverwriteExternal: "現在の編集内容でファイルを上書き", workbenchOpenSystem: "システムアプリで開く",
+    workbenchUnsupported: "この形式はアプリ内プレビューに対応していません。", workbenchMediaUnsupported: "このシステムではこのメディアコーデックを再生できません。", workbenchCloseFile: "ファイルを閉じる",
+    workbenchZoomIn: "拡大", workbenchZoomOut: "縮小", workbenchZoomReset: "ズームをリセット", workbenchNotebookEdit: "ノートブックを編集", workbenchNotebookPreview: "プレビューに戻る",
+    workbenchMarkdownSearchLanguage: "言語を検索…", workbenchMarkdownCopyCode: "コードをコピー", workbenchMarkdownNoLanguage: "一致する言語はありません", workbenchMarkdownEditCode: "コードを編集", workbenchMarkdownHideCode: "コードを非表示", workbenchMarkdownPlaceholder: "ここに Markdown を入力…", workbenchMarkdownEditorInitFailed: "Markdown エディターを起動できず、ソース編集に切り替えました。",
+    workbenchMarkdownBold: "太字", workbenchMarkdownItalic: "斜体", workbenchMarkdownInlineCode: "インラインコード", workbenchMarkdownLink: "リンク", workbenchMarkdownStrikethrough: "取り消し線", workbenchMarkdownLatex: "数式", workbenchMarkdownEditLink: "リンクを編集", workbenchMarkdownRemoveLink: "リンクを削除", workbenchMarkdownConfirmLink: "リンクを確定", workbenchMarkdownLinkPlaceholder: "リンク先を入力", workbenchMarkdownImageUpload: "画像をアップロード", workbenchMarkdownImageSuggestion: "画像を選択…", workbenchMarkdownImagePromptExpired: "画像の挿入位置が変わりました。もう一度 ![説明]( と入力してから画像を選択してください。", workbenchMarkdownImageSyntaxLabel: "画像の Markdown 構文", workbenchMarkdownImageApply: "適用", workbenchMarkdownImageSyntaxInvalid: "![説明](パス) の形式で入力してください。パスに空白がある場合は ![説明](<画像のパス>) と書けます。", workbenchMarkdownImageNodeMissing: "画像が変更または削除されています。もう一度画像をクリックしてください。", workbenchMarkdownCloseImageSyntax: "画像構文の表示を閉じる", workbenchMarkdownImageUnavailable: "Markdown の画像を読み込めません。ワークスペース内にファイルがあるか確認してください。",
+    workbenchPreviewFailed: "ファイルをプレビューできませんでした。", workbenchDocumentLoading: "ドキュメントをレンダリング中…",
+    workbenchNotebookKernel: "カーネル", workbenchNotebookMarkdownCell: "Markdown セル", workbenchNotebookCodeCell: "コードセル", workbenchNotebookRawCell: "Raw セル",
+    workbenchNotebookOutputs: "出力", workbenchNotebookStdout: "標準出力", workbenchNotebookStderr: "標準エラー", workbenchNotebookImageOutput: "ノートブックの画像出力",
+    workbenchNotebookEmpty: "このノートブックにセルはありません。", workbenchNotebookTruncated: "プレビューを快適に保つため、一部のセルまたは出力を省略しました。",
+    workbenchNotebookAddMarkdown: "Markdown セルを追加", workbenchNotebookAddCode: "コードセルを追加", workbenchNotebookAddBelow: "下にセルを追加",
+    workbenchNotebookEditCell: "セルを編集", workbenchNotebookDoneEditing: "編集を終了", workbenchNotebookDeleteCell: "セルを削除", workbenchNotebookMoveUp: "セルを上へ移動", workbenchNotebookMoveDown: "セルを下へ移動",
+    workbenchNotebookKernelsLoading: "ローカルカーネルを検索中…", workbenchNotebookKernelsError: "カーネルを読み込めませんでした", workbenchNotebookNoKernels: "利用可能なカーネルがありません", workbenchNotebookKernelUnavailable: "現在のカーネルは利用できません", workbenchNotebookKernelHint: "カーネルの選択はノートブックに保存されます。セルの実行には対応する Jupyter 環境を使用してください。", workbenchNotebookLocal: "ローカル", workbenchNotebookKernelsRefresh: "カーネルを再読み込み",
+    workbenchReadOnlyHint: "変更は選択したワークスペースフォルダー内のファイルに保存されます。", workbenchFileCount: "{count} 項目",
+    viewerPrevious: "前へ", viewerNext: "次へ", viewerPage: "ページ", viewerOf: "/", viewerZoomIn: "拡大", viewerZoomOut: "縮小",
+    viewerFitWidth: "幅に合わせる", viewerFitPage: "ページに合わせる", viewerSearch: "検索", viewerSearchPlaceholder: "テキストを検索…",
+    viewerMatches: "件", viewerThumbnails: "サムネイル", viewerFullscreen: "全画面表示", viewerExitFullscreen: "全画面表示を終了",
+    viewerDownload: "ダウンロード", viewerSheets: "シート", viewerSelectedRange: "選択範囲", viewerLoading: "読み込み中…",
+    viewerClose: "閉じる", viewerNoMatches: "一致する項目はありません"
+  }
+};
+
 type TranslationKey = keyof typeof messages["zh-CN"] | string;
 interface I18nValue { language: AppLanguage; setLanguage: (language: AppLanguage) => void; t: (key: TranslationKey, values?: Record<string, string | number>) => string; }
 const I18nContext = createContext<I18nValue | null>(null);
@@ -572,7 +614,7 @@ export function I18nProvider({ language, setLanguage, children }: Pick<I18nValue
   const t = useCallback((key: TranslationKey, values: Record<string, string | number> = {}) => {
     const localized = { ...reasoningMessages[language], ...messages[language] } as Record<string, string>;
     const simplifiedChinese = messages["zh-CN"] as Record<string, string>;
-    let value: string = harnessSetupMessages[language][key] ?? usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? mediaMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? harnessSetupMessages["zh-CN"][key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? mediaMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
+    let value: string = connectionMessages[language][key] ?? usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? workbenchMessages[language][key] ?? mediaMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? connectionMessages["zh-CN"][key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? workbenchMessages["zh-CN"][key] ?? mediaMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
     for (const [name, replacement] of Object.entries(values)) value = value.replaceAll(`{${name}}`, String(replacement));
     return value;
   }, [language]);

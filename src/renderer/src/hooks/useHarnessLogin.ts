@@ -32,7 +32,7 @@ export interface LoginOptions {
 }
 
 export interface LoginControls<State extends LoginState> {
-  states: Record<HarnessId, State>;
+  states: Partial<Record<HarnessId, State>>;
   startingId: HarnessId | null;
   error: { harnessId: HarnessId; message: string } | null;
   start: (harnessId: HarnessId) => Promise<void>;
@@ -59,7 +59,7 @@ const DEEPSEEK_LOGIN: LoginAdapter<DeepSeekLoginState> = {
  * per attempt, and stops it when the user is done.
  */
 function useHarnessLogin<State extends LoginState>(adapter: LoginAdapter<State>, { open, harnessIds, onUrl, onSignedIn }: LoginOptions): LoginControls<State> {
-  const [states, setStates] = useState<Record<HarnessId, State>>({});
+  const [states, setStates] = useState<Partial<Record<HarnessId, State>>>({});
   const [startingId, setStartingId] = useState<HarnessId | null>(null);
   const [error, setError] = useState<LoginControls<State>["error"]>(null);
   const statesRef = useRef(states);
@@ -81,7 +81,7 @@ function useHarnessLogin<State extends LoginState>(adapter: LoginAdapter<State>,
       }
     }));
     const previous = statesRef.current;
-    const next: Record<HarnessId, State> = { ...previous };
+    const next: Partial<Record<HarnessId, State>> = { ...previous };
     const gained: HarnessId[] = [];
     const ready: Array<{ harnessId: HarnessId; url: string; code?: string }> = [];
     for (const [id, state] of entries) {
@@ -116,7 +116,7 @@ function useHarnessLogin<State extends LoginState>(adapter: LoginAdapter<State>,
 
   useEffect(() => {
     if (!open || !runningKey) return;
-    const ids = runningKey.split(",");
+    const ids = runningKey.split(",").filter((id): id is HarnessId => id === "codex" || id === "deepseek");
     const timer = setInterval(() => { void refresh(ids); }, adapter.pollMs);
     return () => clearInterval(timer);
   }, [open, runningKey, refresh, adapter.pollMs]);

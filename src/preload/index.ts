@@ -37,6 +37,22 @@ const api: DesktopApi = {
   generatedImagePreview: (path: string) => ipcRenderer.invoke(IPC.generatedImagePreview, path),
   previewWorkspaceImage: (path: string) => ipcRenderer.invoke(IPC.workspaceImagePreview, path),
   openWorkspacePath: (path: string) => ipcRenderer.invoke(IPC.openWorkspacePath, path),
+  listWorkspaceDirectory: (workspaceId: string, folderIndex: number, relativePath?: string) => ipcRenderer.invoke(IPC.workspaceFilesList, workspaceId, folderIndex, relativePath),
+  createWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string) => ipcRenderer.invoke(IPC.workspaceTextCreate, workspaceId, folderIndex, relativeDirectory, fileName),
+  readWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceTextRead, workspaceId, folderIndex, relativePath),
+  writeWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal = false) => ipcRenderer.invoke(IPC.workspaceTextWrite, workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal),
+  startWorkspaceWatch: (workspaceId: string, subscriptionId: string, targets: import("../shared/types").WorkspaceWatchTarget[]) => ipcRenderer.invoke(IPC.workspaceWatchStart, workspaceId, subscriptionId, targets),
+  stopWorkspaceWatch: (subscriptionId: string) => ipcRenderer.invoke(IPC.workspaceWatchStop, subscriptionId),
+  onWorkspaceFileChange: (listener: (subscriptionId: string, change: import("../shared/types").WorkspaceFileChange) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, subscriptionId: string, change: import("../shared/types").WorkspaceFileChange) => listener(subscriptionId, change);
+    ipcRenderer.on(IPC.workspaceFileChanged, handler);
+    return () => ipcRenderer.removeListener(IPC.workspaceFileChanged, handler);
+  },
+  previewWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFilePreview, workspaceId, folderIndex, relativePath),
+  listWorkspaceNotebookKernels: () => ipcRenderer.invoke(IPC.workspaceNotebookKernels),
+  importWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) => ipcRenderer.invoke(IPC.workspaceMarkdownImageImport, workspaceId, folderIndex, markdownPath, fileName, content),
+  previewWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string) => ipcRenderer.invoke(IPC.workspaceMarkdownImagePreview, workspaceId, folderIndex, markdownPath, imageSource),
+  openWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFileOpen, workspaceId, folderIndex, relativePath),
   copyGeneratedImage: (path: string) => ipcRenderer.invoke(IPC.copyGeneratedImage, path),
   startCommunication: () => ipcRenderer.invoke(IPC.startCommunication),
   setZoomLevel: (level: number) => {

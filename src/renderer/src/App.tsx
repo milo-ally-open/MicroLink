@@ -3,39 +3,70 @@ import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessConfiguration, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
 import { AgentRail } from "./components/AgentRail";
 import { BrowserPanel } from "./components/BrowserPanel";
+import { FileWorkbench } from "./components/workspace/FileWorkbench";
 import { InspectorTabs } from "./components/InspectorTabs";
 import { InspectorStart } from "./components/InspectorStart";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
 import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
+import { ConfirmDialog, type ConfirmDialogRequest } from "./components/ConfirmDialog";
 import { MessageList } from "./components/MessageList";
 import { PermissionInbox } from "./components/PermissionInbox";
 import { AskUserQuestionCard } from "./components/AskUserQuestionCard";
 import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
-import { HarnessSetupDialog } from "./components/HarnessSetupDialog";
 import { StartupSplash } from "./components/StartupSplash";
 import { Toast } from "./components/Toast";
 import { UserProfileDialog } from "./components/UserProfileDialog";
 import { WorkspaceDialog } from "./components/WorkspaceDialog";
 import { I18nProvider, useI18n } from "./i18n";
 import {
-  agentName, clearLegacyApplicationStorage, compactToolOutput, createConversation, createSharedContext, createWorkspace, DEFAULT_WORKSPACE_ID, loadConversations, loadUserProfile, loadWorkspaces, readLegacyLanguage, readableContent, workspaceNameFromPath
+  agentName, clearLegacyApplicationStorage, compactToolOutput, createConversation, createSharedContext, createWorkspace, DEFAULT_WORKSPACE_ID, loadConversations, loadUserProfile, loadWorkspaces, readLegacyLanguage, readableContent, uniqueWorkspaceFolders, workspaceNameFromPath
 } from "./model";
 import type { ChatMessage, Conversation, PlanItem, ProjectWorkspace, UserProfile } from "./model";
 
 const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
-const HARNESS_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
+const CONNECTION_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
 
-type InspectorTabKind = "start" | "agents" | "browser";
+type InspectorTabKind = "start" | "agents" | "browser" | "files";
 interface InspectorTabState {
   id: string;
   kind: InspectorTabKind;
   url?: string;
   code?: string;
   login?: { kind: "codex" | "deepseek"; harnessId: HarnessId };
+}
+
+interface WorkspaceFileOpenRequest {
+  requestId: string;
+  tabId: string;
+  workspaceId: string;
+  folderIndex: number;
+  relativePath: string;
+}
+
+function slashPath(value: string): string {
+  const normalized = value.replace(/\\/g, "/").replace(/\/{2,}/g, (slashes) => slashes.startsWith("//") ? "//" : "/");
+  if (normalized === "/" || /^[a-zA-Z]:\/$/.test(normalized)) return normalized;
+  return normalized.replace(/\/$/, "");
+}
+
+function isAbsoluteFilePath(value: string): boolean {
+  return /^[a-zA-Z]:[\\/]/.test(value) || value.startsWith("/") || value.startsWith("\\\\");
+}
+
+function localFilePathVariants(value: string): string[] {
+  const normalized = slashPath(value);
+  const variants = [normalized];
+  const wslPath = /^\/mnt\/([a-z])(?:\/(.*))?$/i.exec(normalized);
+  if (wslPath) variants.push(`${wslPath[1].toUpperCase()}:/${wslPath[2] ?? ""}`);
+  else {
+    const windowsPath = /^([a-z]):\/(.*)$/i.exec(normalized);
+    if (windowsPath) variants.push(`/mnt/${windowsPath[1].toLowerCase()}/${windowsPath[2]}`);
+  }
+  return [...new Set(variants)];
 }
 
 function newInspectorTabId(kind: InspectorTabKind): string {
@@ -63,15 +94,16 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [editingAgentId, setEditingAgentId] = useState<AgentId | null>(null);
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
   const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
-  const [harnessSetupOpen, setHarnessSetupOpen] = useState(false);
   const [inspectorTabs, setInspectorTabs] = useState<InspectorTabState[]>(() => [{ id: "start-home", kind: "start" }]);
   const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
-  const harnessSetupEvaluated = useRef(false);
+  const [fileOpenRequest, setFileOpenRequest] = useState<WorkspaceFileOpenRequest | null>(null);
+  const connectionSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
   const [firstSendAnimationRoomId, setFirstSendAnimationRoomId] = useState<string | null>(null);
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
   const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
+  const [confirmDialogRequest, setConfirmDialogRequest] = useState<ConfirmDialogRequest | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("microlink.theme", "tongpin.theme") === "dark" ? "dark" : "light");
   const [zoomLevel, setZoomLevel] = useState(loadZoomLevel);
   const [inspectorOpen, setInspectorOpen] = useState(true);
@@ -294,13 +326,16 @@ function AppContent({ language }: { language: AppLanguage }) {
     return () => window.clearTimeout(timer);
   }, [toastMessage]);
 
-  // A fresh install has no launchable Harness, so the first useful screen is
-  // the explicit setup. It is evaluated once; dismissing it is remembered.
+  // A fresh install opens the existing fixed-connection settings once. There
+  // is no separate Harness setup flow or user-defined Harness registry.
   useEffect(() => {
-    if (!status || harnessSetupEvaluated.current) return;
-    harnessSetupEvaluated.current = true;
+    if (!status || connectionSetupEvaluated.current) return;
+    connectionSetupEvaluated.current = true;
     const usable = status.agents.some((agent) => agent.configured) || status.harnesses.some((harness) => harness.verification?.ok);
-    if (!usable && localStorage.getItem(HARNESS_SETUP_SEEN_KEY) !== "1") setHarnessSetupOpen(true);
+    if (!usable && localStorage.getItem(CONNECTION_SETUP_SEEN_KEY) !== "1") {
+      setHarnessSettingsId(null);
+      setHarnessSettingsOpen(true);
+    }
   }, [status]);
 
   useEffect(() => {
@@ -539,34 +574,42 @@ function AppContent({ language }: { language: AppLanguage }) {
     setPlans(EMPTY_PLANS);
   }
 
-  async function deleteConversation(id: string) {
+  function deleteConversation(id: string) {
     const target = conversations.find((room) => room.id === id);
     const targetTitle = target && !target.titleManuallySet && target.messages.length === 0 && target.title === "新的协作"
       ? t("unnamedConversation")
       : target?.title || t("unnamedConversation");
-    if (!target || !window.confirm(t("deleteConversationConfirm", { title: targetTitle }))) return;
-    const remaining = conversations.filter((room) => room.id !== id);
-    const replacement = remaining.length ? null : createConversation(target.workspaceId, workspaceParticipantIds(target.workspaceId));
-    const next = replacement ? [replacement] : remaining;
-    try {
-      await window.microlink.deleteConversation(id);
-      await persistSnapshot({ workspaces, conversations: next, userProfile, language });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error));
-      return;
-    }
-    setPermissions((current) => current.filter((request) => request.roomId !== id));
-    setConversations(next);
-    if (activeId === id && next.length) {
-      const nextActive = remaining.find((room) => room.workspaceId === target.workspaceId) ?? next[0];
-      setActiveId(nextActive.id);
-      activeWorkspaceIdRef.current = nextActive.workspaceId;
-      setPlans(EMPTY_PLANS);
-    }
-    toast(t("conversationDeleted"));
+    if (!target) return;
+    setConfirmDialogRequest({
+      title: t("confirmActionTitle"),
+      message: t("deleteConversationConfirm", { title: targetTitle }),
+      confirmLabel: t("delete"),
+      destructive: true,
+      onConfirm: async () => {
+        const remaining = conversations.filter((room) => room.id !== id);
+        const replacement = remaining.length ? null : createConversation(target.workspaceId, workspaceParticipantIds(target.workspaceId));
+        const next = replacement ? [replacement] : remaining;
+        try {
+          await window.microlink.deleteConversation(id);
+          await persistSnapshot({ workspaces, conversations: next, userProfile, language });
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error));
+          return;
+        }
+        setPermissions((current) => current.filter((request) => request.roomId !== id));
+        setConversations(next);
+        if (activeId === id && next.length) {
+          const nextActive = remaining.find((room) => room.workspaceId === target.workspaceId) ?? next[0];
+          setActiveId(nextActive.id);
+          activeWorkspaceIdRef.current = nextActive.workspaceId;
+          setPlans(EMPTY_PLANS);
+        }
+        toast(t("conversationDeleted"));
+      }
+    });
   }
 
-  async function removeWorkspace(id: string) {
+  function removeWorkspace(id: string) {
     const removed = workspacesRef.current.find((workspace) => workspace.id === id);
     if (!removed) return;
     let nextWorkspaces = workspacesRef.current.filter((workspace) => workspace.id !== id);
@@ -577,22 +620,28 @@ function AppContent({ language }: { language: AppLanguage }) {
       fallback = createWorkspace(t("defaultWorkspaceName"), removed.folders, DEFAULT_WORKSPACE_ID);
       nextWorkspaces = [fallback];
     }
-    if (!window.confirm(t("removeWorkspaceConfirm", { name: removed.name, target: fallback.name }))) return;
-
-    const nextConversations = conversations.map((room) => room.workspaceId === id
-      ? { ...room, workspaceId: fallback!.id, updatedAt: Date.now() }
-      : room);
-    try {
-      await persistSnapshot({ workspaces: nextWorkspaces, conversations: nextConversations, userProfile, language });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error));
-      return;
-    }
-    workspacesRef.current = nextWorkspaces;
-    setWorkspaces(nextWorkspaces);
-    setConversations(nextConversations);
-    activeWorkspaceIdRef.current = nextConversations.find((room) => room.id === activeId)?.workspaceId ?? fallback.id;
-    toast(t("workspaceRemoved"));
+    setConfirmDialogRequest({
+      title: t("confirmActionTitle"),
+      message: t("removeWorkspaceConfirm", { name: removed.name, target: fallback.name }),
+      confirmLabel: t("removeWorkspace"),
+      destructive: true,
+      onConfirm: async () => {
+        const nextConversations = conversations.map((room) => room.workspaceId === id
+          ? { ...room, workspaceId: fallback!.id, updatedAt: Date.now() }
+          : room);
+        try {
+          await persistSnapshot({ workspaces: nextWorkspaces, conversations: nextConversations, userProfile, language });
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error));
+          return;
+        }
+        workspacesRef.current = nextWorkspaces;
+        setWorkspaces(nextWorkspaces);
+        setConversations(nextConversations);
+        activeWorkspaceIdRef.current = nextConversations.find((room) => room.id === activeId)?.workspaceId ?? fallback.id;
+        toast(t("workspaceRemoved"));
+      }
+    });
   }
 
   function selectWorkspace(workspaceId: string) {
@@ -615,19 +664,26 @@ function AppContent({ language }: { language: AppLanguage }) {
     setWorkspaceDialogOpen(true);
   }
 
-  function saveWorkspace(workspaceId: string, name: string, description: string, folders: string[], memberAgentIds: AgentId[]) {
+  async function saveWorkspace(workspaceId: string, name: string, description: string, folders: string[], memberAgentIds: AgentId[]) {
     const knownAgentIds = new Set(status?.agents.map((agent) => agent.id) ?? []);
     const members = [...new Set(memberAgentIds)].filter((id) => knownAgentIds.has(id));
     const next = workspacesRef.current.map((workspace) => workspace.id === workspaceId
-      ? { ...workspace, name, description, folders: [...new Set(folders)], memberAgentIds: members, updatedAt: Date.now() }
+      ? { ...workspace, name, description, folders: uniqueWorkspaceFolders(folders), memberAgentIds: members, updatedAt: Date.now() }
       : workspace);
     const availableMembers = members.filter((id) => status?.agents.some((agent) => agent.id === id && agent.configured));
-    setConversations((current) => current.map((room) => {
+    const nextConversations = conversations.map((room) => {
       if (room.workspaceId !== workspaceId) return room;
       return { ...room, agentIds: availableMembers, updatedAt: Date.now() };
-    }));
+    });
+    try {
+      await persistSnapshot({ workspaces: next, conversations: nextConversations, userProfile, language });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+      return;
+    }
     workspacesRef.current = next;
     setWorkspaces(next);
+    setConversations(nextConversations);
     toast(t("workspaceSaved"));
   }
 
@@ -637,9 +693,10 @@ function AppContent({ language }: { language: AppLanguage }) {
       if (!selected?.length) return;
       const next = workspacesRef.current.map((workspace) => workspace.id !== workspaceId ? workspace : {
         ...workspace,
-        folders: [...new Set([...workspace.folders, ...selected])],
+        folders: uniqueWorkspaceFolders([...workspace.folders, ...selected]),
         updatedAt: Date.now()
       });
+      await persistSnapshot({ workspaces: next, conversations, userProfile, language });
       workspacesRef.current = next;
       setWorkspaces(next);
       toast(t("foldersAdded", { count: selected.length }));
@@ -811,8 +868,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   async function saveAgents(updates: AgentUpdate[], activateAgentId?: AgentId, successMessage = activateAgentId ? t("addAgentCreated") : t("settingsSaved"), harnesses?: HarnessConfiguration[]) {
     const configured = await window.microlink.configureAgents(updates);
-    // Harness changes are saved after agent changes so removing a Harness and
-    // its Agents in one submit does not trip the "still in use" guard.
+    // Persist connection parameters after the Agent edits made in the same form.
     if (harnesses) await window.microlink.configureHarnesses(harnesses);
     const nextStatus = await window.microlink.getStatus();
     setStatus(nextStatus);
@@ -866,32 +922,45 @@ function AppContent({ language }: { language: AppLanguage }) {
     agentCreationWorkspaceRef.current = null;
   }
 
-  async function deleteAgentInstance(agentId: AgentId) {
+  function deleteAgentInstance(agentId: AgentId) {
     const agent = status?.agents.find((item) => item.id === agentId);
-    if (!status || !agent || !window.confirm(t("deleteAgentConfirm", { name: agent.name, defaultNote: "" }))) return;
-    const remaining = status.agents.filter((item) => item.id !== agentId);
-    const updates: AgentUpdate[] = remaining
-        .map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }));
-    if (editingAgentId === agentId) {
-      setAgentDialogHarnessId(null);
-      setEditingAgentId(null);
-    }
-    try {
-      await saveAgents(updates, undefined, t("agentDeleted"));
-      const nextWorkspaces = workspacesRef.current.map((workspace) => Array.isArray(workspace.memberAgentIds)
-        ? { ...workspace, memberAgentIds: workspace.memberAgentIds.filter((id) => id !== agentId), updatedAt: Date.now() }
-        : workspace);
-      workspacesRef.current = nextWorkspaces;
-      setWorkspaces(nextWorkspaces);
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error));
-    }
+    if (!status || !agent) return;
+    setConfirmDialogRequest({
+      title: t("confirmActionTitle"),
+      message: t("deleteAgentConfirm", { name: agent.name, defaultNote: "" }),
+      confirmLabel: t("delete"),
+      destructive: true,
+      onConfirm: async () => {
+        const remaining = status.agents.filter((item) => item.id !== agentId);
+        const updates: AgentUpdate[] = remaining
+          .map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }));
+        if (editingAgentId === agentId) {
+          setAgentDialogHarnessId(null);
+          setEditingAgentId(null);
+        }
+        try {
+          await saveAgents(updates, undefined, t("agentDeleted"));
+          const nextWorkspaces = workspacesRef.current.map((workspace) => Array.isArray(workspace.memberAgentIds)
+            ? { ...workspace, memberAgentIds: workspace.memberAgentIds.filter((id) => id !== agentId), updatedAt: Date.now() }
+            : workspace);
+          workspacesRef.current = nextWorkspaces;
+          setWorkspaces(nextWorkspaces);
+        } catch (error) {
+          toast(error instanceof Error ? error.message : String(error));
+        }
+      }
+    });
   }
 
-  /** `null` opens the global Harness list, which can add or remove entries. */
+  /** `null` opens settings for the two fixed local ACP connections. */
   function openHarnessSettings(id: HarnessId | null) {
     setHarnessSettingsId(id);
     setHarnessSettingsOpen(true);
+  }
+
+  function closeHarnessSettings() {
+    localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1");
+    setHarnessSettingsOpen(false);
   }
 
   /** Adds a tab and brings it to the front. */
@@ -927,6 +996,66 @@ function AppContent({ language }: { language: AppLanguage }) {
     addInspectorTab("browser", { url: "" });
   }
 
+  function openFilesTab() {
+    const existing = inspectorTabs.find((tab) => tab.kind === "files");
+    let tabId: string;
+    if (existing) {
+      tabId = existing.id;
+      setActiveInspectorTab(existing.id);
+      setInspectorOpen(true);
+    } else {
+      tabId = addInspectorTab("files").id;
+    }
+    setInspectorWidth((width) => Math.max(width, Math.min(920, Math.round(window.innerWidth * 0.52))));
+    return tabId;
+  }
+
+  function openWorkspaceReference(path: string) {
+    const normalizedTarget = slashPath(path);
+    const absolute = isAbsoluteFilePath(path);
+    const targets = localFilePathVariants(normalizedTarget);
+    const orderedWorkspaces = activeWorkspace
+      ? [activeWorkspace, ...workspaces.filter((workspace) => workspace.id !== activeWorkspace.id)]
+      : workspaces;
+    let match: { workspaceId: string; folderIndex: number; relativePath: string } | undefined;
+    if (absolute) {
+      for (const workspace of orderedWorkspaces) {
+        let workspaceMatch: { workspaceId: string; folderIndex: number; relativePath: string } | undefined;
+        let matchedRootLength = -1;
+        for (let folderIndex = 0; folderIndex < workspace.folders.length; folderIndex += 1) {
+          const folder = slashPath(workspace.folders[folderIndex]);
+          if (!folder) continue;
+          for (const rootVariant of localFilePathVariants(folder)) {
+            const root = /^[a-zA-Z]:$/.test(rootVariant) ? `${rootVariant}/` : rootVariant;
+            const rootPrefix = root.endsWith("/") ? root : `${root}/`;
+            for (const targetPath of targets) {
+              const rootIsWindows = /^(?:[a-zA-Z]:\/|\/\/)/.test(root);
+              const targetIsWindows = /^(?:[a-zA-Z]:\/|\/\/)/.test(targetPath);
+              if (rootIsWindows !== targetIsWindows) continue;
+              const comparableRoot = rootIsWindows ? root.toLowerCase() : root;
+              const comparablePrefix = rootIsWindows ? rootPrefix.toLowerCase() : rootPrefix;
+              const comparableTarget = rootIsWindows ? targetPath.toLowerCase() : targetPath;
+              if (!comparableTarget.startsWith(comparablePrefix)) continue;
+              const relativePath = targetPath.slice(rootPrefix.length);
+              if (!relativePath || comparableRoot.length <= matchedRootLength) continue;
+              workspaceMatch = { workspaceId: workspace.id, folderIndex, relativePath };
+              matchedRootLength = comparableRoot.length;
+            }
+          }
+        }
+        if (workspaceMatch) { match = workspaceMatch; break; }
+      }
+    } else if (activeWorkspace?.folders.length) {
+      match = { workspaceId: activeWorkspace.id, folderIndex: 0, relativePath: normalizedTarget.replace(/^\.\//, "") };
+    }
+    if (!match) {
+      toast(t("workbenchFileReferenceOutsideWorkspace"));
+      return;
+    }
+    const tabId = openFilesTab();
+    setFileOpenRequest({ ...match, tabId, requestId: crypto.randomUUID() });
+  }
+
   /** Opens (or reuses) a browser tab for a sign-in page. */
   function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
     const owner = inspectorTabs.find((tab) => tab.login?.kind === kind && tab.login.harnessId === harnessId);
@@ -942,7 +1071,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       setActiveInspectorTab(id);
     }
     setHarnessSettingsOpen(false);
-    setHarnessSetupOpen(false);
     setRecruitMembersOpen(false);
     setInspectorOpen(true);
   }
@@ -966,20 +1094,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       if (agentsTab) setActiveInspectorTab(agentsTab.id);
     }
     setInspectorOpen((open) => !open);
-  }
-
-  function dismissHarnessSetup() {
-    localStorage.setItem(HARNESS_SETUP_SEEN_KEY, "1");
-    setHarnessSetupOpen(false);
-  }
-
-  async function saveHarnessSetup(harnesses: HarnessConfiguration[]) {
-    await window.microlink.configureHarnesses(harnesses);
-    const nextStatus = await window.microlink.getStatus();
-    setStatus(nextStatus);
-    localStorage.setItem(HARNESS_SETUP_SEEN_KEY, "1");
-    setHarnessSetupOpen(false);
-    toast(t("harnessSetupSaved"));
   }
 
   function openAgentCreator(harnessId: HarnessId) {
@@ -1060,6 +1174,7 @@ function AppContent({ language }: { language: AppLanguage }) {
             agents={status?.agents ?? []}
             userProfile={displayProfile}
             onToast={toast}
+            onOpenWorkspaceFile={openWorkspaceReference}
             trailing={activeQuestions.length
               ? <AskUserQuestionCard questions={activeQuestions} agents={status?.agents ?? []} onAnswer={(...args) => void answerQuestion(...args)} />
               : null}
@@ -1079,36 +1194,36 @@ function AppContent({ language }: { language: AppLanguage }) {
           tabs={inspectorTabs.map((tab) => ({
             id: tab.id,
             kind: tab.kind,
-            label: tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : t("browserTab"),
+            label: tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "files" ? t("fileWorkbench") : t("browserTab"),
             onClose: () => void closeInspectorTab(tab.id)
           }))}
         />
         <div className="inspector-panel-body">
           {inspectorTabs.map((tab) => <div className="inspector-pane" key={tab.id} hidden={activeInspectorTab !== tab.id}>
             {tab.kind === "start"
-              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} />
+              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} onOpenFiles={openFilesTab} />
               : tab.kind === "agents"
                 ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} pendingCounts={attentionCounts} onOpenPending={(agentId) => {
                   const question = questions.find((item) => item.agentId === agentId);
                   if (question) { selectConversation(question.roomId); return; }
                   setPermissionInboxAgentId(agentId);
                 }} />
-                : <BrowserPanel
+                : tab.kind === "browser" ? <BrowserPanel
                   url={tab.url ?? ""}
                   code={tab.code}
                   onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
-                />}
+                /> : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} />}
           </div>)}
         </div>
       </div>}
 
-      <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} onAddHarness={() => { setRecruitMembersOpen(false); openHarnessSettings(null); }} />
+      <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} />
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <HarnessSetupDialog open={harnessSetupOpen} harnesses={status?.harnesses ?? []} onClose={dismissHarnessSetup} onSave={saveHarnessSetup} onOpenBrowser={openLoginBrowser} />
-      <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsOpen(false)} onOpenBrowser={openLoginBrowser} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); setHarnessSettingsOpen(false); }} />
+      <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={closeHarnessSettings} onOpenBrowser={openLoginBrowser} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); closeHarnessSettings(); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
+      <ConfirmDialog request={confirmDialogRequest} onClose={() => setConfirmDialogRequest(null)} onConfirm={(request) => { setConfirmDialogRequest(null); void request.onConfirm(); }} />
       <Toast message={toastMessage} />
     </div>
   );

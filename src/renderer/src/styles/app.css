@@ -204,6 +204,13 @@ body.is-panel-resizing .app-shell { transition: none; }
 .markdown-body li { padding-left: 2px; margin: 3px 0; }
 .markdown-body blockquote { margin: 9px 0; padding: 2px 0 2px 10px; color: #777773; border-left: 2px solid #c4c4c0; }
 .markdown-body a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.file-type-icon { display: inline-grid; place-items: center; flex: none; width: 20px; height: 18px; overflow: hidden; color: #fff; border: 1px solid #00000012; border-radius: 4px; font: 700 7px/1 "Segoe UI", Arial, sans-serif; letter-spacing: -.35px; text-align: center; text-shadow: 0 1px 1px #0003; }
+.file-type-icon.is-wide { width: 25px; font-size: 5.5px; letter-spacing: -.45px; }
+.file-type-icon.is-compact { width: 16px; height: 16px; border-radius: 4px; font-size: 6px; }
+.file-type-icon.is-compact.is-wide { width: 22px; font-size: 5px; }
+.markdown-body .markdown-file-reference { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 22px; padding: 2px 7px 2px 4px; overflow: hidden; vertical-align: middle; color: inherit; background: #f1f1ef; border: 1px solid #dededb; border-radius: 6px; font: inherit; line-height: 1.25; text-align: left; text-decoration: none; cursor: pointer; }
+.markdown-body .markdown-file-reference:hover { background: #e8e8e5; border-color: #c8c8c3; }
+.markdown-file-reference > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .markdown-body table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; }
 .markdown-body th, .markdown-body td { padding: 6px 8px; border: 1px solid #dededb; text-align: left; }
 .markdown-body th { background: #f1f1ef; }
@@ -236,7 +243,6 @@ body.is-panel-resizing .app-shell { transition: none; }
 .message-image-copy.is-copy-failed { color: #a33b35; }
 .message-image-attachment figcaption { overflow: hidden; color: #81817c; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .message-file-attachment { display: flex; align-items: center; gap: 7px; max-width: 260px; padding: 7px 9px; overflow: hidden; color: #62625e; background: #f1f1ef; border: 1px solid #dededb; border-radius: 6px; font-size: 9px; }
-.message-file-attachment svg { flex: none; }
 .message-file-attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The dark shell inverts the canvas; counter-invert uploaded media to preserve source colors. */
 .app-shell[data-theme="dark"] .message-image,
@@ -246,6 +252,9 @@ body.is-panel-resizing .app-shell { transition: none; }
 .app-shell[data-theme="dark"] .profile-avatar img,
 .app-shell[data-theme="dark"] .user-avatar img,
 .app-shell[data-theme="dark"] .profile-avatar-editor > img { filter: invert(1); }
+.app-shell[data-theme="dark"] .file-type-icon,
+.app-shell[data-theme="dark"] .markdown-body img,
+.app-shell[data-theme="dark"] .workspace-markdown-editor .milkdown img { filter: invert(1); }
 .user-bubble .markdown-body :not(pre) > code { color: #f4f4f1; background: #40403e; border-color: #555552; }
 .user-bubble .markdown-body pre { color: #f3f3f0; background: #151514; border-color: #4a4a47; }
 .system-message { display: flex; align-items: center; gap: 10px; max-width: 100%; margin: 1px 0; color: #777773; font-size: 9px; line-height: 1.5; text-align: center; animation: message-in .2s var(--ease) both; }
@@ -614,6 +623,15 @@ body.is-panel-resizing .app-shell { transition: none; }
 /* Dialogs, permissions and small feedback */
 .modal-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 26px; background: #10100f73; backdrop-filter: blur(5px); animation: backdrop-in .18s ease both; }
 .modal-panel { width: min(100%, 650px); max-height: min(88vh, 790px); overflow: hidden; color: #242422; background: #fbfbfa; border: 1px solid #dcdcd8; border-radius: 12px; box-shadow: 0 22px 80px #00000035; animation: dialog-in .34s var(--ease) both; }
+.confirm-dialog.modal-panel { width: min(100%, 430px); padding: 20px; }
+.confirm-dialog-heading { display: flex; align-items: center; gap: 11px; }
+.confirm-dialog-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; color: #555552; background: #efefed; border: 1px solid #e2e2de; border-radius: 9px; }
+.confirm-dialog-icon.is-destructive { color: #a44138; background: #faeeeb; border-color: #efd4cf; }
+.confirm-dialog-heading h2 { margin: 0; color: #252523; font-size: 15px; font-weight: 600; letter-spacing: -.02em; }
+.confirm-dialog-message { margin: 14px 0 21px; color: #62625e; font-size: 10px; line-height: 1.7; overflow-wrap: anywhere; }
+.confirm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.confirm-dialog-destructive { color: #fff; background: #a44138; border-color: #a44138; }
+.confirm-dialog-destructive:hover:not(:disabled) { color: #8e3028; background: #fff; border-color: #a44138; }
 .settings-dialog { display: flex; flex-direction: column; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 17px 18px 14px; border-bottom: 1px solid #e9e9e6; }
 .modal-header h2 { margin: 4px 0 0; color: #1c1c1b; font-size: 17px; font-weight: 600; letter-spacing: -.025em; }
@@ -648,6 +666,20 @@ body.is-panel-resizing .app-shell { transition: none; }
 .app-shell[data-theme="dark"] .member-permission-badge { filter: invert(1); }
 .app-shell[data-theme="dark"] .inspector-tab-badge,
 .app-shell[data-theme="dark"] .header-permission-badge { filter: invert(1); }
+
+/* Keep Chromium/Electron scrollbars readable in both app themes. Dark mode
+   inverts the light shell, so its source thumb is intentionally mid-grey; this
+   avoids the white native thumb that otherwise ignores the app palette. */
+.app-shell { color-scheme: light; --scrollbar-thumb: #bcbcb8; }
+.app-shell[data-theme="dark"] { color-scheme: dark; --scrollbar-thumb: #686866; }
+.app-shell * { scrollbar-color: #bcbcb8 transparent; }
+.app-shell *::-webkit-scrollbar { width: 8px; height: 8px; }
+.app-shell *::-webkit-scrollbar-track { background: transparent; }
+.app-shell *::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
+.app-shell *::-webkit-scrollbar-thumb:hover { background-color: #a5a5a1; }
+.app-shell[data-theme="dark"] * { scrollbar-color: #686866 transparent !important; }
+.app-shell[data-theme="dark"] *::-webkit-scrollbar-thumb { background-color: var(--scrollbar-thumb); }
+.app-shell[data-theme="dark"] *::-webkit-scrollbar-thumb:hover { background-color: #858582; }
 @media (prefers-reduced-motion: reduce) {
   .member-permission-badge, .member-permission-badge::after,
   .inspector-tab-badge, .header-permission-badge { animation: none; }
@@ -903,7 +935,6 @@ body.is-panel-resizing .app-shell { transition: none; }
   .harness-usage-key-controls input { flex-basis: 100%; }
   .harness-connection-fields { grid-template-columns: 1fr; }
   .harness-connection-fields .harness-connection-field-wide { grid-column: auto; }
-  .harness-connection-remove { margin-left: 0; }
   .harness-connection-summary { flex-wrap: wrap; }
   .harness-setup-footer { align-items: stretch; flex-direction: column; padding: 12px; }
   .harness-setup-actions { justify-content: flex-end; }
@@ -970,9 +1001,6 @@ body.is-panel-resizing .app-shell { transition: none; }
 .harness-connection-note { margin: 0; color: #8d8d88; font-size: 9px; line-height: 1.5; }
 .harness-connection-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .harness-connection-actions .primary-button, .harness-connection-actions .secondary-button { min-height: 32px; font-size: 10px; }
-.harness-connection-remove { margin-left: auto; color: #92594f; }
-.harness-connection-remove:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-.harness-connection-remove-hint { flex-basis: 100%; color: #9a9a95; font-size: 9px; }
 .harness-test-pending { display: flex; align-items: center; gap: 7px; padding: 9px 10px; color: #6f6f6a; background: #f7f7f5; border: 1px dashed #dcdcd8; border-radius: 7px; font-size: 10px; }
 .harness-test-report { display: flex; flex-direction: column; gap: 9px; padding: 11px 12px; border-radius: 8px; }
 .harness-test-report.is-ok { color: #3c5c45; background: #f1f7f2; border: 1px solid #d7e7db; }
@@ -1000,22 +1028,6 @@ body.is-panel-resizing .app-shell { transition: none; }
 .harness-login-code .secondary-button { min-height: 28px; padding: 0 8px; font-size: 9.5px; }
 .harness-login-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 2px; }
 .harness-login-actions .secondary-button { min-height: 30px; padding: 0 9px; font-size: 9.5px; }
-.settings-harness-add { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 9px; padding: 12px; background: #fafaf9; border: 1px dashed #dcdcd8; border-radius: 10px; }
-.settings-harness-add .secondary-button { min-height: 32px; font-size: 10px; }
-.settings-harness-add small { color: #92928e; font-size: 9px; }
-.harness-setup-dialog.modal-panel { display: flex; width: min(100%, 720px); max-height: min(92vh, 900px); flex-direction: column; }
-.harness-setup-dialog .modal-header { padding: 20px 24px 14px; }
-.harness-setup-dialog .modal-header h2 { font-size: 20px; }
-.harness-setup-dialog .modal-header p { margin: 5px 0 0; color: #858581; font-size: 11px; line-height: 1.55; }
-.harness-setup-body { display: flex; min-height: 0; flex-direction: column; gap: 12px; overflow: auto; padding: 4px 24px 18px; scrollbar-width: thin; scrollbar-color: #c9c9c5 transparent; }
-.harness-setup-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 24px; border-top: 1px solid #e7e7e3; }
-.harness-setup-status { display: inline-flex; align-items: center; gap: 7px; color: #7b7b76; font-size: 10px; line-height: 1.45; }
-.harness-setup-status svg { flex: none; }
-.harness-setup-actions { display: flex; flex: none; gap: 8px; }
-.harness-setup-actions .secondary-button, .harness-setup-actions .primary-button { min-height: 36px; font-size: 10px; }
-.harness-setup-note { margin: 0; padding: 0 24px 16px; color: #92928e; font-size: 9px; line-height: 1.5; }
-.recruit-harness-add { border-style: dashed; }
-.recruit-harness-add .recruit-harness-logo { display: grid; place-items: center; width: 32px; height: 32px; color: #858581; background: #f6f6f4; border-radius: 8px; }
 .settings-harness-heading { display: flex; align-items: center; gap: 11px; padding: 2px 2px 0; }
 .settings-harness-logo { display: grid; place-items: center; flex: none; width: 34px; height: 34px; overflow: hidden; background: #f0f0ee; border: 1px solid #e3e3df; border-radius: 9px; }
 .settings-harness-logo .agent-brand-mark { width: 22px; height: 22px; }

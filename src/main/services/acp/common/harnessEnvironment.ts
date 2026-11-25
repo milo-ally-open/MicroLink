@@ -23,7 +23,7 @@ export interface HarnessEnvironmentContext {
 
 /** A Harness that has not been saved yet still needs a launch environment. */
 function emptyHarness(profile: HarnessCapabilityProfile): HarnessConfiguration {
-  return { id: "", name: "", description: "", command: "", args: [], cwd: "", env: {}, capabilityProfile: profile, builtIn: false };
+  return { id: profile, name: profile === "codex" ? "Codex" : "DeepSeek Harness", description: "", command: "", args: [], cwd: "", env: {}, capabilityProfile: profile, builtIn: true };
 }
 
 /**

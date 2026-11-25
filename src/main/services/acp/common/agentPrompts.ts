@@ -12,12 +12,11 @@ const SHARED_PROMPT = `你在“MicroLink”共享聊天中的身份是 {{agent_
 
 export const DEFAULT_AGENT_PROMPTS: Record<HarnessCapabilityProfile, string> = {
   codex: SHARED_PROMPT,
-  deepseek: SHARED_PROMPT,
-  generic: SHARED_PROMPT
+  deepseek: SHARED_PROMPT
 };
 
 export function defaultPromptFor(profile: HarnessCapabilityProfile): string {
-  return DEFAULT_AGENT_PROMPTS[profile] ?? DEFAULT_AGENT_PROMPTS.generic;
+  return DEFAULT_AGENT_PROMPTS[profile];
 }
 
 export function resolveAgentPrompt(

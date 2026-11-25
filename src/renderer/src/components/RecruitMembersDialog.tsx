@@ -15,12 +15,11 @@ interface Props {
   onEdit: (agentId: string) => void;
   onDelete: (agentId: string) => void;
   onOpenHarnessSettings: (harnessId: HarnessId) => void;
-  onAddHarness: () => void;
 }
 
-export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, onCreate, onEdit, onDelete, onOpenHarnessSettings, onAddHarness }: Props) {
+export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, onCreate, onEdit, onDelete, onOpenHarnessSettings }: Props) {
   const { t } = useI18n();
-  const [requestedHarnessId, setHarnessId] = useState<HarnessId>("");
+  const [requestedHarnessId, setHarnessId] = useState<HarnessId | null>(null);
   if (!open) return null;
 
   const harness = harnesses.find((candidate) => candidate.id === requestedHarnessId) ?? harnesses[0] ?? null;
@@ -42,10 +41,6 @@ export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, 
                 <span><b>{candidate.name}</b><small>{t("agentInstanceCount", { count })}</small></span>
               </button>;
             })}
-            <button type="button" className="recruit-harness-option recruit-harness-add" onClick={onAddHarness}>
-              <span className="recruit-harness-logo"><Plus size={16} /></span>
-              <span><b>{t("harnessAdd")}</b><small>{t("harnessCustomHint")}</small></span>
-            </button>
           </div>
 
           <div className="recruit-members-heading">

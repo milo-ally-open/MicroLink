@@ -1,16 +1,8 @@
-/**
- * Harness ids are user-defined. The built-in Codex and DeepSeek entries keep
- * their historical ids so existing agent settings continue to resolve, but no
- * code may assume that these are the only possible values.
- */
-export type HarnessId = string;
+/** MicroLink currently supports the two installed local ACP connections. */
+export type HarnessId = "codex" | "deepseek";
 
-/**
- * A capability profile describes which optional, vendor-specific behaviour a
- * Harness can participate in. Unknown Harnesses use "generic": only ACP
- * standard features and MicroLink's own communication MCP are offered.
- */
-export type HarnessCapabilityProfile = "codex" | "deepseek" | "generic";
+/** Vendor-specific behavior supported by the two fixed ACP connections. */
+export type HarnessCapabilityProfile = "codex" | "deepseek";
 
 /** A launchable ACP server owned by the user, not by MicroLink's install tree. */
 export interface HarnessConfiguration {
@@ -24,7 +16,7 @@ export interface HarnessConfiguration {
   cwd: string;
   env: Record<string, string>;
   capabilityProfile: HarnessCapabilityProfile;
-  /** Seeded by MicroLink; built-in entries can be edited but not treated as bundled. */
+  /** Fixed connection identities are seeded by MicroLink; launch details are user-configurable. */
   builtIn: boolean;
   /** Result of the last explicit connectivity test; never a live status. */
   verification?: HarnessVerification;
@@ -360,6 +352,78 @@ export interface DownloadItem {
   speedBytesPerSecond: number;
 }
 
+export type WorkspaceFileEntryKind = "directory" | "text" | "preview" | "unsupported";
+export interface WorkspaceFileEntry {
+  name: string;
+  /** Relative to the selected linked folder; never an absolute system path. */
+  relativePath: string;
+  kind: WorkspaceFileEntryKind;
+  size: number;
+  modifiedAt: number;
+}
+export type WorkspaceFileChangeKind = "add" | "change" | "unlink" | "addDir" | "unlinkDir";
+export interface WorkspaceFileChange {
+  workspaceId: string;
+  /** Index into the workspace's currently linked folders. */
+  folderIndex: number;
+  /** Path relative to that linked folder; absolute paths never cross IPC. */
+  relativePath: string;
+  kind: WorkspaceFileChangeKind;
+  size: number;
+  modifiedAt: number;
+  /** Bounded unified diff, present when a text-file baseline is available. */
+  patch?: string;
+}
+export interface WorkspaceWatchTarget {
+  /** Index into the workspace's currently linked folders. */
+  folderIndex: number;
+  /** Existing directory relative to the linked folder root. */
+  relativePath: string;
+}
+export type WorkspacePreviewAssetKind = "document" | "image" | "video" | "audio";
+export type WorkspacePreviewKind = WorkspacePreviewAssetKind | "notebook";
+export interface WorkspaceNotebookOutputText {
+  kind: "stream" | "text" | "markdown" | "error";
+  text: string;
+  name?: string;
+}
+export interface WorkspaceNotebookOutputImage {
+  kind: "image";
+  dataUrl: string;
+  mimeType: string;
+}
+export type WorkspaceNotebookOutput = WorkspaceNotebookOutputText | WorkspaceNotebookOutputImage;
+export interface WorkspaceNotebookCell {
+  kind: "markdown" | "code" | "raw";
+  source: string;
+  executionCount: number | string | null;
+  outputs: WorkspaceNotebookOutput[];
+}
+export interface WorkspaceNotebookDocument {
+  kernelName: string;
+  language: string;
+  cells: WorkspaceNotebookCell[];
+  truncated: boolean;
+}
+export interface WorkspaceNotebookKernel {
+  id: string;
+  name: string;
+  displayName: string;
+  language: string;
+  source: "local" | "wsl";
+  distribution?: string;
+}
+interface WorkspaceFilePreviewBase {
+  name: string;
+  mimeType: string;
+  size: number;
+  modifiedAt: number;
+}
+export type WorkspaceFilePreview = WorkspaceFilePreviewBase & (
+  | { kind: "notebook"; notebook: WorkspaceNotebookDocument }
+  | { kind: WorkspacePreviewAssetKind; url: string }
+);
+
 export interface DesktopApi {
   loadAppData(): Promise<PersistedAppData | null>;
   saveAppData(data: PersistedAppData): Promise<void>;
@@ -401,6 +465,18 @@ export interface DesktopApi {
   generatedImagePreview(path: string): Promise<string | null>;
   previewWorkspaceImage(path: string): Promise<string | null>;
   openWorkspacePath(path: string): Promise<void>;
+  listWorkspaceDirectory(workspaceId: string, folderIndex: number, relativePath?: string): Promise<WorkspaceFileEntry[]>;
+  createWorkspaceTextFile(workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string): Promise<WorkspaceFileEntry>;
+  readWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ content: string; modifiedAt: number; revision: string }>;
+  writeWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal?: boolean): Promise<{ modifiedAt: number; revision: string }>;
+  startWorkspaceWatch(workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]): Promise<void>;
+  stopWorkspaceWatch(subscriptionId: string): Promise<void>;
+  onWorkspaceFileChange(listener: (subscriptionId: string, change: WorkspaceFileChange) => void): () => void;
+  previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview>;
+  listWorkspaceNotebookKernels(): Promise<WorkspaceNotebookKernel[]>;
+  importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
+  previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
+  openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
   copyGeneratedImage(path: string): Promise<void>;
   startCommunication(): Promise<RuntimeStatus["communicationMcp"]>;
   setZoomLevel(level: number): void;

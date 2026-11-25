@@ -5,7 +5,7 @@ import { shell } from "electron";
 import type { AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/types";
 import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope";
 import { PermissionService } from "../../PermissionService";
-import { WorkspaceService } from "../../WorkspaceService";
+import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 import { McpServerService, type McpAgentRegistration } from "../../mcp/McpServerService";

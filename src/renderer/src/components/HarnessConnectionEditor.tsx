@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, Copy, KeyRound, LoaderCircle, PlugZap, Trash2 } from "lucide-react";
-import type { CodexLoginState, DeepSeekLoginState, HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport } from "@shared/types";
+import { AlertCircle, CheckCircle2, ChevronDown, Copy, KeyRound, LoaderCircle, PlugZap } from "lucide-react";
+import type { CodexLoginState, DeepSeekLoginState, HarnessConfiguration, HarnessProbeReport } from "@shared/types";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";
 
@@ -8,8 +8,6 @@ interface Props {
   harness: HarnessConfiguration;
   onChange: (patch: Partial<HarnessConfiguration>) => void;
   onTest: () => void;
-  onRemove?: () => void;
-  removeHint?: string;
   testing: boolean;
   /** The most recent test in this dialog, or null when it has not been run. */
   report: HarnessProbeReport | null;
@@ -33,8 +31,6 @@ interface Props {
     onCancel: () => void;
   };
 }
-
-const PROFILES: HarnessCapabilityProfile[] = ["codex", "deepseek", "generic"];
 
 /** `KEY=VALUE` per line; anything malformed is ignored rather than stored. */
 export function parseEnvText(text: string): Record<string, string> {
@@ -62,7 +58,7 @@ function formatList(values: string[] | undefined, empty: string, visible = 6): s
   return `${values.slice(0, visible).join(" · ")} +${values.length - visible}`;
 }
 
-export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, removeHint, testing, report, defaultOpen = false, compactSummary = false, codexLogin, deepseekLogin }: Props) {
+export function HarnessConnectionEditor({ harness, onChange, onTest, testing, report, defaultOpen = false, compactSummary = false, codexLogin, deepseekLogin }: Props) {
   const { t, language } = useI18n();
   const [argsText, setArgsText] = useState(harness.args.join("\n"));
   const [envText, setEnvText] = useState(formatEnvText(harness.env));
@@ -144,16 +140,6 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
         <p className="harness-connection-help">{t("harnessConnectionHelp")}</p>
 
         <div className="harness-connection-fields">
-          <label>
-            <span>{t("harnessName")}</span>
-            <input value={harness.name} maxLength={60} onChange={(event) => onChange({ name: event.target.value })} />
-          </label>
-          <label>
-            <span>{t("harnessProfile")}</span>
-            <select value={harness.capabilityProfile} onChange={(event) => onChange({ capabilityProfile: event.target.value as HarnessCapabilityProfile })}>
-              {PROFILES.map((profile) => <option key={profile} value={profile}>{t(profile === "codex" ? "harnessProfileCodex" : profile === "deepseek" ? "harnessProfileDeepSeek" : "harnessProfileGeneric")}</option>)}
-            </select>
-          </label>
           <label className="harness-connection-field-wide">
             <span>{t("harnessCommand")}</span>
             <div className="harness-field-row">
@@ -212,10 +198,6 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
             {deepseekLogin.starting ? <LoaderCircle size={14} className="spin" /> : <KeyRound size={14} />}
             {deepseekLogin.starting ? t("deepseekLoginStarting") : deepseekLogin.state?.signedIn ? t("deepseekRelogin") : t("deepseekLogin")}
           </button>}
-          {onRemove && <button className="secondary-button harness-connection-remove" type="button" onClick={onRemove} disabled={Boolean(removeHint)} title={removeHint || t("harnessRemove")}>
-            <Trash2 size={13} />{t("harnessRemove")}
-          </button>}
-          {removeHint && <small className="harness-connection-remove-hint">{removeHint}</small>}
         </div>
 
         {deepseekLogin?.starting && <p className="harness-connection-note">{t("deepseekLoginSlow")}</p>}

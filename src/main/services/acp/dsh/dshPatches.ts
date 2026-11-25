@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { HarnessConfiguration, HarnessId } from "../../../../shared/types";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
-import type { WorkspaceService } from "../../WorkspaceService";
+import type { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { StoredAgent } from "../common/HarnessRegistry";
 
 export interface DeepSeekPatchOptions {

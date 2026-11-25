@@ -1,5 +1,7 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, shell } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { createReadStream } from "node:fs";
+import { Readable } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
@@ -39,6 +41,9 @@ function cacheImageThumbnail(key: string, data: Buffer): void {
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "microlink-image",
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+}, {
+  scheme: "microlink-file",
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }]);
 
@@ -218,6 +223,53 @@ app.whenReady().then(async () => {
       console.warn("Generated image preview could not be decoded:", diagnosticError(error));
       return new Response(null, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
+  });
+  protocol.handle("microlink-file", async (request) => {
+    const url = new URL(request.url);
+    const target = url.protocol === "microlink-file:" && url.hostname === "preview"
+      ? await manager?.resolveFilePreview(url.pathname.replace(/^\//, ""))
+      : null;
+    if (!target) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+
+    const headers = new Headers({
+      "Content-Type": target.mimeType,
+      "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(target.name)}`,
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "Range",
+      "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+      "Access-Control-Expose-Headers": "Accept-Ranges, Content-Length, Content-Range",
+      "Cross-Origin-Resource-Policy": "cross-origin",
+      "X-Content-Type-Options": "nosniff"
+    });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    const rangeHeader = request.headers.get("range");
+    let start = 0;
+    let end = target.size - 1;
+    let statusCode = 200;
+    if (rangeHeader) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+      if (!match || (!match[1] && !match[2])) {
+        return new Response(null, { status: 416, headers: { ...Object.fromEntries(headers), "Content-Range": `bytes */${target.size}` } });
+      }
+      if (match[1]) {
+        start = Number(match[1]);
+        end = match[2] ? Math.min(Number(match[2]), target.size - 1) : target.size - 1;
+      } else {
+        const suffixLength = Number(match[2]);
+        start = Math.max(0, target.size - suffixLength);
+      }
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= target.size || end < start) {
+        return new Response(null, { status: 416, headers: { ...Object.fromEntries(headers), "Content-Range": `bytes */${target.size}` } });
+      }
+      statusCode = 206;
+      headers.set("Content-Range", `bytes ${start}-${end}/${target.size}`);
+    }
+    headers.set("Content-Length", String(end - start + 1));
+    if (request.method === "HEAD") return new Response(null, { status: statusCode, headers });
+    const stream = createReadStream(target.path, { start, end });
+    return new Response(Readable.toWeb(stream) as ReadableStream, { status: statusCode, headers });
   });
   manager = new AcpManager(app.getPath("userData"), (event) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.event, sanitizeEventForRenderer(event));

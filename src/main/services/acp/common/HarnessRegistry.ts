@@ -1,4 +1,4 @@
-import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport, HarnessVerification, ReasoningEffort } from "../../../../shared/types";
+import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessVerification, ReasoningEffort } from "../../../../shared/types";
 import { capabilityProfileOf, defaultCapabilitiesFor, normalizeAgentCapabilities } from "../../../../shared/agentCapabilities";
 import { defaultPromptFor } from "./agentPrompts";
 
@@ -6,18 +6,16 @@ import { defaultPromptFor } from "./agentPrompts";
 export type StoredAgent = Omit<AgentConfiguration, "configured" | "setupHint" | "harnessName" | "harnessProfile">;
 export type AgentTemplate = Omit<AgentConfiguration, "configured" | "setupHint">;
 
-export const HARNESS_ID_PATTERN = /^[a-zA-Z0-9_-]{1,40}$/;
 const AGENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const MAX_HARNESSES = 16;
 const MAX_ARGS = 40;
 const MAX_ARG_LENGTH = 4096;
 const MAX_COMMAND_LENGTH = 2048;
 const MAX_ENV_ENTRIES = 40;
 const MAX_ENV_VALUE_LENGTH = 4096;
 
-export function isHarnessId(value: unknown): value is string {
-  return typeof value === "string" && HARNESS_ID_PATTERN.test(value);
+export function isHarnessId(value: unknown): value is HarnessId {
+  return value === "codex" || value === "deepseek";
 }
 
 export function isAgentId(value: string): value is string {
@@ -80,8 +78,8 @@ export function defaultHarnessConfigurations(): HarnessConfiguration[] {
   ];
 }
 
-export function defaultProfileForHarnessId(id: string): HarnessCapabilityProfile {
-  return id === "codex" || id === "deepseek" ? id : "generic";
+export function defaultProfileForHarnessId(id: HarnessId): HarnessCapabilityProfile {
+  return id === "deepseek" ? "deepseek" : "codex";
 }
 
 export function agentTemplateForHarness(harness: HarnessConfiguration): AgentTemplate {
@@ -167,18 +165,19 @@ export function normalizeHarnessConfiguration(value: unknown): HarnessConfigurat
   if (!isHarnessId(id)) return null;
   const command = typeof candidate.command === "string" ? candidate.command.trim().slice(0, MAX_COMMAND_LENGTH) : "";
   const cwd = typeof candidate.cwd === "string" ? candidate.cwd.trim().slice(0, MAX_COMMAND_LENGTH) : "";
-  const name = typeof candidate.name === "string" && candidate.name.trim() ? candidate.name.trim().slice(0, 60) : id;
+  const defaults = defaultHarnessConfigurations().find((harness) => harness.id === id);
+  if (!defaults) return null;
   const verification = normalizeHarnessVerification(candidate.verification);
   return {
     id,
-    name,
-    description: typeof candidate.description === "string" ? candidate.description.slice(0, 1000) : "",
+    name: defaults.name,
+    description: defaults.description,
     command,
     args: normalizeArgs(candidate.args),
     cwd,
     env: normalizeEnv(candidate.env),
-    capabilityProfile: capabilityProfileOf(candidate.capabilityProfile),
-    builtIn: candidate.builtIn === true,
+    capabilityProfile: defaults.capabilityProfile,
+    builtIn: true,
     ...(verification ? { verification } : {})
   };
 }
@@ -187,7 +186,7 @@ export function normalizeHarnessList(value: unknown): HarnessConfiguration[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const result: HarnessConfiguration[] = [];
-  for (const entry of value.slice(0, MAX_HARNESSES)) {
+  for (const entry of value) {
     const harness = normalizeHarnessConfiguration(entry);
     if (!harness || seen.has(harness.id)) continue;
     seen.add(harness.id);
@@ -258,8 +257,9 @@ export function readSavedSettings(value: unknown): { harnesses: HarnessConfigura
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
     if (Array.isArray(record.harnesses)) {
-      const harnesses = normalizeHarnessList(record.harnesses);
-      return { harnesses: harnesses.length ? harnesses : defaults, legacyAgents: legacyEntriesToAgents(record) };
+      const saved = new Map(normalizeHarnessList(record.harnesses).map((harness) => [harness.id, harness]));
+      const harnesses = defaults.map((fallback) => ({ ...fallback, ...saved.get(fallback.id), id: fallback.id, name: fallback.name, description: fallback.description, capabilityProfile: fallback.capabilityProfile, builtIn: true }));
+      return { harnesses, legacyAgents: legacyEntriesToAgents(record) };
     }
     if (record.agents !== undefined) {
       const agents = legacyEntriesToAgents(record);
@@ -280,8 +280,7 @@ export function restoreAgentDefinitions(entries: unknown[], harnesses: HarnessCo
     const candidate = value as Record<string, unknown>;
     const id = typeof candidate.id === "string" ? candidate.id : "";
     if (!isAgentId(id) || seen.has(id)) continue;
-    const requestedHarness = typeof candidate.harnessId === "string" ? candidate.harnessId : "";
-    const harness = harnessById.get(requestedHarness);
+    const harness = isHarnessId(candidate.harnessId) ? harnessById.get(candidate.harnessId) : undefined;
     if (!harness) continue;
     seen.add(id);
     const base = templates.find((agent) => agent.id === id) ?? agentTemplateForHarness(harness);

@@ -86,6 +86,22 @@ const LEGACY_STORAGE_KEYS = {
 export const DEFAULT_WORKSPACE_ID = "default-workspace";
 export const DEFAULT_USER_PROFILE: UserProfile = { name: "本机用户", avatar: "" };
 
+export function workspaceFolderKey(folder: string): string {
+  const normalized = folder.replace(/[\\/]+$/, "").replace(/\\/g, "/");
+  return /^(?:[a-zA-Z]:\/|\/\/)/.test(normalized) ? normalized.toLowerCase() : normalized;
+}
+
+export function uniqueWorkspaceFolders(folders: string[]): string[] {
+  const seen = new Set<string>();
+  return folders.filter((folder) => {
+    if (typeof folder !== "string" || !folder) return false;
+    const key = workspaceFolderKey(folder);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function agentName(id: AgentId | undefined, agents: AgentConfiguration[] = []): string {
   if (!id) return "Agent";
   return agents.find((agent) => agent.id === id)?.name ?? AGENT_NAME[id] ?? id;
@@ -142,6 +158,7 @@ export function loadWorkspaces(): ProjectWorkspace[] {
       .map((workspace) => ({
         ...workspace,
         description: typeof workspace.description === "string" ? workspace.description : "",
+        folders: uniqueWorkspaceFolders(workspace.folders.filter((folder): folder is string => typeof folder === "string")),
         memberAgentIds: Array.isArray(workspace.memberAgentIds) ? workspace.memberAgentIds.filter((id): id is AgentId => typeof id === "string") : undefined
       }));
   } catch {
@@ -152,7 +169,7 @@ export function loadWorkspaces(): ProjectWorkspace[] {
 
 export function createWorkspace(name: string, folders: string[] = [], id: string = crypto.randomUUID(), description = "", memberAgentIds: AgentId[] = []): ProjectWorkspace {
   const now = Date.now();
-  return { id, name: name.trim() || "新工作空间", description: description.trim(), folders: [...new Set(folders)], memberAgentIds: [...new Set(memberAgentIds)], createdAt: now, updatedAt: now };
+  return { id, name: name.trim() || "新工作空间", description: description.trim(), folders: uniqueWorkspaceFolders(folders), memberAgentIds: [...new Set(memberAgentIds)], createdAt: now, updatedAt: now };
 }
 
 export function workspaceNameFromPath(folder: string): string {
