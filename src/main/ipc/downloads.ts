@@ -1,5 +1,4 @@
 import { app, ipcMain, shell, type Session } from "electron";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync, type WriteStream } from "node:fs";
 import path from "node:path";
@@ -55,12 +54,7 @@ export class DownloadManager {
     this.publish();
   }
 
-  /**
-   * Asks the already-running Explorer to reveal the file. This goes through the
-   * shell's folder-and-select call, so MicroLink never starts an Explorer process
-   * itself; that is what a normal browser does and what avoids the permission
-   * error a Low-integrity process gets when it tries to start one.
-   */
+  /** Ask the operating system's native file manager to reveal the file. */
   showInFolder(id: string): string | null {
     const transfer = this.transfers.get(id);
     if (!transfer?.path) return null;
@@ -69,15 +63,7 @@ export class DownloadManager {
       return null;
     }
     const target = transfer.path;
-    // Explorer only accepts /select,<path> as a single argument. A normal
-    // (medium-integrity) app gets the folder opened and the file selected here.
-    try {
-      const child = spawn("explorer.exe", ["/select," + target], { detached: true, stdio: "ignore", windowsHide: true });
-      child.once("error", () => shell.showItemInFolder(target));
-      child.unref();
-    } catch {
-      shell.showItemInFolder(target);
-    }
+    shell.showItemInFolder(target);
     return target;
   }
 
@@ -217,9 +203,12 @@ function closeStream(stream: WriteStream): Promise<void> {
   });
 }
 
-/** Windows forbids these characters in a file name. */
+/** Keep names valid on every filesystem without rewriting valid POSIX names. */
 function safeFileName(value: string): string {
-  const name = path.basename(value || "download").replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim();
+  const invalidCharacters = process.platform === "win32"
+    ? /[<>:"/\\|?*\x00-\x1f]/g
+    : /[/\x00-\x1f]/g;
+  const name = path.basename(value || "download").replace(invalidCharacters, "_").trim();
   return name.slice(0, 180) || "download";
 }
 

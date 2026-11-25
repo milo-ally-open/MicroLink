@@ -7,6 +7,7 @@ import { AcpManager } from "./services/acp/AcpManager";
 import { DownloadManager, registerDownloadHandlers } from "./ipc/downloads";
 import { registerIpcHandlers } from "./ipc/registerHandlers";
 import { sanitizeEventForRenderer } from "./ipc/sanitizeEvent";
+import { diagnosticError } from "./utils/diagnosticLog";
 import { IPC } from "../shared/ipc";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
@@ -129,11 +130,11 @@ function createWindow(): void {
     recoveryResetTimer = setTimeout(() => { rendererRecoveryAttempts = 0; }, 30_000);
   });
   window.webContents.on("did-fail-load", (_event, code, description) => {
-    console.error("Renderer load failed:", code, description);
+    console.error("Renderer load failed:", code, diagnosticError(new Error(description)));
     window.show();
   });
   window.webContents.on("render-process-gone", (_event, details) => {
-    console.error("Renderer process exited:", details);
+    console.error("Renderer process exited:", diagnosticError(new Error(JSON.stringify(details))));
     if (rendererRecoveryAttempts >= 2 || window.isDestroyed()) return;
     rendererRecoveryAttempts += 1;
     setTimeout(() => {
@@ -162,12 +163,12 @@ function createWindow(): void {
 
   if (process.env.ELECTRON_RENDERER_URL) {
     void window.loadURL(process.env.ELECTRON_RENDERER_URL).catch((error: unknown) => {
-      console.error("Could not load the Electron renderer:", error);
+      console.error("Could not load the Electron renderer:", diagnosticError(error));
       if (!window.isDestroyed()) window.show();
     });
   } else {
     void window.loadFile(path.join(currentDirectory, "../renderer/index.html")).catch((error: unknown) => {
-      console.error("Could not load the Electron renderer:", error);
+      console.error("Could not load the Electron renderer:", diagnosticError(error));
       if (!window.isDestroyed()) window.show();
     });
   }
@@ -214,7 +215,7 @@ app.whenReady().then(async () => {
         }
       });
     } catch (error) {
-      console.warn("Generated image preview could not be decoded:", error instanceof Error ? error.message : String(error));
+      console.warn("Generated image preview could not be decoded:", diagnosticError(error));
       return new Response(null, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
   });
@@ -235,7 +236,7 @@ app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 }).catch((error: unknown) => {
-  console.error("MicroLink startup failed:", error);
+  console.error("MicroLink startup failed:", diagnosticError(error));
   app.quit();
 });
 

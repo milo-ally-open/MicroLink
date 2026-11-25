@@ -12,7 +12,7 @@ React renderer
             ├─ WorkspaceService (workspace file boundaries)
             └─ AcpManager
                  ├─ HarnessRegistry (Harness 配置、迁移、默认 Agent 模板)
-                 ├─ launchCommand (外部命令解析、Windows 启动器、环境变量)
+                 ├─ launchCommand (跨平台命令解析、Windows 启动器、系统 PATH 补充)
                  ├─ 外部 ACP 服务进程（stdio JSON-RPC）
                  ├─ AgentCommunicationServer (local MCP)
                  └─ HarnessUsageService (可选厂商用量适配器)
@@ -100,8 +100,9 @@ renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、�
 - `src/main/services/acp/common/`：通用 ACP 实现，不依赖具体厂商——`AcpConnection.ts`（单 Agent ACP 会话）、`HarnessRegistry.ts`（配置校验与默认模板）、`HarnessProbe.ts`（连通测试）、`harnessEnvironment.ts`（子进程环境装配）、`extensionInventory.ts`（扩展清单）、`AgentCommunicationServer.ts`（本机 `list_agents`、`send_message`）、`AgentAuthenticationManager.ts`、`agentPrompts.ts`，以及三类可复用服务：`imagePreviews.ts`（`microlink-image://` 令牌与工作区路径校验）、`attachmentUploads.ts`（分块上传）、`loginProcess.ts`（登录子进程的启动与结束）。
 - `src/main/services/acp/codex/`、`src/main/services/acp/dsh/`：厂商相关逻辑。Codex 的设备码解析与登录流程在 `codex/codexLogin.ts`、`CodexLoginService.ts`，其环境与清单在 `codexEnvironment.ts`、`codexInventory.ts`；dsh 的 `DSH_HOME`、网页登录、补丁与环境在 `dsh/` 下同名职责的文件中。
 - `src/main/services/usage/HarnessUsageService.ts`：按 Harness 分派的用量门面；具体适配器在 `usage/codex/CodexUsageAdapter.ts` 与 `usage/dsh/DeepSeekUsageAdapter.ts`。
-- `src/main/utils/launchCommand.ts`：外部命令解析、Windows `.cmd` 启动器、PATH 与环境变量合并。
+- `src/main/utils/launchCommand.ts`：跨平台外部命令解析、Windows `.cmd`/`.bat` 启动器、系统 PATH 补充与环境变量合并。
+- `src/main/utils/terminateProcessTree.ts`：Windows 通过 `taskkill` 结束服务进程树；macOS/Linux 通过独立 POSIX 进程组结束进程树。
 - `src/shared/agentCapabilities.ts`：能力默认项、规范化和可用能力定义。
 - `src/renderer/src/hooks/useHarnessLogin.ts`：Codex / DeepSeek 两种登录流程共用的状态轮询 hook，差异只体现在各自的 adapter 上。
 - `src/renderer/src/i18n.tsx`：界面翻译字典。
-- `electron-builder.config.mjs`、`scripts/package-win.ps1`：Windows x64 打包配置与运行时准备。
+- `electron-builder.config.mjs` 与 `scripts/{win,mac,linux}/package.mjs`：分别构建 Windows NSIS、macOS DMG、Linux AppImage/DEB；产物按系统写入 `release/{win,mac,linux}/`。Windows 包随附固定 Node 运行时；macOS/Linux 包使用系统兼容 Node，除非构建前已准备平台匹配的 `build/app-runtime/bin/node`。

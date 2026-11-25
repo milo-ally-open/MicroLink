@@ -6,14 +6,18 @@ MicroLink 是一款本机运行的 Electron 桌面应用，用工作空间组织
 
 ## 开始使用
 
-要求 Windows、macOS 或 Linux 开发环境，以及 Node.js **24.22.3+、26.13.1+ 或更高主版本**。以 `node` 启动的 Harness 需要兼容的 Node.js；直接以可执行文件启动的 Harness 使用它自带的运行时。Windows 开发启动器会优先从用户 PATH 选择兼容版本。
+支持 Windows、macOS、Linux 开发环境，以及 Node.js **24.22.3+、26.13.1+ 或更高主版本**。以 `node` 启动的 Harness 需要兼容的 Node.js；直接以可执行文件启动的 Harness 使用它自带的运行时。桌面应用会补充搜索常见的系统级路径和 Node 版本管理器路径。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Harness 的启动命令来自应用内配置：`node` 会解析到兼容的 Node 运行时，其他命令按绝对路径或 PATH 查找；Windows 的 `.cmd`/`.bat` 启动器通过 `cmd.exe` 执行。命令找不到时，Agent 状态会给出具体原因。配置模型、设置迁移和启动解析可用 `npm run check:harness` 验证。
+Windows PowerShell 5.1 如果拦截 `npm.ps1`，请使用 `npm.cmd ci` 和 `npm.cmd run dev`。在 Windows、macOS、Linux 或 WSL 中都要用对应系统安装依赖；不要让多个系统共用同一个 `node_modules`。
+
+Windows 开发启动由 `scripts/win/dev.mjs` 完成：先显示 MicroLink 权限确认，再显示系统 UAC。确认后，它会临时提升项目 `node_modules` 中可执行文件的完整性级别，使 Electron 和随项目提供的 Harness 进程可以继承提升后的权限；开发进程退出时会恢复原有级别。不会修改工作区文件夹权限。外部工具仍可能受各自的 Windows 完整性级别限制。请只对可信的工作区和 Harness 配置使用开发版。
+
+Harness 的启动命令来自应用内配置：`node` 会解析到兼容的 Node 运行时，其他命令按绝对路径或 PATH 查找；Windows 的 `.cmd`/`.bat` 启动器通过 `cmd.exe` 执行。命令找不到时，Agent 状态会给出具体原因。
 
 更多首次配置、数据目录和故障排查说明见[从零启动与验收](docs/RUNBOOK.md)。
 
@@ -37,13 +41,22 @@ npm run build      # 类型检查并构建应用资源
 npm start          # 预览已构建资源
 ```
 
+PowerShell 5.1 可把以上命令中的 `npm` 换成 `npm.cmd`。
+
 Windows x64 安装包：
 
 ```powershell
-npm run package:win
+npm.cmd run package:win
 ```
 
-脚本会从已安装的 Codex Primary Runtime 中查找兼容 Node.js，用它生成随安装包分发的运行时；未安装该 Runtime 的构建机暂时不能直接使用此打包脚本。产物写入 `release/`。macOS 和 Linux 尚无对应打包脚本。
+Windows 打包入口为 `scripts/win/package.mjs`，固定下载并校验 Node.js 24.22.3，再构建安装包；产物写入 `release/win/`。macOS 和 Linux 使用原生构建主机：
+
+```sh
+npm run package:mac    # macOS DMG → release/mac/
+npm run package:linux  # Linux AppImage 与 DEB → release/linux/
+```
+
+macOS/Linux 打包会在本机调用 electron-builder；macOS 签名与公证由构建机上的 Apple 证书和环境变量决定。若没有打包随附的 Node 运行时，应用会从系统 PATH 和常见 Node 版本管理器目录查找兼容的 Node.js。平台差异、先决条件和当前验证边界见[平台兼容说明](docs/PLATFORM-COMPATIBILITY.md)。
 
 ## 数据与隐私边界
 
@@ -65,7 +78,7 @@ src/
   renderer/   React 界面、组件、国际化和样式
   shared/     主进程与界面共用的数据类型及能力定义
 docs/         使用、架构和发布准备文档
-scripts/      开发启动和 Windows 打包脚本
+scripts/      开发启动和各平台打包入口
 ```
 
 更多进程边界、数据流和能力配置规则见[架构说明](docs/ARCHITECTURE.md)。

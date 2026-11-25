@@ -10,6 +10,7 @@ import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/a
 import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
 import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
+import { diagnosticError } from "../../utils/diagnosticLog";
 import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
 import { resolveHarnessDshHome, resolveUserDshHome } from "./dsh/dshHome";
 import { AcpConnection } from "./common/AcpConnection";
@@ -175,7 +176,7 @@ export class AcpManager {
         savedSettings = legacy;
         savedWorkspace = typeof legacy.workspace === "string" ? legacy.workspace : "";
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("Could not migrate legacy MicroLink settings:", error);
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("Could not migrate legacy MicroLink settings:", diagnosticError(error));
       }
     }
     if (savedWorkspace && existsSync(savedWorkspace)) {
@@ -213,7 +214,7 @@ export class AcpManager {
     try {
       await mkdir(dshHome, { recursive: true });
     } catch (error) {
-      console.warn("Could not create the DeepSeek Harness data directory:", error);
+      console.warn("Could not create the DeepSeek Harness data directory:", diagnosticError(error));
       return;
     }
     if (dshHome !== this.defaultDshHomePath) return;
@@ -228,7 +229,7 @@ export class AcpManager {
       await copyFile(source, target);
       console.info("Imported DeepSeek Harness credentials into the MicroLink data directory.");
     } catch (error) {
-      console.warn("Could not import DeepSeek Harness credentials:", error);
+      console.warn("Could not import DeepSeek Harness credentials:", diagnosticError(error));
     }
   }
 
@@ -403,7 +404,7 @@ export class AcpManager {
       if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (profile === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
       if (update.permission !== undefined) {
         const permission = update.permission;
-        if (!permission || !["read-only", "workspace-write", "danger-full-access"].includes(permission.mode)) throw new Error("Agent 权限模式无效。");
+        if (!permission || !["read-only", "workspace-write", "danger-full-access"].includes(permission.mode) || (permission.codexMode !== undefined && !["ask", "auto", "full"].includes(permission.codexMode))) throw new Error("Agent 权限模式无效。");
         if (!Array.isArray(permission.readOnlyFolders) || permission.readOnlyFolders.length > 32 ||
           permission.readOnlyFolders.some((folder) => typeof folder !== "string" || !folder.trim() || folder.length > 4096)) {
           throw new Error("Agent 只读目录配置无效。");

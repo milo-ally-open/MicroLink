@@ -1,13 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { AgentCapabilitySettings, ReasoningEffort } from "../../../../shared/types";
+import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/types";
 
 /** The per-Agent settings Codex turns into its own environment. */
 export interface CodexEnvironmentAgent {
   model?: string;
   reasoningEffort?: ReasoningEffort;
   capabilities?: AgentCapabilitySettings;
+  permission?: AgentPermissionProfile;
 }
 
 /**
@@ -20,6 +21,12 @@ export function applyCodexEnvironment(environment: NodeJS.ProcessEnv, agent: Cod
   environment.TEMP = environment.TEMP || paths.tempPath;
   environment.TMP = environment.TMP || paths.tempPath;
   environment.TMPDIR = environment.TMPDIR || paths.tempPath;
+
+  // codex-acp reads INITIAL_AGENT_MODE when creating each ACP session. Its
+  // workspace-write/read-only modes use on-request approval; full access maps
+  // to the adapter's explicitly unrestricted mode.
+  const codexMode = agent?.permission?.codexMode ?? (agent?.permission?.mode === "danger-full-access" ? "full" : "ask");
+  environment.INITIAL_AGENT_MODE = codexMode === "auto" ? "agent" : codexMode === "full" ? "agent-full-access" : "workspace-write";
 
   const model = (agent?.model ?? "").trim();
   const reasoningEffort = agent?.reasoningEffort ?? "";

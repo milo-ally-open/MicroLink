@@ -1,9 +1,10 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import type {
   AgentCapabilitiesReport, HarnessConfiguration, HarnessProbeErrorCode, HarnessProbeReport
 } from "../../../../shared/types";
-import { buildLaunchCommand, isWindows, type LaunchCommand } from "../../../utils/launchCommand";
+import { buildLaunchCommand, type LaunchCommand } from "../../../utils/launchCommand";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 
 /**
  * How long a single "test connection" may take. The probe launches the same
@@ -215,21 +216,10 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
     settleAll(new ProbeTimeoutError("超时"));
   }, timeoutMs);
 
-  /** cmd.exe shims leave the real adapter running, so the whole tree is killed. */
+  /** Stop the service process and any descendants it launched. */
   const terminate = () => {
     if (!child) return;
-    const pid = child.pid;
-    if (isWindows() && pid) {
-      try {
-        spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `taskkill /pid ${pid} /T /F`], {
-          windowsHide: true,
-          stdio: "ignore",
-          timeout: 5000
-        });
-      } catch { /* the process may already be gone */ }
-    }
-    try { child.stdin.end(); } catch { /* already closed */ }
-    try { child.kill(); } catch { /* already closed */ }
+    terminateProcessTree(child);
   };
 
   let phase: "launch" | "initialize" | "session" = "launch";
@@ -241,6 +231,7 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
       windowsHide: true,
       windowsVerbatimArguments: launch.windowsVerbatimArguments,
       shell: false,
+      detached: process.platform !== "win32",
       stdio: ["pipe", "pipe", "pipe"]
     });
 

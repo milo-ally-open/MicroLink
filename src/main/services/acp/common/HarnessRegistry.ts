@@ -32,7 +32,7 @@ export function isCodexReasoningEffort(value: string): boolean {
   return value === "" || value === "low" || value === "medium" || value === "high" || value === "xhigh";
 }
 
-export const DEFAULT_AGENT_PERMISSION: AgentPermissionProfile = { mode: "workspace-write", readOnlyFolders: [] };
+export const DEFAULT_AGENT_PERMISSION: AgentPermissionProfile = { mode: "workspace-write", codexMode: "ask", readOnlyFolders: [] };
 
 const PERMISSION_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
 
@@ -46,7 +46,10 @@ export function normalizeAgentPermission(value: unknown): AgentPermissionProfile
   const readOnlyFolders = Array.isArray(candidate.readOnlyFolders)
     ? [...new Set(candidate.readOnlyFolders.filter((entry): entry is string => typeof entry === "string" && entry.length > 0 && entry.length <= 4096))].slice(0, 32)
     : [];
-  return { mode, readOnlyFolders };
+  const codexMode = candidate.codexMode === "ask" || candidate.codexMode === "auto" || candidate.codexMode === "full"
+    ? candidate.codexMode
+    : mode === "danger-full-access" ? "full" : "ask";
+  return { mode, codexMode, readOnlyFolders };
 }
 
 /** Built-in Harnesses ship as configuration only; their CLIs are installed separately. */

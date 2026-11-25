@@ -774,7 +774,8 @@ function AppContent({ language }: { language: AppLanguage }) {
         agents: freshStatus.agents.map((agent) => ({
           id: agent.id,
           name: agent.name,
-          mode: agent.permission.mode,
+          mode: agent.harnessProfile === "codex" ? `codex-${agent.permission.codexMode ?? "ask"}` : agent.permission.mode,
+          profile: agent.harnessProfile,
           readOnlyFolders: [...agent.permission.readOnlyFolders]
         }))
       };
@@ -826,17 +827,17 @@ function AppContent({ language }: { language: AppLanguage }) {
     toast(successMessage);
   }
 
-  async function setAgentPermission(agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") {
+  async function setAgentPermission(agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access" | "codex-ask" | "codex-auto" | "codex-full") {
     if (!status) return;
     const updates: AgentUpdate[] = status.agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({
       id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission
     }));
     const target = updates.find((update) => update.id === agentId);
     if (!target) return;
-    target.permission = {
-      mode,
-      readOnlyFolders: [...(status.agents.find((agent) => agent.id === agentId)?.permission.readOnlyFolders ?? [])]
-    };
+    const current = status.agents.find((agent) => agent.id === agentId)?.permission;
+    target.permission = mode.startsWith("codex-")
+      ? { ...(current ?? { mode: "workspace-write", readOnlyFolders: [] }), codexMode: mode.slice(6) as "ask" | "auto" | "full" }
+      : { ...(current ?? { mode: "workspace-write", readOnlyFolders: [] }), mode: mode as "read-only" | "workspace-write" | "danger-full-access" };
     await saveAgents(updates);
   }
 

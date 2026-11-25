@@ -3,6 +3,7 @@ import { createInterface } from "node:readline";
 import path from "node:path";
 import type { HarnessUsageSnapshot, HarnessUsageWindow } from "../../../../shared/types";
 import type { NodeRuntime } from "../../../utils/nodeRuntime";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 
 type JsonRpcResponse = { id?: number; result?: unknown; error?: { message?: string } };
 
@@ -35,6 +36,7 @@ export class CodexUsageAdapter {
         cwd: this.appRoot,
         env: { ...process.env, CODEX_HOME: this.codexHomePath, TEMP: this.tempPath, TMP: this.tempPath, TMPDIR: this.tempPath },
         stdio: ["pipe", "pipe", "pipe"],
+        detached: process.platform !== "win32",
         windowsHide: true
       });
 
@@ -103,8 +105,7 @@ export class CodexUsageAdapter {
       return { harnessId: "codex", status: "error", checkedAt: Date.now() };
     } finally {
       if (child) {
-        child.stdin.end();
-        child.kill();
+        terminateProcessTree(child);
       }
       for (const request of pending.values()) clearTimeout(request.timer);
       pending.clear();

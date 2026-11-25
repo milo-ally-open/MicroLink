@@ -42,7 +42,7 @@
 
 - 用户必须自己安装兼容版本 Node（npm 安装 Harness 本来也需要）；
 - 旧版迁移下来的 `node + 绝对路径` 配置需要用户改成 `.cmd` 或系统 Node；
-- 需要更新 `scripts/package-win.ps1` 与 `electron-builder.config.mjs` 的 `extraResources`。
+- 需要更新 `scripts/win/package.mjs` 与 `electron-builder.config.mjs` 的 `extraResources`。
 
 ## 前置条件
 
@@ -57,9 +57,9 @@
 
 - [ ] 用量面板改为解析外部 Codex（第 1 节）。
 - [ ] 决定 dsh 补丁去留（第 2 节），并同步 `electron-builder.config.mjs` 的 `extraResources` 与 `AcpManager` 的路径。
-- [ ] 决定是否移除随包 Node（第 3 节），同步 `package-win.ps1`、`asarUnpack`/`extraResources` 与错误文案。
+- [ ] 决定是否移除随包 Node（第 3 节），同步 `scripts/win/package.mjs`、`asarUnpack`/`extraResources` 与错误文案。
 - [ ] 从 `package.json` 删除 `@agentclientprotocol/codex-acp`、`@deepseek-ai/dsh`、`@openai/codex`，重新生成锁文件。
-- [ ] `npm ci` 后运行 `npm run check:harness`、`check:acp`、`check:probe`、`npm run build`。
+- [ ] `npm ci` 后运行 `npm run typecheck`、`npm run build`，并完成干净 Windows 用户环境的安装验收。
 - [ ] `npm run package:win`，记录安装包体积与 SHA-256，与当前版本对比。
 - [ ] 在干净用户环境完成安装、首次启动、配置、测试连接、发消息、卸载验收。
 - [ ] 更新 `RUNBOOK.md`（外部依赖、Node 要求）与 `RELEASE_CHECKLIST.md`。

@@ -7,6 +7,7 @@ import { declareSessionScope, type DeclaredSessionScope } from "../../../../shar
 import { PermissionService } from "../../PermissionService";
 import { WorkspaceService } from "../../WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 import { McpServerService, type McpAgentRegistration } from "../../mcp/McpServerService";
 import { resolveAgentPrompt } from "./agentPrompts";
 
@@ -175,7 +176,7 @@ export class AcpConnection {
 
   private resetFailedAttempt(): void {
     this.intentionalClose = true;
-    this.child?.kill();
+    if (this.child) terminateProcessTree(this.child);
     this.child = null;
     this.sessionId = null;
     this.busy = false;
@@ -208,6 +209,7 @@ export class AcpConnection {
       windowsHide: true,
       windowsVerbatimArguments: this.launch.windowsVerbatimArguments,
       shell: false,
+      detached: process.platform !== "win32",
       stdio: ["pipe", "pipe", "pipe"]
     });
     this.child = child;
@@ -281,7 +283,7 @@ export class AcpConnection {
     } catch (error) {
       this.releaseCommunicationRegistration();
       this.fail(error instanceof Error ? error : new Error(String(error)));
-      this.child?.kill();
+      if (this.child) terminateProcessTree(this.child);
       throw error;
     }
   }
@@ -571,7 +573,7 @@ export class AcpConnection {
       pending.reject(new Error("Agent 连接已关闭。"));
     }
     this.pending.clear();
-    this.child?.kill();
+    if (this.child) terminateProcessTree(this.child);
     this.child = null;
     this.sessionId = null;
     this.busy = false;

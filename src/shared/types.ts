@@ -159,6 +159,8 @@ export type AgentConnectionState = "offline" | "connecting" | "online" | "busy" 
 export interface AgentPermissionProfile {
   /** Mirrors dsh's `DSH_PERMISSION_MODE`: read-only, workspace-write, danger-full-access. */
   mode: "read-only" | "workspace-write" | "danger-full-access";
+  /** Codex ACP exposes review presets separately from DSH permission presets. */
+  codexMode?: "ask" | "auto" | "full";
   /** Workspace folders excluded from dsh's writable roots and from MicroLink's own writes. */
   readOnlyFolders: string[];
 }

@@ -5,20 +5,24 @@
 ## 运行条件
 
 - Node.js **24.22.3+、26.13.1+ 或更高主版本**。DeepSeek Harness 需要兼容版本。
-- 项目使用 `package-lock.json` 锁定依赖。第一次安装或重新创建 `node_modules` 时运行 `npm ci`。
+- 项目使用 `package-lock.json` 锁定依赖。第一次安装或重新创建 `node_modules` 时运行 `npm.cmd ci`（Windows PowerShell 5.1 请使用 `npm.cmd`，避免执行策略拦截 `npm.ps1`）。
 - Windows 开发启动器会从用户 PATH 和当前进程 PATH 里选择兼容 Node；以启动日志的 `Using compatible Node.js ...` 为准。
 
 ## 启动开发版
 
 ```powershell
 Set-Location E:\workspace\MicroLink
-npm ci
-npm run dev
+npm.cmd ci
+npm.cmd run dev
 ```
 
-依赖已安装时可略过 `npm ci`。启动器会运行 `scripts/dev.mjs`，设置 Electron 默认 GPU 配置并把默认开发数据放到项目根目录 `.dev-microlink-data/`。开发态由 electron-vite 加载源码，不需要先构建。启动日志应依次出现兼容 Node 版本（如果找到）、`MicroLink Electron main ready.`、`MicroLink Agent services ready.` 和 `MicroLink window created.`。
+依赖已安装时可略过 `npm.cmd ci`。Windows 开发启动集中在 `scripts/win/dev.mjs`：先显示权限确认，再请求 Windows UAC；确认后以管理员权限运行开发版。为避免 Electron 与打包在依赖中的 Harness 可执行文件被 Windows 降回 Low Integrity，脚本会临时提高项目 `node_modules` 中低/中完整性级别的 `.exe`，并在退出时恢复原级别。工作区文件夹权限不会被改动。由这些程序启动的 Agent 可以写入该账户原本有权限修改的文件；外部工具仍可能受自身的 Windows 完整性级别限制。开发态由 electron-vite 加载源码，不需要先构建。启动日志应依次出现兼容 Node 版本（如果找到）、`MicroLink Electron main ready.`、`MicroLink Agent services ready.` 和 `MicroLink window created.`。
 
 若希望把开发数据放在其他目录，可在启动前设置 `MICROLINK_DEV_USER_DATA` 环境变量。请确保该路径只供开发使用，并避免将其中数据提交到版本控制。
+
+### 开发版权限
+
+`npm.cmd run dev` 每次都会先显示 MicroLink 权限确认框，点击「是」后再显示 Windows UAC。拒绝任一确认都不会启动开发版。开发应用以管理员身份运行，可能修改此账户可访问的文件，并非仅限当前工作区；只在你信任当前打开的工作区和 Harness 配置时继续。正常退出开发服务器或关闭提升后的控制台时会恢复可执行文件标签，脚本内的隐藏恢复器负责处理控制台意外关闭。如果系统在开发进程运行期间重启，下次启动开发版时会先恢复上次保存的标签状态。开发时请在提升后的控制台按 `Ctrl+C` 停止服务。
 
 ## 首次配置
 
@@ -76,9 +80,9 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 
 要将开发版恢复为首次启动状态：
 
-1. 关闭 MicroLink，并等待 `npm run dev` 退出。
+1. 关闭 MicroLink，并等待 `npm.cmd run dev` 退出。
 2. 备份后删除 `.dev-microlink-data/`。
-3. 再次运行 `npm run dev`。工作区、会话和应用配置会重新初始化，隔离的 Codex Home 需要重新登录；`dsh-home/` 会被重建，DeepSeek Harness 凭据会从 `~/.dsh` 重新复制一次。
+3. 再次运行 `npm.cmd run dev`。工作区、会话和应用配置会重新初始化，隔离的 Codex Home 需要重新登录；`dsh-home/` 会被重建，DeepSeek Harness 凭据会从 `~/.dsh` 重新复制一次。
 
 不要删除 `%USERPROFILE%\.codex`、DeepSeek Harness 用户配置、工作区文件夹或源代码来重置开发版。附件不会因清理 MicroLink 数据目录而自动删除。
 
@@ -87,31 +91,23 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 ## 常见问题
 
 - **DeepSeek 提示 Node 不兼容**：确认兼容 Node 在用户 PATH 中，重新打开终端，检查启动日志中的实际版本。
-- **窗口没有出现或开发启动失败**：从 PowerShell 运行 `npm run dev` 并检查首个错误。Renderer 加载错误、服务启动错误会写到终端。
+- **窗口没有出现或开发启动失败**：从 PowerShell 运行 `npm.cmd run dev` 并检查首个错误。Renderer 加载错误、服务启动错误会写到终端。
 - **Codex 登录页空白或停留在安全验证页**：确认右侧「浏览器」标签页已打开且网络可达 `auth.openai.com`；该标签页使用独立的登录会话，可在页面里刷新。若页面被安全策略拦截，请稍后再试。
 - **模型列表为空**：确认相应 Harness 可启动、账户状态有效，然后在该 Harness 的模型设置中刷新列表。手动填写模型 ID 仅适用于服务端接受该 ID 的情况。
 - **Agent 能力清单为空或只读**：清单来自 Harness 当前运行配置和可读取目录；不支持逐项隔离的能力会保持只读，MicroLink 不会为服务端不存在的控制接口伪造开关。
 - **用量不可用**：Codex 5 小时/7 天窗口需要 ChatGPT 账户登录，API Key 登录没有这类 ChatGPT 订阅窗口。DeepSeek 用量面板查询的是 DeepSeek API 账户余额，需要单独保存 API Key；它不读取 Harness 的浏览器登录凭据。
 - **图片预览不显示**：预览通过临时令牌和本地流式读取提供，不会把完整图片 Base64 放入 IPC。确认 Codex 生成图片位于隔离 Home 的 `generated_images/` 中，且图片小于 20 MB。
-- **内嵌浏览器下载失败，或总是存到「文档/MicroLink Downloads」**：下载由主进程用 webview 的会话重新请求后写盘，优先写系统「下载」文件夹。若 MicroLink 以较低完整性级别运行（例如开发沙箱），而「下载」文件夹的完整性标签更高，系统会拒绝写入，界面会退回可写目录并在下载气泡里说明原因。在受控开发环境可以用 `npm run fix:downloads`（需要提升权限的终端）把该目录的强制标签调到 Low，再重试；撤销用 `icacls "$env:USERPROFILE\Downloads" /setintegritylevel (OI)(CI)Medium`。
+- **内嵌浏览器下载失败，或总是存到「文档/MicroLink Downloads」**：下载由主进程用 webview 的会话重新请求后写盘，优先写系统「下载」文件夹。若系统拒绝写入，界面会退回可写目录并在下载气泡里说明原因；请确认当前账户对目标目录有写入权限。
 - **聊天记录或工作区似乎恢复**：检查当前运行实例的数据目录。开发和打包版数据相互独立；若从旧目录迁移，新旧目录都保留，清理旧目录前先确认当前数据库。
 
 ## 构建
 
 ```powershell
-npm run typecheck
-npm run build
-npm start
+npm.cmd run typecheck
+npm.cmd run build
+npm.cmd start
 ```
 
-`npm run build` 会先执行 TypeScript 静态检查，再生成 `dist/`。`npm start` 预览已构建的应用资源。Windows x64 安装包按顺序执行 `npm ci`、`npm run package:win`：脚本下载固定版本 Node.js 24.22.3 并校验官方 SHA-256，使用锁定的 electron-builder 和依赖锁文件打包。产物、SHA-256 校验文件和构建信息清单放在 `release/`。细节和发布前检查见[发布准备清单](RELEASE_CHECKLIST.md)。
-
-不启动 Electron 的检查：
-
-```powershell
-npm run check:harness   # Harness 配置、迁移、启动解析
-npm run check:acp       # 会话作用域、启动重试、客户端写入授权、设备码登录
-npm run check:probe     # 连通测试的成功与各类失败（假 ACP 服务）
-```
+`npm.cmd run build` 会先执行 TypeScript 静态检查，再生成 `dist/`。`npm.cmd start` 预览已构建的应用资源。Windows x64 安装包按顺序执行 `npm.cmd ci`、`npm.cmd run package:win`：单文件脚本 `scripts/win/package.mjs` 下载固定版本 Node.js 24.22.3 并校验官方 SHA-256，使用锁定的 electron-builder 和依赖锁文件打包。产物、SHA-256 校验文件和构建信息清单放在 `release/win/`。细节和发布前检查见[发布准备清单](RELEASE_CHECKLIST.md)。
 
 移除随包 Harness CLI、进一步缩小安装包的步骤和前置条件见[Harness 外部化与安装包瘦身](HARNESS-ROLLOUT.md)。

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import type { HarnessConfiguration } from "../../shared/types";
 
 /**
@@ -138,21 +138,83 @@ export function buildLaunchCommand(
   return { launch: { command: executablePath, args: [...harness.args] }, executablePath, error: "" };
 }
 
-/** Directories a GUI-launched app does not always inherit from the user's shell. */
+function directoriesUnder(parent: string, suffix: string): string[] {
+  try {
+    return readdirSync(parent, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join(parent, entry.name, suffix));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * GUI launches often omit shell-initialized PATH entries. Add common package
+ * manager locations on each OS while keeping the user's explicit PATH first.
+ */
 export function defaultPathDirectories(): string[] {
-  if (!isWindows()) return [];
-  const home = process.env.USERPROFILE ?? process.env.HOME ?? "";
-  const appData = process.env.APPDATA ?? (home ? path.join(home, "AppData", "Roaming") : "");
-  const localAppData = process.env.LOCALAPPDATA ?? (home ? path.join(home, "AppData", "Local") : "");
-  const programFiles = process.env.ProgramFiles ?? "C:\\Program Files";
-  const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
+  const home = isWindows()
+    ? process.env.USERPROFILE ?? process.env.HOME ?? ""
+    : process.env.HOME ?? process.env.USERPROFILE ?? "";
+  if (isWindows()) {
+    const appData = process.env.APPDATA ?? (home ? path.join(home, "AppData", "Roaming") : "");
+    const localAppData = process.env.LOCALAPPDATA ?? (home ? path.join(home, "AppData", "Local") : "");
+    const programFiles = process.env.ProgramFiles ?? "C:\\Program Files";
+    const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
+    const voltaHome = process.env.VOLTA_HOME ?? (localAppData ? path.join(localAppData, "Volta") : "");
+    return [
+      appData ? path.join(appData, "npm") : "",
+      localAppData ? path.join(localAppData, "Programs", "nodejs") : "",
+      process.env.NVM_SYMLINK ?? "",
+      process.env.NVM_HOME ?? "",
+      voltaHome ? path.join(voltaHome, "bin") : "",
+      localAppData ? path.join(localAppData, "pnpm") : "",
+      home ? path.join(home, "scoop", "shims") : "",
+      home ? path.join(home, "scoop", "apps", "nodejs", "current") : "",
+      path.join(programFiles, "nodejs"),
+      path.join(windowsRoot, "System32"),
+      windowsRoot
+    ].filter(Boolean);
+  }
+
+  if (!home) return [];
+  const common = [
+    path.join(home, ".local", "bin"),
+    path.join(home, ".npm-global", "bin"),
+    path.join(home, ".volta", "bin"),
+    path.join(home, ".asdf", "shims"),
+    path.join(home, ".local", "share", "mise", "shims"),
+    path.join(home, ".bun", "bin"),
+    path.join(home, ".nvm", "current", "bin"),
+    ...directoriesUnder(path.join(home, ".nvm", "versions", "node"), "bin"),
+    ...directoriesUnder(path.join(home, ".local", "share", "fnm", "node-versions"), path.join("installation", "bin"))
+  ];
+
+  if (process.platform === "darwin") {
+    return [
+      ...common,
+      path.join(home, "Library", "pnpm"),
+      ...directoriesUnder(path.join(home, "Library", "Application Support", "fnm", "node-versions"), path.join("installation", "bin")),
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      "/usr/bin",
+      "/bin",
+      "/usr/sbin",
+      "/sbin"
+    ];
+  }
+
   return [
-    appData ? path.join(appData, "npm") : "",
-    localAppData ? path.join(localAppData, "Programs", "nodejs") : "",
-    path.join(programFiles, "nodejs"),
-    path.join(windowsRoot, "System32"),
-    windowsRoot
-  ].filter(Boolean);
+    ...common,
+    path.join(home, "bin"),
+    path.join(home, ".local", "share", "pnpm"),
+    "/usr/local/sbin",
+    "/usr/local/bin",
+    "/usr/sbin",
+    "/usr/bin",
+    "/sbin",
+    "/bin"
+  ];
 }
 
 function splitPathValue(value: string | undefined): string[] {

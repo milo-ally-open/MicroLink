@@ -2,6 +2,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { app } from "electron";
+import { defaultPathDirectories } from "./launchCommand";
 
 export interface NodeRuntime {
   path: string;
@@ -31,10 +32,10 @@ export function findNodeRuntime(): NodeRuntime | null {
   const candidates = [
     ...(process.env.MICROLINK_NODE_RUNTIME ? [process.env.MICROLINK_NODE_RUNTIME] : []),
     ...(app.isPackaged ? [bundledRuntime] : []),
-    ...(process.env.PATH ?? "")
-    .split(path.delimiter)
-    .filter(Boolean)
-    .map((directory) => path.join(directory, binary))
+    ...[
+      ...(process.env.PATH ?? process.env.Path ?? "").split(path.delimiter),
+      ...defaultPathDirectories()
+    ].filter(Boolean).map((directory) => path.join(directory, binary))
   ];
 
   if (process.platform === "win32") {

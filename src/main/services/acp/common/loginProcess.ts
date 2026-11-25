@@ -1,5 +1,6 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import type { LaunchCommand } from "../../../utils/launchCommand";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 
 /** Spawns a Harness CLI whose stdout announces the sign-in instructions. */
 export function spawnLoginProcess(launch: LaunchCommand, options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcessWithoutNullStreams {
@@ -9,6 +10,7 @@ export function spawnLoginProcess(launch: LaunchCommand, options: { cwd: string;
     windowsHide: true,
     windowsVerbatimArguments: launch.windowsVerbatimArguments,
     shell: false,
+    detached: process.platform !== "win32",
     stdio: ["pipe", "pipe", "pipe"]
   });
 }
@@ -22,20 +24,8 @@ export function captureStderrTail(child: ChildProcessWithoutNullStreams, limit =
 }
 
 /**
- * Ends a sign-in CLI and its children. On Windows a `.cmd` shim runs through
- * `cmd.exe`, so only the process tree can be trusted to be gone.
+ * Ends a sign-in CLI and its children on Windows and POSIX systems.
  */
 export function terminateLoginProcess(child: ChildProcessWithoutNullStreams): void {
-  const pid = child.pid;
-  if (process.platform === "win32" && pid) {
-    try {
-      spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `taskkill /pid ${pid} /T /F`], {
-        windowsHide: true,
-        stdio: "ignore",
-        timeout: 5000
-      });
-    } catch { /* the process may already be gone */ }
-  }
-  try { child.stdin.end(); } catch { /* already closed */ }
-  try { child.kill(); } catch { /* already closed */ }
+  terminateProcessTree(child);
 }

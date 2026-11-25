@@ -133,8 +133,7 @@ MicroLink 作为 ACP 客户端，工作区可能包含多个本地文件夹。�
 
 自动检查：
 
-- `check:harness`：能力解析、`additionalDirectories` 门控、策略默认值。
-- `check:acp`：审批来源标注、会话级授权的状态机。
+- 相关权限行为在实现后通过类型检查与手动验收确认。
 
 手工验收（dsh）：
 

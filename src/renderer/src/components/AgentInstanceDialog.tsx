@@ -88,7 +88,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     setInstructions(sourceAgent.instructions);
     setAvatar(mode === "edit" ? sourceAgent.avatar ?? "" : "");
     setCapabilities(sourceAgent.capabilities ?? defaultCapabilitiesFor(sourceAgent.harnessProfile));
-    setPermission(sourceAgent.permission ?? { mode: "workspace-write", readOnlyFolders: [] });
+    setPermission(sourceAgent.permission ?? { mode: "workspace-write", codexMode: "ask", readOnlyFolders: [] });
     setAvatarError("");
     setError("");
     modelCatalogRequest.current += 1;
@@ -182,9 +182,11 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
               <div><span className="section-eyebrow">{t("permissionHeading")}</span><h3 id={`permission-section-${sourceAgent.id}`}>{t("permissionHeading")}</h3><p>{t("permissionModeHelp")}</p></div>
             </div>
             <div className="permission-scope-picker" role="group" aria-label={t("permissionScopeLabel")}>
-              {(["read-only", "workspace-write", "danger-full-access"] as const).map((mode) => <button key={mode} type="button" className={permission.mode === mode ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, mode }))}>{t(mode === "read-only" ? "permissionModeReadOnly" : mode === "workspace-write" ? "permissionModeWorkspace" : "permissionModeFull")}</button>)}
+              {(sourceAgent.harnessProfile === "codex"
+                ? (["ask", "auto", "full"] as const).map((mode) => <button key={mode} type="button" className={(permission.codexMode ?? "ask") === mode ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, codexMode: mode }))}>{t(mode === "ask" ? "codexPermissionAsk" : mode === "auto" ? "codexPermissionAuto" : "codexPermissionFull")}</button>)
+                : (["read-only", "workspace-write", "danger-full-access"] as const).map((mode) => <button key={mode} type="button" className={permission.mode === mode ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, mode }))}>{t(mode === "read-only" ? "permissionModeReadOnly" : mode === "workspace-write" ? "permissionModeWorkspace" : "permissionModeFull")}</button>))}
             </div>
-            {workspaceFolders.length > 1 && <div className="permission-readonly-list">
+            {sourceAgent.harnessProfile !== "codex" && workspaceFolders.length > 1 && <div className="permission-readonly-list">
               <small>{t("permissionReadOnlyLabel")}</small>
               {workspaceFolders.map((folder) => <label key={folder} className="permission-readonly-option">
                 <input type="checkbox" checked={permission.readOnlyFolders.includes(folder)} disabled={permission.mode !== "workspace-write"} onChange={(event) => {

@@ -20,7 +20,7 @@ interface Props {
   onEditAgent: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
   onStartCommunication: () => Promise<Extract<SlashCommandResult, { command: "mcp" }>>;
-  onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") => Promise<void>;
+  onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access" | "codex-ask" | "codex-auto" | "codex-full") => Promise<void>;
 }
 
 const MAX_ATTACHMENTS = 10;
@@ -38,7 +38,7 @@ export type SlashHarnessAgent = Pick<AgentConfiguration, "id" | "harnessId" | "n
 export type SlashCommandResult =
   | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
-  | { command: "permission"; agents: Array<{ id: AgentId; name: string; mode: "read-only" | "workspace-write" | "danger-full-access"; readOnlyFolders: string[] }> }
+  | { command: "permission"; agents: Array<{ id: AgentId; name: string; profile: HarnessCapabilityProfile; mode: "read-only" | "workspace-write" | "danger-full-access" | "codex-ask" | "codex-auto" | "codex-full"; readOnlyFolders: string[] }> }
   | { command: "mcp"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
 interface SlashCommandPanelState {
   command: SlashCommandName;
@@ -422,7 +422,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
   onAgentClick: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
   onStartCommunication: () => void;
-  onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") => Promise<void>;
+  onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access" | "codex-ask" | "codex-auto" | "codex-full") => Promise<void>;
 }) {
   const { t } = useI18n();
   const title = panel.command === "harness" ? t("slashHarnessTitle") : panel.command === "agents" ? t("slashAgentsTitle") : panel.command === "permission" ? t("slashPermissionTitle") : t("communication");
@@ -457,10 +457,10 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
         <div className="slash-harness-groups">
           {result.agents.map((agent) => <section className="slash-harness-group" key={agent.id}>
             <header>
-              <span className="slash-harness-title"><b>{agent.name}</b><small>{t("permissionReadOnlyCount", { count: agent.readOnlyFolders.length })}</small></span>
+              <span className="slash-harness-title"><b>{agent.name}</b><small>{agent.profile === "codex" ? t(agent.mode === "codex-auto" ? "codexPermissionAuto" : agent.mode === "codex-full" ? "codexPermissionFull" : "codexPermissionAsk") : t("permissionReadOnlyCount", { count: agent.readOnlyFolders.length })}</small></span>
             </header>
             <div className="permission-mode-row">
-              {PERMISSION_MODES.map((mode) => <button key={mode} type="button" className={agent.mode === mode ? "selected" : ""} onClick={() => void onSetAgentPermission(agent.id, mode)}>{t(PERMISSION_MODE_KEYS[mode])}</button>)}
+              {(agent.profile === "codex" ? (["codex-ask", "codex-auto", "codex-full"] as const).map((mode) => <button key={mode} type="button" className={agent.mode === mode ? "selected" : ""} onClick={() => void onSetAgentPermission(agent.id, mode)}>{t(mode === "codex-ask" ? "codexPermissionAsk" : mode === "codex-auto" ? "codexPermissionAuto" : "codexPermissionFull")}</button>) : PERMISSION_MODES.map((mode) => <button key={mode} type="button" className={agent.mode === mode ? "selected" : ""} onClick={() => void onSetAgentPermission(agent.id, mode)}>{t(PERMISSION_MODE_KEYS[mode])}</button>))}
             </div>
           </section>)}
           <p className="slash-permission-note">{t("permissionHarnessNote")}</p>
