@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, PlugZap, X } from "lucide-react";
 import type { HarnessConfiguration, HarnessId, HarnessProbeReport } from "@shared/types";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
+import { useHarnessAuthentication } from "../hooks/useHarnessAuthentication";
 import { readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 
@@ -33,6 +34,9 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
   const [testingId, setTestingId] = useState<HarnessId | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Codex may need a sign-in before its models work, so the same Harness-level
+  // login is available during first-run setup.
+  const authentication = useHarnessAuthentication({ open, agents: [] });
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +44,7 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
     setReports({});
     setTestingId(null);
     setError("");
+    authentication.resetAuthentication();
     // The draft is seeded once per opening; live status updates must not
     // overwrite what the user is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -98,6 +103,12 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
             onTest={() => void test(harness)}
             testing={testingId === harness.id}
             report={reports[harness.id] ?? null}
+            onAuthenticate={() => void authentication.authenticate(harness.id)}
+            authenticating={authentication.authenticatingHarnessId === harness.id}
+            authenticationUrl={authentication.authenticationUrl?.harnessId === harness.id ? authentication.authenticationUrl : null}
+            authenticationBrowserError={authentication.authenticationBrowserError}
+            onBrowserError={authentication.setAuthenticationBrowserError}
+            authenticationError={authentication.authenticationError?.harnessId === harness.id ? authentication.authenticationError.message : ""}
           />)}
           {error && <div className="form-error">{error}</div>}
         </div>

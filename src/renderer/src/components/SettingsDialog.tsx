@@ -7,6 +7,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
 import { ReasoningEffortField } from "./ReasoningEffortField";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
+import { useHarnessAuthentication } from "../hooks/useHarnessAuthentication";
 import { harnessName, readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 
@@ -39,12 +40,6 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [modelLookups, setModelLookups] = useState<Partial<Record<AgentId, ModelLookup>>>({});
-  const [authenticatingHarness, setAuthenticatingHarness] = useState<HarnessId | null>(null);
-  const [authenticationUrl, setAuthenticationUrl] = useState<{ harnessId: HarnessId; url: string; message: string } | null>(null);
-  const [authenticationBrowserError, setAuthenticationBrowserError] = useState("");
-  const [authenticationError, setAuthenticationError] = useState<{ harnessId: HarnessId; message: string } | null>(null);
-  const statusRef = useRef(status);
-  statusRef.current = status;
   const modelLookupRequests = useRef<Partial<Record<AgentId, number>>>({});
   const modelLookupState = useRef<Partial<Record<AgentId, ModelLookup>>>({});
   const modelLookupInflight = useRef(new Map<string, Promise<void>>());
@@ -83,43 +78,23 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
   };
 
   /** Harness-level OAuth: the sign-in state lives in the Harness home. */
-  const authenticate = async (harness: HarnessConfiguration) => {
-    setAuthenticatingHarness(harness.id);
-    setAuthenticationUrl(null);
-    setAuthenticationBrowserError("");
-    setAuthenticationError(null);
-    let authenticated = false;
-    try {
-      await window.microlink.authenticateHarness(harness.id);
-      authenticated = true;
-    } catch (reason) {
-      setAuthenticationError({ harnessId: harness.id, message: readableIpcError(reason) });
-    } finally {
-      setAuthenticatingHarness(null);
-      setAuthenticationUrl(null);
-    }
-    if (authenticated) {
+  const {
+    authenticatingHarnessId,
+    authenticationUrl,
+    authenticationBrowserError,
+    authenticationError,
+    setAuthenticationBrowserError,
+    authenticate,
+    resetAuthentication
+  } = useHarnessAuthentication({
+    open,
+    agents: status?.agents ?? [],
+    onAuthenticated: (harnessId) => {
       for (const agent of agents) {
-        if (agent.harnessId === harness.id && agent.configured) void loadModels(agent, agent.model, true);
+        if (agent.harnessId === harnessId && agent.configured) void loadModels(agent, agent.model, true);
       }
     }
-  };
-
-  useEffect(() => {
-    if (!open) {
-      setAuthenticationUrl(null);
-      return;
-    }
-    return window.microlink.onEvent((event) => {
-      if (event.type !== "auth_url") return;
-      // Harness-level sign-in carries its Harness; older per-Agent events fall
-      // back to the Agent's Harness so the URL still lands in the right panel.
-      const harnessId = event.harnessId ?? statusRef.current?.agents.find((agent) => agent.id === event.agentId)?.harnessId;
-      if (!harnessId) return;
-      setAuthenticationUrl({ harnessId, url: event.url, message: event.message });
-      setAuthenticationBrowserError(event.browserError || "");
-    });
-  }, [open]);
+  });
 
   const agentConfigurationKey = JSON.stringify((status?.agents ?? []).map(({ id, harnessId, harnessName, harnessProfile, name, role, description, instructions, avatar, configured, model, reasoningEffort }) => ({ id, harnessId, harnessName, harnessProfile, name, role, description, instructions, avatar, configured, model, reasoningEffort })));
 
@@ -146,10 +121,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     setHarnesses((status?.harnesses ?? []).map(cloneHarness));
     setTestReports({});
     setTestingHarnessId(null);
-    setAuthenticatingHarness(null);
-    setAuthenticationUrl(null);
-    setAuthenticationError(null);
-    setAuthenticationBrowserError("");
+    resetAuthentication();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, harnessId]);
 
@@ -270,8 +242,8 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
                   report={testReports[harness.id] ?? null}
                   onRemove={harnessId === null ? () => removeHarness(harness.id) : undefined}
                   removeHint={removeHint}
-                  onAuthenticate={() => void authenticate(harness)}
-                  authenticating={authenticatingHarness === harness.id}
+                  onAuthenticate={() => void authenticate(harness.id)}
+                  authenticating={authenticatingHarnessId === harness.id}
                   authenticationUrl={authenticationUrl?.harnessId === harness.id ? authenticationUrl : null}
                   authenticationBrowserError={authenticationBrowserError}
                   onBrowserError={setAuthenticationBrowserError}
