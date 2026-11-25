@@ -108,6 +108,8 @@ npm start
 
 ```powershell
 npm run check:harness   # Harness 配置、迁移、启动解析
-npm run check:acp       # 会话作用域、启动重试、客户端写入授权
+npm run check:acp       # 会话作用域、启动重试、客户端写入授权、设备码登录
 npm run check:probe     # 连通测试的成功与各类失败（假 ACP 服务）
 ```
+
+移除随包 Harness CLI、进一步缩小安装包的步骤和前置条件见[Harness 外部化与安装包瘦身](HARNESS-ROLLOUT.md)。
