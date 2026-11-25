@@ -1,0 +1,89 @@
+# MicroLink 架构说明
+
+## 运行结构
+
+MicroLink 由 Electron 主进程、preload bridge 和 React renderer 组成。主进程拥有文件系统、进程启动、SQLite 和 Harness 连接权限；renderer 通过 `contextBridge` 暴露的窄 API 请求操作。BrowserWindow 开启 `contextIsolation` 与 sandbox，并关闭 `nodeIntegration`。
+
+```text
+React renderer
+  └─ window.microlink (preload API)
+       └─ validated IPC handlers
+            ├─ AppDatabase (SQLite)
+            ├─ WorkspaceService (workspace file boundaries)
+            └─ AcpManager
+                 ├─ Codex ACP adapter → Codex CLI
+                 ├─ DeepSeek Harness ACP profile
+                 ├─ AgentCommunicationServer (local MCP)
+                 └─ HarnessUsageService (direct account usage queries)
+       └─ microlink-image protocol → Sharp thumbnail pipeline
+```
+
+## 数据归属
+
+| 数据 | 持久化位置 | 说明 |
+| --- | --- | --- |
+| 工作空间、会话、消息、个人资料、界面语言 | `microlink.sqlite3` | SQLite 数据库位于应用 user data 目录 |
+| Harness、Agent、模型、推理档位、提示词和能力选择 | SQLite 的 `acp_agent_settings` | 首次启动时可从旧 `settings.json` 导入 |
+| Codex 登录与隔离配置 | 应用数据目录下的 `codex-home/` | 与用户全局 Codex Home 分离 |
+| DeepSeek Harness 登录配置 | Harness 管理的用户配置目录 | 运行手册以 `%USERPROFILE%\.dsh` 为 Windows 示例 |
+| 聊天附件 | 工作区 `.microlink/attachments/` | 消息中保存文件路径和元数据；离开应用数据库生命周期 |
+| 生成图像预览 | Codex 运行数据与应用可访问的图像文件 | 主进程验证隔离 Home 下的文件，为预览签发短期随机令牌；自定义安全协议按需流式读取文件，不跨 IPC 传输 Base64 图片 |
+| DeepSeek 用量 API Key | 加密文件 deepseek-usage-api-key.enc | Electron safeStorage 加密，不进入 SQLite、日志或 renderer 持久存储 |
+| 运行时、缓存、临时文件 | 应用 user data 目录 | 可重建数据，不应放入版本控制 |
+
+开发版默认使用 `.dev-microlink-data/`，打包版使用系统用户数据目录中的 `MicroLink/`。旧版应用数据只在目标数据库尚不存在时迁移复制；旧文件会保留。工作区附件不会随应用数据库迁移、重置或卸载自动清理。
+
+## Harness、Agent 与会话
+
+- Harness 代表外部 Agent 服务实现；目前内置 Codex 与 DeepSeek Harness。
+- Agent 是 Harness 下可配置的具体实例。实例保存名称、角色、简介、提示词、头像、模型、推理档位和能力选项。
+- 工作空间维护该空间的成员；会话参与者来自用户在工作空间中选择的 Agent 成员。对话消息发给参与者，`@` 可指定具体 Agent。
+- 删除工作空间只会移除 MicroLink 中的工作空间记录和视图，不会删除关联文件夹或其中的用户文件。
+- 删除会话会从 SQLite 中删除会话及其消息记录；这不会删除工作区附件目录中的文件。
+- Agent 会话按需启动。Harness 的认证、审批、隔离和沙箱规则仍由 Harness 控制。
+- Codex OAuth 在系统外部浏览器完成；应用仅负责启动登录和接收认证结果。
+
+## Tools、MCP、Skills、Plugins
+
+能力配置属于单个 Agent，分类名称固定为 **Tools、MCP、Skills、Plugins**。预设模式启用 Harness 预设能力；自定义模式仅开放当前集成能逐项控制的能力。
+
+- Codex 原生工具由 Codex 自己管理。MicroLink 不伪造 ACP 没有提供的逐工具开关。
+- Codex 的 MCP、Skills 和 Plugins 清单从隔离 Codex Home 的配置或目录读取；若未配置或无法读取，界面展示来源状态和空清单。
+- DeepSeek Harness 的 ACP 能力受其 profile 和运行时策略约束。应用能读取 profile 暴露的 MCP/插件信息；某些 Skills 或插件无法逐 Agent 隔离时按只读信息展示，不提供误导性的开关。
+- MicroLink 自己的 Agent 通信服务作为 MCP server 注册，不计入 Harness 原生 Tools。其工具为 `list_agents` 和 `send_message`。
+- 能力变更对新建的 Harness 会话生效。Harness 的安全审批和沙箱始终优先。
+
+## 账户用量
+
+用量只在 /harness 面板或 Harness 设置打开期间读取，每 30 秒轮询一次，窗口重新获得焦点时立即刷新；不写入 SQLite，也不保存历史。
+
+- Codex 通过随应用安装的 @openai/codex 启动 Codex App Server，并调用 account/read 与 account/rateLimits/read。界面只显示官方返回的 300 分钟和 10080 分钟窗口。ChatGPT 账户限额依赖 ChatGPT 登录；API Key 登录不提供 ChatGPT 订阅窗口。
+- DeepSeek 通过官方 GET https://api.deepseek.com/user/balance 查询 API 账户余额。用户需单独提供 API Key；这不是 DeepSeek Harness ACP 或其浏览器 OAuth 账户额度，且 MicroLink 不读取或解密 Harness 凭据。
+- 两个请求均由主进程发起，不将认证令牌发送到 renderer。DeepSeek API Key 使用 Electron safeStorage 加密，并可在设置中删除。
+
+## 消息、附件与协作
+
+主进程根据 IPC 请求验证工作区、Agent、附件数量和文件路径。工作区关联文件夹中第一个目录作为 Harness 会话工作目录，其余目录也属于该会话的授权访问范围。写入操作通过应用权限流程处理。
+
+附件在工作区内生成副本；消息保留附件路径，因此后续 Agent 可以通过自己的文件工具读取同一文件。图片预览与路径信息分开呈现：路径对人类界面可隐藏，但仍随提示传给 Agent。单条消息的附件数量、单文件和总大小上限由服务端验证。
+
+附件不经单个大型 Base64 IPC 请求上传。renderer 分段读取文件并按顺序发送有大小上限的二进制块；主进程校验总长度、顺序和工作区边界后再写入附件文件。Codex 生成图像则沿用 generated_images 文件路径：主进程在 IPC 前裁剪工具事件中的内嵌图片数据，生成短期令牌，通过自定义协议流送 Sharp 转换的 1600 px WebP 缩略图。缩略图只进入有字节数与条目数上限的内存缓存；复制按钮让主进程从原文件写入 PNG 剪贴板，因此复制不损失原图像素。
+
+通信 MCP 使用本机回环地址。每个 Agent 会话按配置注册通信工具；`send_message` 的正文直接交给目标 Agent，不额外复制成一条聊天消息，避免重复消耗上下文。目标 Agent 可按需启动，协作消息回复写入共享会话。转发跳数有上限以避免循环。
+
+## 国际化与界面
+
+renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、日语和英语。添加界面文案时应同时补齐三种语言，避免页面混用语言。用户选择的语言保存在 SQLite。
+
+## 主要代码入口
+
+- `src/main/index.ts`：Electron 启动、user data 路径、主窗口生命周期。
+- `src/main/ipc/`：renderer 可调用的 IPC handler。
+- `src/main/services/AppDatabase.ts`：SQLite schema 与持久化。
+- `src/main/services/WorkspaceService.ts`：工作区关联路径和文件访问边界。
+- `src/main/services/acp/AcpManager.ts`：Harness 配置、扩展清单、Agent 启动与 prompt 路由。
+- `src/main/services/acp/AcpConnection.ts`：单 Agent ACP 会话和通信 MCP 注册。
+- `src/main/services/acp/AgentCommunicationServer.ts`：本机 `list_agents`、`send_message` 服务。
+- `src/shared/agentCapabilities.ts`：能力默认项、规范化和可用能力定义。
+- `src/renderer/src/i18n.tsx`：界面翻译字典。
+- `electron-builder.config.mjs`、`scripts/package-win.ps1`：Windows x64 打包配置与运行时准备。

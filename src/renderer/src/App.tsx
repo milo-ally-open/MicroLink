@@ -1,0 +1,1049 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
+import { AgentRail } from "./components/AgentRail";
+import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
+import { AppSidebar } from "./components/AppSidebar";
+import { ChatHeader } from "./components/ChatHeader";
+import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
+import { MessageList } from "./components/MessageList";
+import { PermissionDialog } from "./components/PermissionDialog";
+import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
+import { SettingsDialog } from "./components/SettingsDialog";
+import { StartupSplash } from "./components/StartupSplash";
+import { Toast } from "./components/Toast";
+import { UserProfileDialog } from "./components/UserProfileDialog";
+import { WorkspaceDialog } from "./components/WorkspaceDialog";
+import { I18nProvider, useI18n } from "./i18n";
+import {
+  agentName, clearLegacyApplicationStorage, compactToolOutput, createConversation, createSharedContext, createWorkspace, DEFAULT_WORKSPACE_ID, HARNESS_NAME, loadConversations, loadUserProfile, loadWorkspaces, readLegacyLanguage, readableContent, workspaceNameFromPath
+} from "./model";
+import type { ChatMessage, Conversation, PlanItem, ProjectWorkspace, UserProfile } from "./model";
+
+const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
+
+export function App() {
+  const [language, setLanguage] = useState<AppLanguage>("zh-CN");
+  return <I18nProvider language={language} setLanguage={setLanguage}><AppContent language={language} /></I18nProvider>;
+}
+
+function AppContent({ language }: { language: AppLanguage }) {
+  const { t, setLanguage } = useI18n();
+  const [workspaces, setWorkspaces] = useState<ProjectWorkspace[]>(loadWorkspaces);
+  const workspacesRef = useRef(workspaces);
+  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
+  const [activeId, setActiveId] = useState(conversations[0]?.id ?? "");
+  const activeWorkspaceIdRef = useRef(conversations[0]?.workspaceId ?? DEFAULT_WORKSPACE_ID);
+  const [status, setStatus] = useState<RuntimeStatus | null>(null);
+  const statusRef = useRef<RuntimeStatus | null>(null);
+  const agentCreationWorkspaceRef = useRef<string | null>(null);
+  const [plans, setPlans] = useState<Record<AgentId, PlanItem[]>>(EMPTY_PLANS);
+  const [userProfile, setUserProfile] = useState<UserProfile>(loadUserProfile);
+  const [agentDialogHarnessId, setAgentDialogHarnessId] = useState<HarnessId | null>(null);
+  const [editingAgentId, setEditingAgentId] = useState<AgentId | null>(null);
+  const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
+  const [firstSendAnimationRoomId, setFirstSendAnimationRoomId] = useState<string | null>(null);
+  const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
+  const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("microlink.theme", "tongpin.theme") === "dark" ? "dark" : "light");
+  const [zoomLevel, setZoomLevel] = useState(loadZoomLevel);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(() => loadPanelWidth("microlink.sidebar-width", "tongpin.sidebar-width", 248, 200, 420));
+  const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("microlink.inspector-width", "tongpin.inspector-width", 286, 240, 460));
+  const [toastMessage, setToastMessage] = useState("");
+  const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
+  const [runtimeError, setRuntimeError] = useState("");
+  const [dataHydrated, setDataHydrated] = useState(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  const activeConversation = useMemo(
+    () => conversations.find((room) => room.id === activeId) ?? conversations[0],
+    [conversations, activeId]
+  );
+  const activeWorkspace = workspaces.find((workspace) => workspace.id === activeConversation?.workspaceId) ?? workspaces[0] ?? null;
+  const displayProfile = useMemo(() => ({
+    ...userProfile,
+    name: ["本机用户", "Local user", "ローカルユーザー"].includes(userProfile.name) ? t("localUser") : userProfile.name
+  }), [userProfile, t]);
+  const activePermission = permissions[0] ?? null;
+  const busyAgents = useMemo(() => {
+    if (!activeConversation || !status) return [];
+    return status.agents.filter((agent) => status.live[agent.id]?.sessions.some((session) => session.roomId === activeConversation.id && session.status === "busy")).map((agent) => agent.id);
+  }, [activeConversation, status]);
+
+  const toast = useCallback((message: string) => setToastMessage(message), []);
+
+  const updateConversation = useCallback((id: string, update: (room: Conversation) => Conversation) => {
+    setConversations((current) => current.map((room) => room.id === id ? update(room) : room));
+  }, []);
+
+  function settleAgentActivityMessages(roomId: string, agentId: AgentId, state: "completed" | "failed" | "cancelled") {
+    updateConversation(roomId, (room) => ({
+      ...room,
+      messages: room.messages.map((message) => {
+        if (message.agentId !== agentId) return message;
+        if (message.kind === "assistant" && message.state === "streaming") return { ...message, state: state === "failed" ? "error" : "complete" };
+        if (message.kind === "activity" && isActivityInProgress(message)) return { ...message, state };
+        return message;
+      }),
+      updatedAt: Date.now()
+    }));
+  }
+
+  const persistSnapshot = useCallback((snapshot: PersistedAppData): Promise<void> => {
+    const task = saveQueue.current.then(() => window.microlink.saveAppData(snapshot));
+    saveQueue.current = task.catch((error: unknown) => {
+      setRuntimeError(t("databaseSaveError", { error: error instanceof Error ? error.message : String(error) }));
+    });
+    return task;
+  }, [t]);
+
+  useEffect(() => {
+    let disposed = false;
+    const hydrate = async () => {
+      try {
+        const stored = await window.microlink.loadAppData();
+        const data: PersistedAppData = stored ?? {
+          workspaces: loadWorkspaces(),
+          conversations: loadConversations(),
+          userProfile: loadUserProfile(),
+          language: readLegacyLanguage()
+        };
+        let restoredWorkspaces = Array.isArray(data.workspaces) ? data.workspaces as ProjectWorkspace[] : [];
+        let restoredConversations = Array.isArray(data.conversations) && data.conversations.length ? data.conversations as Conversation[] : [createConversation(DEFAULT_WORKSPACE_ID)];
+        if (!restoredWorkspaces.length && statusRef.current) {
+          restoredWorkspaces = [createWorkspace(workspaceNameFromPath(statusRef.current.workspace), [statusRef.current.workspace], DEFAULT_WORKSPACE_ID)];
+        }
+        if (restoredWorkspaces.length) {
+          const workspaceIds = new Set(restoredWorkspaces.map((workspace) => workspace.id));
+          restoredConversations = restoredConversations.map((room) => workspaceIds.has(room.workspaceId) ? room : { ...room, workspaceId: restoredWorkspaces[0].id });
+        }
+        const restoredProfile = data.userProfile && typeof data.userProfile.name === "string" ? data.userProfile : loadUserProfile();
+        if (!stored) {
+          await window.microlink.saveAppData({ ...data, workspaces: restoredWorkspaces, conversations: restoredConversations, userProfile: restoredProfile });
+          clearLegacyApplicationStorage();
+        }
+        if (disposed) return;
+        workspacesRef.current = restoredWorkspaces;
+        setWorkspaces(restoredWorkspaces);
+        setConversations(restoredConversations);
+        setActiveId(restoredConversations[0]?.id ?? "");
+        activeWorkspaceIdRef.current = restoredConversations[0]?.workspaceId ?? restoredWorkspaces[0]?.id ?? DEFAULT_WORKSPACE_ID;
+        setUserProfile(restoredProfile);
+        setLanguage(data.language === "ja" || data.language === "en" ? data.language : "zh-CN");
+        setDataHydrated(true);
+      } catch (error) {
+        if (disposed) return;
+        setRuntimeError(t("databaseLoadError", { error: error instanceof Error ? error.message : String(error) }));
+        setDataHydrated(true);
+      }
+    };
+    void hydrate();
+    return () => { disposed = true; };
+  }, [setLanguage]);
+
+  useEffect(() => {
+    workspacesRef.current = workspaces;
+  }, [workspaces]);
+
+  useEffect(() => {
+    if (!dataHydrated) return;
+    const snapshot: PersistedAppData = { workspaces, conversations, userProfile, language };
+    void persistSnapshot(snapshot).catch(() => undefined);
+  }, [conversations, workspaces, userProfile, language, dataHydrated, persistSnapshot]);
+
+  useEffect(() => {
+    localStorage.setItem("microlink.theme", theme);
+  }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem("microlink.zoom-level", String(zoomLevel));
+    window.microlink?.setZoomLevel(zoomLevel);
+  }, [zoomLevel]);
+
+  useEffect(() => { localStorage.setItem("microlink.sidebar-width", String(sidebarWidth)); }, [sidebarWidth]);
+  useEffect(() => { localStorage.setItem("microlink.inspector-width", String(inspectorWidth)); }, [inspectorWidth]);
+
+  useEffect(() => {
+    const fitPanelWidths = () => {
+      const viewportWidth = window.innerWidth;
+      const leftVisible = sidebarOpen && viewportWidth > 760;
+      const rightVisible = inspectorOpen && viewportWidth > 980;
+      if (leftVisible) {
+        const maxLeft = viewportWidth - (rightVisible ? inspectorWidth + 6 : 0) - 6 - 520;
+        setSidebarWidth((width) => Math.min(width, Math.max(200, maxLeft)));
+      }
+      if (rightVisible) {
+        const maxRight = viewportWidth - (leftVisible ? sidebarWidth + 6 : 0) - 6 - 520;
+        setInspectorWidth((width) => Math.min(width, Math.max(240, maxRight)));
+      }
+    };
+    fitPanelWidths();
+    window.addEventListener("resize", fitPanelWidths);
+    return () => window.removeEventListener("resize", fitPanelWidths);
+  }, [sidebarOpen, inspectorOpen, sidebarWidth, inspectorWidth]);
+
+  useEffect(() => {
+    let disposed = false;
+    if (!window.microlink) {
+      setRuntimeError(t("electronRequired"));
+      return;
+    }
+    window.microlink.getStatus().then((value) => {
+      if (disposed) return;
+      statusRef.current = value;
+      setStatus(value);
+      const known = workspacesRef.current;
+      setConversations((current) => current.map((room) => {
+        if (room.messages.length > 0 || room.agentIds.length > 0) return room;
+        const workspace = known.find((item) => item.id === room.workspaceId) ?? known[0];
+        return { ...room, agentIds: value.agents.filter((agent) => agent.configured && (!workspace?.memberAgentIds || workspace.memberAgentIds.includes(agent.id))).map((agent) => agent.id) };
+      }));
+      if (!known.length) {
+        const seeded = createWorkspace(workspaceNameFromPath(value.workspace), [value.workspace], DEFAULT_WORKSPACE_ID, "", value.agents.map((agent) => agent.id));
+        workspacesRef.current = [seeded];
+        setWorkspaces([seeded]);
+        activeWorkspaceIdRef.current = seeded.id;
+        setConversations((current) => current.map((room) => ({ ...room, workspaceId: seeded.id })));
+      } else {
+        const ids = new Set(known.map((workspace) => workspace.id));
+        setConversations((current) => current.map((room) => ids.has(room.workspaceId) ? room : { ...room, workspaceId: known[0].id }));
+      }
+    }).catch((error: unknown) => {
+      if (!disposed) setRuntimeError(error instanceof Error ? error.message : String(error));
+    });
+    const unsubscribe = window.microlink.onEvent((event) => handleRuntimeEvent(event));
+    return () => { disposed = true; unsubscribe(); };
+    // Event handling uses the current React setters and is registered once per window lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(""), 2600);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const command = event.ctrlKey || event.metaKey;
+      if (command && (event.key === "+" || event.key === "=" || event.code === "NumpadAdd")) {
+        event.preventDefault();
+        setZoomLevel((current) => Math.min(4, current + 0.5));
+        return;
+      }
+      if (command && (event.key === "-" || event.code === "NumpadSubtract")) {
+        event.preventDefault();
+        setZoomLevel((current) => Math.max(-4, current - 0.5));
+        return;
+      }
+      if (command && event.key === "0") {
+        event.preventDefault();
+        setZoomLevel(0);
+        return;
+      }
+      if (command && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        createNewConversation();
+      }
+      if (event.key === "Escape") {
+        if (activePermission) answerPermission(activePermission, rejectOption(activePermission));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activePermission]);
+
+  function handleRuntimeEvent(event: AcpEvent) {
+    if (event.type === "auth_url") return;
+    if (event.type === "permission_request") {
+      setPermissions((current) => [...current, event]);
+      return;
+    }
+    if (event.type === "agent_status") {
+      setStatus((current) => {
+        if (!current) return current;
+        const previous = current.live[event.agentId];
+        const sessions = previous.sessions.filter((session) => session.roomId !== event.roomId);
+        sessions.push({ roomId: event.roomId, status: event.status });
+        const allStatuses = sessions.map((session) => session.status);
+        const state = allStatuses.includes("busy") ? "busy" : allStatuses.includes("online") ? "online" : allStatuses.includes("connecting") ? "connecting" : allStatuses.includes("error") ? "error" : "offline";
+        return { ...current, live: { ...current.live, [event.agentId]: { ...previous, state, sessions } } };
+      });
+      if (event.status === "online") settleAgentActivityMessages(event.roomId, event.agentId, "completed");
+      else if (event.status === "offline" || event.status === "error" || event.status === "connecting") settleAgentActivityMessages(event.roomId, event.agentId, "failed");
+      return;
+    }
+    if (event.type === "session_update") {
+      handleSessionUpdate(event.roomId, event.agentId, event.update);
+      return;
+    }
+    if (event.type === "turn_complete") {
+      setStatus((current) => {
+        if (!current) return current;
+        const previous = current.live[event.agentId];
+        const sessions = previous.sessions.map((session) => session.roomId === event.roomId ? { ...session, status: "online" as const } : session);
+        const state = sessions.some((session) => session.status === "busy") ? "busy" : sessions.some((session) => session.status === "online") ? "online" : "offline";
+        return { ...current, live: { ...current.live, [event.agentId]: { ...previous, state, sessions } } };
+      });
+      updateConversation(event.roomId, (room) => ({
+        ...room,
+        messages: room.messages.map((message) => {
+          if (message.agentId !== event.agentId) return message;
+          if (message.kind === "assistant" && message.state === "streaming") return { ...message, state: "complete" };
+          if (message.kind === "activity" && isActivityInProgress(message)) return { ...message, state: "completed" };
+          return message;
+        }),
+        updatedAt: Date.now()
+      }));
+      return;
+    }
+    if (event.type === "agent_error") {
+      appendMessage(event.roomId, { id: crypto.randomUUID(), kind: "system", agentId: event.agentId, text: event.message, createdAt: Date.now(), state: "error" });
+      updateConversation(event.roomId, (room) => ({
+        ...room,
+        messages: room.messages.map((message) => {
+          if (message.agentId !== event.agentId) return message;
+          if (message.kind === "assistant" && message.state === "streaming") return { ...message, state: "error" };
+          if (message.kind === "activity" && isActivityInProgress(message)) return { ...message, state: "failed" };
+          return message;
+        })
+      }));
+      toast(t("requestFailed", { name: agentName(event.agentId, status?.agents) }));
+      return;
+    }
+    if (event.type === "file_written") {
+      appendMessage(event.roomId, { id: crypto.randomUUID(), kind: "system", agentId: event.agentId, text: t("fileWritten", { path: event.path }), createdAt: Date.now(), state: "complete" });
+      toast(t("agentWroteFile", { path: event.path }));
+    }
+  }
+
+  function handleSessionUpdate(roomId: string, agentId: AgentId, update: Record<string, any>) {
+    const kind = update.sessionUpdate;
+    if (kind === "agent_message_chunk" || kind === "agent_message") {
+      const streamKey = `${roomId}:${agentId}:${update.messageId || "stream"}`;
+      const chunk = readableContent(update.content);
+      updateConversation(roomId, (room) => {
+        const index = room.messages.findIndex((message) => message.streamKey === streamKey);
+        if (index < 0) {
+          const message: ChatMessage = { id: streamKey, streamKey, kind: "assistant", agentId, text: chunk, createdAt: Date.now(), state: "streaming" };
+          return { ...room, messages: [...room.messages, message], updatedAt: Date.now() };
+        }
+        const messages = [...room.messages];
+        const previous = messages[index];
+        messages[index] = { ...previous, text: kind === "agent_message" ? chunk : previous.text + chunk, state: "streaming" };
+        return { ...room, messages, updatedAt: Date.now() };
+      });
+      return;
+    }
+
+    if (kind === "tool_call" || kind === "tool_call_update") {
+      const id = `tool:${roomId}:${agentId}:${update.toolCallId || update.name || "activity"}`;
+      const generatedImages = extractGeneratedImageAttachments(update.rawOutput, update.content);
+      updateConversation(roomId, (room) => {
+        const existing = room.messages.findIndex((message) => message.id === id);
+        const previous = existing >= 0 ? room.messages[existing] : undefined;
+        const traceInput = update.rawInput !== undefined ? compactToolOutput(formatTraceValue(update.rawInput), 5000) : previous?.traceInput;
+        const traceOutput = update.rawOutput !== undefined ? compactToolOutput(hideSavedImagePaths(formatTraceValue(update.rawOutput), generatedImages.map((image) => image.path)), 5000) : previous?.traceOutput;
+        const traceContent = update.content !== undefined
+          ? compactToolOutput(hideSavedImagePaths(sanitizeTraceText(readableContent(update.content) || formatTraceValue(update.content)), generatedImages.map((image) => image.path)), 5000)
+          : previous?.traceContent;
+        const detail = compactToolOutput([
+          traceInput ? `${t("traceInput")}\n${traceInput}` : "",
+          traceOutput ? `${t("traceOutput")}\n${traceOutput}` : "",
+          traceContent ? `${t("traceContent")}\n${traceContent}` : ""
+        ].filter(Boolean).join("\n\n") || t("traceNoDetail"), 12_000);
+        const incomingState = typeof update.status === "string" ? update.status : previous?.state;
+        const wasTerminal = previous?.kind === "activity" && isActivityTerminal(previous);
+        const requestedState = incomingState || "in_progress";
+        const state = wasTerminal && isActivityInProgress({ ...previous, state: requestedState }) ? previous.state : requestedState;
+        const activity: ChatMessage = {
+          id,
+          kind: "activity",
+          agentId,
+          title: toolCallDisplayName(update, previous?.title, t),
+          detail,
+          traceInput,
+          traceOutput,
+          traceContent,
+          state,
+          text: "",
+          createdAt: previous?.createdAt ?? Date.now()
+        };
+        if (existing < 0) return { ...room, messages: [...room.messages, activity], updatedAt: Date.now() };
+        const messages = [...room.messages];
+        messages[existing] = { ...messages[existing], ...activity };
+        return { ...room, messages, updatedAt: Date.now() };
+      });
+      if (generatedImages.length) {
+        const toolId = typeof update.toolCallId === "string" ? update.toolCallId : typeof update.name === "string" ? update.name : "image-generation";
+        updateConversation(roomId, (room) => {
+          const existingIds = new Set(room.messages.map((message) => message.id));
+          const additions = generatedImages.map((attachment, index): ChatMessage => ({
+            id: `generated-image:${roomId}:${agentId}:${toolId}:${index}:${attachment.name}`,
+            kind: "assistant",
+            agentId,
+            text: "",
+            createdAt: Date.now(),
+            state: "complete",
+            attachments: [attachment]
+          })).filter((message) => !existingIds.has(message.id));
+          return additions.length ? { ...room, messages: [...room.messages, ...additions], updatedAt: Date.now() } : room;
+        });
+      }
+      return;
+    }
+
+    if (kind === "plan" || kind === "plan_update") {
+      const entries = Array.isArray(update.entries) ? update.entries : [];
+      const items = entries.map((entry: any) => ({ text: typeof entry.content === "string" ? entry.content : entry.content?.text, done: entry.status === "completed" })).filter((item: PlanItem) => Boolean(item.text));
+      setPlans((current) => ({ ...current, [agentId]: items }));
+    }
+  }
+
+  function appendMessage(roomId: string, message: ChatMessage) {
+    updateConversation(roomId, (room) => ({ ...room, messages: [...room.messages, message], updatedAt: Date.now() }));
+  }
+
+  function createNewConversation() {
+    createConversationInWorkspace(activeWorkspaceIdRef.current || workspacesRef.current[0]?.id || DEFAULT_WORKSPACE_ID);
+  }
+
+  function createConversationInWorkspace(workspaceId: string) {
+    const room = createConversation(workspaceId, workspaceParticipantIds(workspaceId));
+    setConversations((current) => [room, ...current]);
+    setActiveId(room.id);
+    activeWorkspaceIdRef.current = workspaceId;
+    setPlans(EMPTY_PLANS);
+  }
+
+  function workspaceParticipantIds(workspaceId: string): AgentId[] {
+    const workspace = workspacesRef.current.find((item) => item.id === workspaceId);
+    return (status?.agents ?? [])
+      .filter((agent) => agent.configured && (!workspace?.memberAgentIds || workspace.memberAgentIds.includes(agent.id)))
+      .map((agent) => agent.id);
+  }
+
+  function renameConversation(id: string, title: string) {
+    const cleanTitle = title.trim().slice(0, 80);
+    if (!cleanTitle) return;
+    updateConversation(id, (room) => ({ ...room, title: cleanTitle, titleManuallySet: true, updatedAt: Date.now() }));
+    toast(t("conversationSaved"));
+  }
+
+  function selectConversation(id: string) {
+    setActiveId(id);
+    const selected = conversations.find((room) => room.id === id);
+    if (selected) activeWorkspaceIdRef.current = selected.workspaceId;
+    setPlans(EMPTY_PLANS);
+  }
+
+  async function deleteConversation(id: string) {
+    const target = conversations.find((room) => room.id === id);
+    const targetTitle = target && !target.titleManuallySet && target.messages.length === 0 && target.title === "新的协作"
+      ? t("unnamedConversation")
+      : target?.title || t("unnamedConversation");
+    if (!target || !window.confirm(t("deleteConversationConfirm", { title: targetTitle }))) return;
+    const remaining = conversations.filter((room) => room.id !== id);
+    const replacement = remaining.length ? null : createConversation(target.workspaceId, workspaceParticipantIds(target.workspaceId));
+    const next = replacement ? [replacement] : remaining;
+    try {
+      await window.microlink.deleteConversation(id);
+      await persistSnapshot({ workspaces, conversations: next, userProfile, language });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    setPermissions((current) => current.filter((request) => request.roomId !== id));
+    setConversations(next);
+    if (activeId === id && next.length) {
+      const nextActive = remaining.find((room) => room.workspaceId === target.workspaceId) ?? next[0];
+      setActiveId(nextActive.id);
+      activeWorkspaceIdRef.current = nextActive.workspaceId;
+      setPlans(EMPTY_PLANS);
+    }
+    toast(t("conversationDeleted"));
+  }
+
+  async function removeWorkspace(id: string) {
+    const removed = workspacesRef.current.find((workspace) => workspace.id === id);
+    if (!removed) return;
+    let nextWorkspaces = workspacesRef.current.filter((workspace) => workspace.id !== id);
+    let fallback = nextWorkspaces[0];
+    if (!fallback) {
+      // Keep the app usable after removing the last workspace; only the app's
+      // workspace record changes, and the referenced local folders stay put.
+      fallback = createWorkspace(t("defaultWorkspaceName"), removed.folders, DEFAULT_WORKSPACE_ID);
+      nextWorkspaces = [fallback];
+    }
+    if (!window.confirm(t("removeWorkspaceConfirm", { name: removed.name, target: fallback.name }))) return;
+
+    const nextConversations = conversations.map((room) => room.workspaceId === id
+      ? { ...room, workspaceId: fallback!.id, updatedAt: Date.now() }
+      : room);
+    try {
+      await persistSnapshot({ workspaces: nextWorkspaces, conversations: nextConversations, userProfile, language });
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+      return;
+    }
+    workspacesRef.current = nextWorkspaces;
+    setWorkspaces(nextWorkspaces);
+    setConversations(nextConversations);
+    activeWorkspaceIdRef.current = nextConversations.find((room) => room.id === activeId)?.workspaceId ?? fallback.id;
+    toast(t("workspaceRemoved"));
+  }
+
+  function selectWorkspace(workspaceId: string) {
+    activeWorkspaceIdRef.current = workspaceId;
+    const newest = conversations.filter((room) => room.workspaceId === workspaceId).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (newest) selectConversation(newest.id);
+    else createConversationInWorkspace(workspaceId);
+  }
+
+  function createNewWorkspace(name: string, description: string, folders: string[], memberAgentIds: AgentId[]) {
+    const workspace = createWorkspace(name, folders, crypto.randomUUID(), description, memberAgentIds);
+    const next = [...workspacesRef.current, workspace];
+    workspacesRef.current = next;
+    setWorkspaces(next);
+    createConversationInWorkspace(workspace.id);
+  }
+
+  function editWorkspace(workspaceId: string) {
+    setEditingWorkspaceId(workspaceId);
+    setWorkspaceDialogOpen(true);
+  }
+
+  function saveWorkspace(workspaceId: string, name: string, description: string, folders: string[], memberAgentIds: AgentId[]) {
+    const knownAgentIds = new Set(status?.agents.map((agent) => agent.id) ?? []);
+    const members = [...new Set(memberAgentIds)].filter((id) => knownAgentIds.has(id));
+    const next = workspacesRef.current.map((workspace) => workspace.id === workspaceId
+      ? { ...workspace, name, description, folders: [...new Set(folders)], memberAgentIds: members, updatedAt: Date.now() }
+      : workspace);
+    const availableMembers = members.filter((id) => status?.agents.some((agent) => agent.id === id && agent.configured));
+    setConversations((current) => current.map((room) => {
+      if (room.workspaceId !== workspaceId) return room;
+      return { ...room, agentIds: availableMembers, updatedAt: Date.now() };
+    }));
+    workspacesRef.current = next;
+    setWorkspaces(next);
+    toast(t("workspaceSaved"));
+  }
+
+  async function addWorkspaceFolders(workspaceId: string) {
+    try {
+      const selected = await window.microlink.chooseWorkspaceFolders();
+      if (!selected?.length) return;
+      const next = workspacesRef.current.map((workspace) => workspace.id !== workspaceId ? workspace : {
+        ...workspace,
+        folders: [...new Set([...workspace.folders, ...selected])],
+        updatedAt: Date.now()
+      });
+      workspacesRef.current = next;
+      setWorkspaces(next);
+      toast(t("foldersAdded", { count: selected.length }));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function chooseWorkspaceFolders() {
+    try { return await window.microlink.chooseWorkspaceFolders(); }
+    catch (error) { toast(error instanceof Error ? error.message : String(error)); return null; }
+  }
+
+  function toggleAgent(id: AgentId) {
+    if (!activeConversation) return;
+    updateConversation(activeConversation.id, (room) => {
+      const isIncluded = room.agentIds.includes(id);
+      const agentIds = isIncluded ? room.agentIds.filter((item) => item !== id) : [...room.agentIds, id];
+      return { ...room, agentIds };
+    });
+  }
+
+  async function stopAgent(id: AgentId) {
+    if (!activeConversation) return;
+    try {
+      settleAgentActivityMessages(activeConversation.id, id, "cancelled");
+      setStatus((current) => {
+        const live = current?.live[id];
+        if (!current || !live) return current;
+        const sessions = live.sessions.map((session) => session.roomId === activeConversation.id ? { ...session, status: "online" as const } : session);
+        const state = sessions.some((session) => session.status === "busy") ? "busy" : sessions.some((session) => session.status === "online") ? "online" : "offline";
+        return { ...current, live: { ...current.live, [id]: { ...live, sessions, state } } };
+      });
+      await window.microlink.cancelAgent(activeConversation.id, id);
+      toast(t("stopRequested", { name: agentName(id, status?.agents) }));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function stopConversation(roomId: string) {
+    const runningIds = status?.agents.filter((agent) => status.live[agent.id]?.sessions.some((session) => session.roomId === roomId && session.status === "busy")).map((agent) => agent.id) ?? [];
+    for (const agentId of runningIds) settleAgentActivityMessages(roomId, agentId, "cancelled");
+    setStatus((current) => current ? {
+      ...current,
+      live: Object.fromEntries(Object.entries(current.live).map(([agentId, agent]) => {
+        const sessions = agent.sessions.map((session) => session.roomId === roomId && session.status === "busy" ? { ...session, status: "online" as const } : session);
+        const state = sessions.some((session) => session.status === "busy") ? "busy" : sessions.some((session) => session.status === "online") ? "online" : "offline";
+        return [agentId, { ...agent, sessions, state }];
+      }))
+    } : current);
+    try { await window.microlink.cancel(roomId); }
+    catch (error) { toast(error instanceof Error ? error.message : t("requestFailed", { name: t("agents") })); }
+  }
+
+  async function sendMessage(text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets?: AgentId[]) {
+    if (!activeConversation) return;
+    if (!activeWorkspace?.folders.length) {
+      toast(t("needWorkspaceFolder"));
+      return;
+    }
+    const promptText = text.trim() || (attachments.length ? t("emptyAttachmentPrompt") : "");
+    const attachmentReferences: AttachmentReference[] = attachments.map(({ name, mimeType, path, kind }) => ({ name, mimeType, path, kind }));
+    const attachmentNotes = attachments.map((attachment) => t("attachmentLabel", { name: attachment.name, type: attachment.kind === "image" ? t("imageType") : attachment.mimeType, path: attachment.path }));
+    const shownText = promptText;
+    const agentText = [promptText, ...attachmentNotes].filter(Boolean).join("\n\n");
+    const recipients = targets?.length ? targets : activeConversation.agentIds;
+    const context = createSharedContext(activeConversation, agentText, displayProfile.name, status?.agents ?? []);
+    if (!activeConversation.messages.length) {
+      const roomId = activeConversation.id;
+      setFirstSendAnimationRoomId(roomId);
+      window.setTimeout(() => setFirstSendAnimationRoomId((current) => current === roomId ? null : current), 720);
+    }
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      kind: "user",
+      text: shownText,
+      createdAt: Date.now(),
+      attachments
+    };
+    updateConversation(activeConversation.id, (room) => ({
+      ...room,
+      title: room.messages.length === 0 && text && !room.titleManuallySet ? text.replace(/\s+/g, " ").slice(0, 32) : room.title,
+      messages: [...room.messages, userMessage],
+      updatedAt: Date.now()
+    }));
+    setRuntimeError("");
+    try {
+      await window.microlink.prompt({ roomId: activeConversation.id, agentIds: recipients, text: context, userName: displayProfile.name, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      appendMessage(activeConversation.id, { id: crypto.randomUUID(), kind: "system", text: message, createdAt: Date.now() });
+      toast(message);
+    }
+  }
+
+  async function executeSlashCommand(command: SlashCommandName): Promise<SlashCommandResult> {
+    const currentRoomId = activeConversation?.id;
+    const freshStatus = await window.microlink.getStatus();
+    setStatus(freshStatus);
+    if (command === "harness") {
+      return {
+        command,
+        harnesses: (Object.entries(HARNESS_NAME) as Array<[HarnessId, string]>).map(([harnessId, name]) => ({
+          harnessId,
+          name,
+          agentCount: freshStatus.agents.filter((agent) => agent.harnessId === harnessId).length
+        }))
+      };
+    }
+
+    if (command === "agents") {
+      return {
+        command,
+        harnesses: (Object.entries(HARNESS_NAME) as Array<[HarnessId, string]>).map(([harnessId, name]) => ({
+          harnessId,
+          name,
+          agents: freshStatus.agents.filter((agent) => agent.harnessId === harnessId).map((agent) => ({
+            id: agent.id,
+            harnessId: agent.harnessId,
+            name: agent.name,
+            avatar: agent.avatar
+          }))
+        }))
+      };
+    }
+
+    const mcp = freshStatus.communicationMcp;
+    const currentRegistrations = mcp.registrations.filter((item) => item.roomId === currentRoomId);
+    const agentNameById = new Map(freshStatus.agents.map((agent) => [agent.id, agent.name]));
+    return {
+      command,
+      running: mcp.running,
+      endpoint: mcp.endpoint,
+      registeredSessions: mcp.registrations.length,
+      currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId)
+    };
+  }
+
+  async function startCommunicationFromSlash(): Promise<Extract<SlashCommandResult, { command: "communicate" }>> {
+    await window.microlink.startCommunication();
+    const freshStatus = await window.microlink.getStatus();
+    setStatus(freshStatus);
+    const mcp = freshStatus.communicationMcp;
+    const currentRegistrations = mcp.registrations.filter((item) => item.roomId === activeConversation?.id);
+    const agentNameById = new Map(freshStatus.agents.map((agent) => [agent.id, agent.name]));
+    return {
+      command: "communicate",
+      running: mcp.running,
+      endpoint: mcp.endpoint,
+      registeredSessions: mcp.registrations.length,
+      currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId)
+    };
+  }
+
+  async function saveAgents(updates: AgentUpdate[], activateAgentId?: AgentId, successMessage = activateAgentId ? t("addAgentCreated") : t("settingsSaved")) {
+    const configured = await window.microlink.configureAgents(updates);
+    const nextStatus = await window.microlink.getStatus();
+    setStatus(nextStatus);
+    const retained = new Set(configured.filter((agent) => agent.configured).map((agent) => agent.id));
+    setConversations((current) => current.map((room) => {
+      const agentIds = room.agentIds.filter((id) => retained.has(id));
+      const workspace = workspacesRef.current.find((item) => item.id === room.workspaceId);
+      const belongsToWorkspace = !workspace?.memberAgentIds || workspace.memberAgentIds.includes(activateAgentId ?? "") || workspace.id === agentCreationWorkspaceRef.current;
+      if (activateAgentId && room.id === activeConversation?.id && retained.has(activateAgentId) && belongsToWorkspace && !agentIds.includes(activateAgentId)) agentIds.push(activateAgentId);
+      return { ...room, agentIds };
+    }));
+    toast(successMessage);
+  }
+
+  async function saveAgentInstance(agent: AgentUpdate) {
+    if (!status) throw new Error(t("agentStatusNotReady"));
+    const updates: AgentUpdate[] = status.agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, command, args }) => ({
+        id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, command, args: [...args]
+    }));
+    const isEditing = editingAgentId !== null;
+    if (isEditing) {
+      const index = updates.findIndex(({ id }) => id === editingAgentId);
+      if (index < 0) throw new Error(t("agentNotFound"));
+      updates[index] = agent;
+    } else {
+      updates.push(agent);
+    }
+    const enrollWorkspaceId = isEditing ? null : agentCreationWorkspaceRef.current;
+    await saveAgents(updates, isEditing ? undefined : agent.id, isEditing ? t("agentUpdated") : undefined);
+    if (enrollWorkspaceId) {
+      const nextWorkspaces = workspacesRef.current.map((workspace) => workspace.id !== enrollWorkspaceId || !Array.isArray(workspace.memberAgentIds)
+        ? workspace
+        : { ...workspace, memberAgentIds: [...new Set([...workspace.memberAgentIds, agent.id])], updatedAt: Date.now() });
+      workspacesRef.current = nextWorkspaces;
+      setWorkspaces(nextWorkspaces);
+    }
+    agentCreationWorkspaceRef.current = null;
+  }
+
+  async function deleteAgentInstance(agentId: AgentId) {
+    const agent = status?.agents.find((item) => item.id === agentId);
+    if (!status || !agent || !window.confirm(t("deleteAgentConfirm", { name: agent.name, defaultNote: "" }))) return;
+    const remaining = status.agents.filter((item) => item.id !== agentId);
+    const updates: AgentUpdate[] = remaining
+        .map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, command, args }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, command, args: [...args] }));
+    if (editingAgentId === agentId) {
+      setAgentDialogHarnessId(null);
+      setEditingAgentId(null);
+    }
+    try {
+      await saveAgents(updates, undefined, t("agentDeleted"));
+      const nextWorkspaces = workspacesRef.current.map((workspace) => Array.isArray(workspace.memberAgentIds)
+        ? { ...workspace, memberAgentIds: workspace.memberAgentIds.filter((id) => id !== agentId), updatedAt: Date.now() }
+        : workspace);
+      workspacesRef.current = nextWorkspaces;
+      setWorkspaces(nextWorkspaces);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  function openAgentCreator(harnessId: HarnessId) {
+    agentCreationWorkspaceRef.current = null;
+    setEditingAgentId(null);
+    setAgentDialogHarnessId(harnessId);
+  }
+
+  function openWorkspaceAgentCreator(harnessId: HarnessId) {
+    agentCreationWorkspaceRef.current = activeWorkspace?.id ?? null;
+    setEditingAgentId(null);
+    setAgentDialogHarnessId(harnessId);
+  }
+
+  function openAgentEditor(agentId: AgentId) {
+    const agent = status?.agents.find((item) => item.id === agentId);
+    if (!agent) return;
+    setEditingAgentId(agent.id);
+    setAgentDialogHarnessId(agent.harnessId);
+  }
+
+  function saveProfile(profile: UserProfile) {
+    setUserProfile(profile);
+    toast(t("profileSaved"));
+  }
+
+  async function answerPermission(request: NonNullable<typeof activePermission>, optionId: string) {
+    try {
+      await window.microlink.respondPermission(request.approvalId, optionId);
+      setPermissions((current) => current.filter((item) => item.approvalId !== request.approvalId));
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  if (!activeConversation) return null;
+  const readyAgents = status?.agents.filter((agent) => agent.configured).length ?? 0;
+
+  return (
+    <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidth}px`, "--inspector-width": `${inspectorWidth}px` } as CSSProperties}>
+      <StartupSplash ready={dataHydrated} />
+      <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} connectedAgents={readyAgents} profile={displayProfile} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => setProfileOpen(true)} onRecruitMembers={() => setRecruitMembersOpen(true)} />
+      <PanelResizer side="left" value={sidebarWidth} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - 520} />
+
+      <main className="conversation-main">
+        <div className="window-controls-row">
+          <button className="window-sidebar-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? t("hideSidebar") : t("showSidebar")}>{sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</button>
+          {runtimeError && <span className="runtime-alert"><AlertCircle size={13} />{runtimeError}</span>}
+        </div>
+        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((open) => !open)} />
+        <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
+          <MessageList conversation={activeConversation} agents={status?.agents ?? []} userProfile={displayProfile} onToast={toast} />
+          <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={setHarnessSettingsId} onStartCommunication={startCommunicationFromSlash} />
+        </div>
+      </main>
+
+      <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
+      {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={setHarnessSettingsId} />}
+
+      <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} />
+      <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
+      <SettingsDialog open={harnessSettingsId !== null} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsId(null)} onSave={async (updates) => { await saveAgents(updates); setHarnessSettingsId(null); }} />
+      <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
+      <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
+      <PermissionDialog request={activePermission} agentName={agentName(activePermission?.agentId, status?.agents)} onAnswer={(optionId) => { if (activePermission) void answerPermission(activePermission, optionId); }} />
+      <Toast message={toastMessage} />
+    </div>
+  );
+}
+
+function isActivityInProgress(message: ChatMessage): boolean {
+  return message.kind === "activity" && ["pending", "in_progress", "running", "started", "working"].includes(message.state || "");
+}
+
+function isActivityTerminal(message: ChatMessage): boolean {
+  return message.kind === "activity" && ["completed", "complete", "done", "failed", "error", "cancelled", "canceled", "rejected"].includes(message.state || "");
+}
+
+function readMigratedPreference(key: string, legacyKey: string): string | null {
+  const current = localStorage.getItem(key);
+  if (current !== null) {
+    localStorage.removeItem(legacyKey);
+    return current;
+  }
+  const legacy = localStorage.getItem(legacyKey);
+  if (legacy !== null) {
+    localStorage.setItem(key, legacy);
+    localStorage.removeItem(legacyKey);
+  }
+  return legacy;
+}
+
+function loadPanelWidth(key: string, legacyKey: string, fallback: number, min: number, max: number): number {
+  const saved = Number(readMigratedPreference(key, legacyKey));
+  return Number.isFinite(saved) && saved >= min && saved <= max ? saved : fallback;
+}
+
+function loadZoomLevel(): number {
+  const saved = Number(readMigratedPreference("microlink.zoom-level", "tongpin.zoom-level"));
+  return Number.isFinite(saved) ? Math.max(-4, Math.min(4, saved)) : 0;
+}
+
+function PanelResizer({ side, value, disabled, onResize, availableWidth }: {
+  side: "left" | "right";
+  value: number;
+  disabled: boolean;
+  onResize: (next: number) => void;
+  availableWidth: () => number;
+}) {
+  const { t } = useI18n();
+  const dragStart = useRef<{ x: number; width: number } | null>(null);
+  const min = side === "left" ? 200 : 240;
+  const max = side === "left" ? 420 : 460;
+  const clamp = (width: number) => Math.min(max, Math.max(min, Math.min(availableWidth(), width)));
+
+  return <div
+    className={`panel-resizer ${side}-panel-resizer${disabled ? " is-disabled" : ""}`}
+    role="separator"
+    aria-label={side === "left" ? t("sidebarWidth") : t("traceWidth")}
+    aria-orientation="vertical"
+    aria-valuemin={min}
+    aria-valuemax={Math.max(min, Math.min(max, availableWidth()))}
+    aria-valuenow={value}
+    tabIndex={disabled ? -1 : 0}
+    onPointerDown={(event) => {
+      if (disabled) return;
+      event.preventDefault();
+      dragStart.current = { x: event.clientX, width: value };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }}
+    onPointerMove={(event) => {
+      if (!dragStart.current || disabled) return;
+      const direction = side === "left" ? 1 : -1;
+      onResize(clamp(dragStart.current.width + (event.clientX - dragStart.current.x) * direction));
+    }}
+    onPointerUp={() => { dragStart.current = null; }}
+    onPointerCancel={() => { dragStart.current = null; }}
+    onKeyDown={(event) => {
+      if (disabled || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+      event.preventDefault();
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      onResize(clamp(value + direction * (side === "left" ? 8 : -8)));
+    }}
+  />;
+}
+
+function formatTraceValue(value: unknown): string {
+  if (typeof value === "string") return sanitizeTraceText(value);
+  try { return JSON.stringify(sanitizeTraceValue(value), null, 2) ?? String(value); }
+  catch { return String(value); }
+}
+
+function sanitizeTraceValue(value: unknown, key = "", seen = new WeakSet<object>(), depth = 0): unknown {
+  if (typeof value === "string") return sanitizeTraceText(value, key);
+  if (!value || typeof value !== "object") return value;
+  if (depth >= 12) return "[工具数据层级过深，已省略]";
+  if (seen.has(value)) return "[循环引用，已省略]";
+  seen.add(value);
+  if (Array.isArray(value)) {
+    const items = value.slice(0, 80).map((item) => sanitizeTraceValue(item, "", seen, depth + 1));
+    if (value.length > 80) items.push(`[其余 ${value.length - 80} 项已省略]`);
+    return items;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  const result: Record<string, unknown> = {};
+  for (const [childKey, childValue] of entries.slice(0, 120)) result[childKey] = sanitizeTraceValue(childValue, childKey, seen, depth + 1);
+  if (entries.length > 120) result._omittedFields = entries.length - 120;
+  return result;
+}
+
+function sanitizeTraceText(value: string, key = ""): string {
+  let safe = value.replace(
+    /(data:image\/[a-z0-9.+-]+;base64,)[a-z0-9+/=\r\n]{256,}/gi,
+    (_match, prefix: string) => `${prefix}[图片 Base64 已截断]`
+  );
+  safe = safe.replace(
+    /("(?:result|b64_json|base64|image_base64|image_data)"\s*:\s*")([a-z0-9+/=_-]{512,})(")/gi,
+    (_match, prefix: string, payload: string, suffix: string) => `${prefix}[Base64 已截断，原长 ${payload.length} 字符]${suffix}`
+  );
+  if (safe.length > 512 && /^(?:result|b64_json|base64|image_base64|image_data)$/i.test(key) && /^[a-z0-9+/=_-]{512}/i.test(safe)) {
+    return `[Base64 内容已省略，原长 ${safe.length} 字符]`;
+  }
+  if (safe.length > 512 && /^[a-z0-9+/=_-]{512}/i.test(safe) && safe.length > 16_000) {
+    return `[Base64 内容已省略，原长 ${safe.length} 字符]`;
+  }
+  if (safe.length > 16_000) return `${safe.slice(0, 16_000)}\n[工具文本过长，已省略 ${safe.length - 16_000} 个字符]`;
+  return safe;
+}
+
+function hideSavedImagePaths(value: string, imagePaths: string[] = []): string {
+  let hidden = value;
+  for (const imagePath of imagePaths) {
+    hidden = hidden.split(imagePath).join("[图片已附加]");
+    const escapedPath = imagePath.replace(/\\/g, "\\\\");
+    if (escapedPath !== imagePath) hidden = hidden.split(escapedPath).join("[图片已附加]");
+  }
+  return hidden.replace(/(["']?saved[_-]?path["']?\s*:\s*)(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s,}\]]+)/gi, '$1"[图片已附加]"');
+}
+
+function extractGeneratedImageAttachments(...values: unknown[]): AttachmentReference[] {
+  const candidates = new Set<string>();
+  const visited = new Set<object>();
+  const addPath = (value: unknown) => {
+    if (typeof value !== "string") return;
+    const imagePath = value.trim();
+    if (/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(imagePath) && /\.(?:png|jpe?g|webp|gif|avif)$/i.test(imagePath)) candidates.add(imagePath);
+  };
+  const inspect = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (!/saved[_-]?path/i.test(value)) return;
+      if (value.length <= 1_000_000) {
+        try { inspect(JSON.parse(value)); } catch { /* Some harnesses wrap the saved path in plain text. */ }
+      }
+      const match = /["']?saved[_-]?path["']?\s*:\s*("(?:\\.|[^"\\])*"|[^\s,}\]]+)/i.exec(value);
+      if (match) {
+        let savedPath = match[1];
+        if (savedPath.startsWith('"')) {
+          try { savedPath = JSON.parse(savedPath) as string; } catch { savedPath = savedPath.slice(1, -1); }
+        }
+        addPath(savedPath);
+      }
+      return;
+    }
+    if (!value || typeof value !== "object" || visited.has(value)) return;
+    visited.add(value);
+    if (Array.isArray(value)) { value.forEach(inspect); return; }
+    for (const [key, nested] of Object.entries(value)) {
+      if (/^saved[_-]?path$/i.test(key)) addPath(nested);
+      else inspect(nested);
+    }
+  };
+  values.forEach(inspect);
+  return [...candidates].map((imagePath) => ({
+    name: imagePath.split(/[\\/]/).filter(Boolean).at(-1) || "generated-image",
+    mimeType: imagePath.match(/\.([^.]+)$/)?.[1]?.toLowerCase() === "jpg" ? "image/jpeg" : `image/${imagePath.match(/\.([^.]+)$/)?.[1]?.toLowerCase() ?? "png"}`,
+    path: imagePath,
+    kind: "image"
+  }));
+}
+
+function toolCallDisplayName(update: Record<string, any>, previous: string | undefined, t: (key: string, values?: Record<string, string | number>) => string): string {
+  const rawInput = update.rawInput && typeof update.rawInput === "object" ? update.rawInput as Record<string, unknown> : {};
+  const nestedTool = update.tool && typeof update.tool === "object" ? update.tool as Record<string, unknown> : {};
+  const nestedCall = update.toolCall && typeof update.toolCall === "object" ? update.toolCall as Record<string, unknown> : {};
+  const metadata = update._meta && typeof update._meta === "object" ? update._meta as Record<string, unknown> : {};
+  const candidates = [
+    update.name,
+    update.toolName,
+    update.tool_name,
+    nestedTool.name,
+    nestedTool.toolName,
+    nestedTool.tool_name,
+    nestedCall.name,
+    nestedCall.toolName,
+    nestedCall.tool_name,
+    metadata.toolName,
+    metadata.tool_name,
+    rawInput.toolName,
+    rawInput.tool_name,
+    rawInput.tool,
+    update.title,
+    rawInput.title,
+    previous
+  ];
+  for (const value of candidates) {
+    if (typeof value !== "string") continue;
+    const clean = value.trim();
+    if (!clean || /^(?:(?:agent\s*)?工具调用|tool(?:\s+call|_call)?|unknown tool|未知工具)$/i.test(clean)) continue;
+    return compactToolOutput(clean, 100).replace(/\s+/g, " ");
+  }
+  const command = typeof rawInput.command === "string" ? rawInput.command : typeof rawInput.cmd === "string" ? rawInput.cmd : undefined;
+  if (command?.trim()) return compactToolOutput(`${t("command")}: ${command.trim()}`, 100).replace(/\s+/g, " ");
+  const action = typeof rawInput.action === "string" ? rawInput.action : undefined;
+  if (action?.trim()) return compactToolOutput(action.trim(), 100).replace(/\s+/g, " ");
+  const kind = typeof update.kind === "string" ? update.kind.trim() : "";
+  if (kind && kind !== "other") {
+    const kindLabels: Record<string, string> = {
+      read: t("toolKindRead"), edit: t("toolKindEdit"), delete: t("toolKindDelete"), move: t("toolKindMove"),
+      search: t("toolKindSearch"), execute: t("toolKindExecute"), fetch: t("toolKindFetch"), switch_mode: t("toolKindMode")
+    };
+    return t("toolKind", { kind: kindLabels[kind.toLowerCase()] ?? kind });
+  }
+  const callId = typeof update.toolCallId === "string" ? update.toolCallId.slice(0, 12) : t("unspecifiedTool");
+  return t("unnamedTool", { id: callId });
+}
+
+function rejectOption(request: NonNullable<Extract<AcpEvent, { type: "permission_request" }>>) {
+  return request.options.find((option) => option.kind?.startsWith("reject"))?.optionId ?? "cancelled";
+}

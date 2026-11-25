@@ -1,0 +1,90 @@
+# 从零启动与验收
+
+本手册用于在 Windows 上启动 MicroLink 开发版、配置 Codex 与 DeepSeek Harness，并从新建会话完成基础手动验收。
+
+## 运行条件
+
+- Node.js **24.22.3+、26.13.1+ 或更高主版本**。DeepSeek Harness 需要兼容版本。
+- 项目使用 `package-lock.json` 锁定依赖。第一次安装或重新创建 `node_modules` 时运行 `npm ci`。
+- Windows 开发启动器会从用户 PATH 和当前进程 PATH 里选择兼容 Node；以启动日志的 `Using compatible Node.js ...` 为准。
+
+## 启动开发版
+
+```powershell
+Set-Location E:\workspace\MicroLink
+npm ci
+npm run dev
+```
+
+依赖已安装时可略过 `npm ci`。启动器会运行 `scripts/dev.mjs`，设置 Electron 默认 GPU 配置并把默认开发数据放到项目根目录 `.dev-microlink-data/`。开发态由 electron-vite 加载源码，不需要先构建。启动日志应依次出现兼容 Node 版本（如果找到）、`MicroLink Electron main ready.`、`MicroLink Agent services ready.` 和 `MicroLink window created.`。
+
+若希望把开发数据放在其他目录，可在启动前设置 `MICROLINK_DEV_USER_DATA` 环境变量。请确保该路径只供开发使用，并避免将其中数据提交到版本控制。
+
+## 首次配置
+
+1. 左下角个人资料中设置名字和头像；名字会进入发给 Agent 的提示词。可在个人资料里切换简体中文、日语或英语。
+2. 创建工作空间并关联一个或多个本地文件夹。第一个文件夹是 Agent 会话工作目录，其余文件夹也会加入允许访问范围。
+3. 在 Agent 配置中管理 Harness 下的成员实例：模型、推理档位、提示词、头像和 Tools、MCP、Skills、Plugins。
+4. Codex 首次使用时发起登录。OAuth 会在**系统外部浏览器**打开；完成授权后回到应用，再刷新模型列表。开发版 Codex Home 位于 `.dev-microlink-data/codex-home/`。
+5. DeepSeek Harness 使用其 `acp` profile。应用通过随项目提供的配置适配 profile；DeepSeek 账户和登录状态由 Harness 管理，与 MicroLink 数据库分开。
+6. 在工作空间成员列表里选择该会话要参与的 Agent。Agent 在首次收到消息时按需启动。
+
+## 快捷命令
+
+在输入框输入 `/` 可查看命令；建议点击列表项或命令信息面板中的操作：
+
+- `/harness`：列出当前 Harness。
+- `/agents`：按 Harness 查看 Agent，并进入实例配置。
+- `/communicate`：查看本机通信服务状态，必要时手动启动。
+
+输入 `@` 后可通过头像和名字选择 Agent；发送后仅向本条会话的参与者调度。
+
+## 手动验收清单
+
+1. 新建工作空间并关联文件夹，创建会话；关闭再启动后确认工作空间和会话仍在。
+2. 打开 Agent 配置，修改模型或推理档位并保存；确认对应 Harness 的模型列表和档位状态加载正常。
+3. 用 Codex 登录，确认系统浏览器打开 OAuth 页面并能返回应用。
+4. 给单个 Agent 发普通文本，检查回复和 Harness 品牌标识。
+5. 在工作空间里更改参与者，再发消息；确认未选中的成员不参与新会话。
+6. 输入 `/harness`、`/agents`、`/communicate`，确认信息面板和可用操作都能响应。
+7. 向参与者发送图片和普通文件；确认聊天区能预览或显示文件名，后续 Agent 能通过提供的本地路径读取。请求 Codex 生成图片并复制原图，确认主进程生成的缩略图可见、粘贴正常；大图 Base64 不进入 renderer，附件以有序小块经 IPC 上传，renderer 异常退出时应用会尝试自动恢复。
+8. 让一个 Agent 使用 `list_agents` 和 `send_message` 联系另一个参与者；确认协作消息出现在共享会话中，消息正文不会被重复插入。
+9. 展开工具记录，确认显示具体工具名和输入/输出；确认超长文本与 Base64 输出有截断。
+10. 使用 `Ctrl` + `+`、`Ctrl` + `-` 缩放，并用 `Ctrl` + `0` 恢复默认缩放。
+11. 打开 `/harness` 和各 Harness 设置，确认用量面板可手动刷新、每 30 秒自动更新，并在窗口重新获得焦点时刷新。Codex ChatGPT 登录显示 5 小时/7 天窗口；DeepSeek 查询需要单独输入 API Key。
+12. 发起一次工具调用，等待 Agent 完成或停止；确认工具记录从运行状态变为完成或失败，不会继续空转。
+
+## 持久化位置与重置
+
+开发版默认数据位于项目根目录 `.dev-microlink-data/`，打包版位于系统用户数据目录下 `MicroLink/`。应用主状态（工作空间、会话、消息、用户资料、语言、Harness/Agent 设置）保存在 `microlink.sqlite3`。`codex-home/`、认证资料、运行时缓存等不适合放入关系表的数据继续保存在同一 user data 目录内。工作区附件存放在工作区 `.microlink/attachments/`。
+
+要将开发版恢复为首次启动状态：
+
+1. 关闭 MicroLink，并等待 `npm run dev` 退出。
+2. 备份后删除 `.dev-microlink-data/`。
+3. 再次运行 `npm run dev`。工作区、会话和应用配置会重新初始化，隔离的 Codex Home 需要重新登录。
+
+不要删除 `%USERPROFILE%\.codex`、DeepSeek Harness 用户配置、工作区文件夹或源代码来重置开发版。附件不会因清理 MicroLink 数据目录而自动删除。
+
+应用会从旧开发目录 `.dev-user-data/` 复制数据到 `.dev-microlink-data/`。打包版从旧用户数据目录复制到新的 `MicroLink/`；旧 `tongpin.sqlite3` 会在目标库尚不存在时复制为 `microlink.sqlite3`。迁移是复制而非覆盖，先确认新版本数据完整，再决定是否清理旧目录。
+
+## 常见问题
+
+- **DeepSeek 提示 Node 不兼容**：确认兼容 Node 在用户 PATH 中，重新打开终端，检查启动日志中的实际版本。
+- **窗口没有出现或开发启动失败**：从 PowerShell 运行 `npm run dev` 并检查首个错误。Renderer 加载错误、服务启动错误会写到终端。
+- **Codex OAuth 没有打开系统浏览器**：检查 Agent 登录按钮的操作状态和主进程日志；登录流程应调用系统默认浏览器，而不是嵌入式网页。
+- **模型列表为空**：确认相应 Harness 可启动、账户状态有效，然后在该 Harness 的模型设置中刷新列表。手动填写模型 ID 仅适用于服务端接受该 ID 的情况。
+- **Agent 能力清单为空或只读**：清单来自 Harness 当前运行配置和可读取目录；不支持逐项隔离的能力会保持只读，MicroLink 不会为服务端不存在的控制接口伪造开关。
+- **用量不可用**：Codex 5 小时/7 天窗口需要 ChatGPT 账户登录，API Key 登录没有这类 ChatGPT 订阅窗口。DeepSeek 用量面板查询的是 DeepSeek API 账户余额，需要单独保存 API Key；它不读取 Harness 的浏览器登录凭据。
+- **图片预览不显示**：预览通过临时令牌和本地流式读取提供，不会把完整图片 Base64 放入 IPC。确认 Codex 生成图片位于隔离 Home 的 `generated_images/` 中，且图片小于 20 MB。
+- **聊天记录或工作区似乎恢复**：检查当前运行实例的数据目录。开发和打包版数据相互独立；若从旧目录迁移，新旧目录都保留，清理旧目录前先确认当前数据库。
+
+## 构建
+
+```powershell
+npm run typecheck
+npm run build
+npm start
+```
+
+`npm run build` 会先执行 TypeScript 静态检查，再生成 `dist/`。`npm start` 预览已构建的应用资源。Windows x64 安装包按顺序执行 `npm ci`、`npm run package:win`：脚本下载固定版本 Node.js 24.22.3 并校验官方 SHA-256，使用锁定的 electron-builder 和依赖锁文件打包。产物、SHA-256 校验文件和构建信息清单放在 `release/`。细节和发布前检查见[发布准备清单](RELEASE_CHECKLIST.md)。

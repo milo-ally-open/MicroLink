@@ -1,0 +1,239 @@
+import { app, BrowserWindow, Menu, protocol } from "electron";
+import { cpSync, existsSync, mkdirSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+import { AcpManager } from "./services/acp/AcpManager";
+import { registerIpcHandlers } from "./ipc/registerHandlers";
+import { IPC } from "../shared/ipc";
+import type { AcpEvent } from "../shared/types";
+
+const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+let mainWindow: BrowserWindow | null = null;
+let manager: AcpManager | null = null;
+const generatedImageThumbnailCache = new Map<string, Buffer>();
+let generatedImageThumbnailCacheBytes = 0;
+const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
+const MAX_IMAGE_THUMBNAIL_CACHE_ENTRIES = 64;
+
+function cacheImageThumbnail(key: string, data: Buffer): void {
+  if (data.byteLength > 8 * 1024 * 1024) return;
+  const previous = generatedImageThumbnailCache.get(key);
+  if (previous) {
+    generatedImageThumbnailCacheBytes -= previous.byteLength;
+    generatedImageThumbnailCache.delete(key);
+  }
+  while (generatedImageThumbnailCache.size >= MAX_IMAGE_THUMBNAIL_CACHE_ENTRIES || generatedImageThumbnailCacheBytes + data.byteLength > MAX_IMAGE_THUMBNAIL_CACHE_BYTES) {
+    const oldest = generatedImageThumbnailCache.keys().next().value;
+    if (!oldest) break;
+    const evicted = generatedImageThumbnailCache.get(oldest);
+    if (evicted) generatedImageThumbnailCacheBytes -= evicted.byteLength;
+    generatedImageThumbnailCache.delete(oldest);
+  }
+  generatedImageThumbnailCache.set(key, data);
+  generatedImageThumbnailCacheBytes += data.byteLength;
+}
+
+type EventSanitizeBudget = { remainingChars: number; remainingNodes: number };
+
+function sanitizeEventValue(value: unknown, key: string, depth: number, budget: EventSanitizeBudget): unknown {
+  if (budget.remainingNodes <= 0 || budget.remainingChars <= 0) return "[IPC event data omitted]";
+  budget.remainingNodes -= 1;
+  budget.remainingChars = Math.max(0, budget.remainingChars - Math.min(key.length, 512) - 8);
+  if (typeof value === "string") {
+    let safe = value.replace(/(data:image\/[a-z0-9.+-]+;base64,)[a-z0-9+/=\r\n]{256,}/gi, "$1[image payload omitted]");
+    safe = safe.replace(
+      /("(?:result|b64_json|base64|image|image_data|data)"\s*:\s*")([a-z0-9+/=_-]{512,})(")/gi,
+      (_match, prefix: string, payload: string, suffix: string) => `${prefix}[image payload omitted; ${payload.length} characters]${suffix}`
+    );
+    const startsLikeBase64 = /^[a-z0-9+/=_-]{512}/i.test(safe);
+    if (safe.length > 256 && (/^(?:result|b64_json|base64|image|image_data|data)$/i.test(key) || startsLikeBase64) && startsLikeBase64) {
+      safe = `[binary payload omitted; ${safe.length} characters]`;
+    }
+    if (safe.length > 128_000) safe = `${safe.slice(0, 128_000)}\n[IPC text truncated; ${safe.length - 128_000} characters omitted]`;
+    if (safe.length > budget.remainingChars) {
+      const suffix = "[IPC event data omitted]";
+      safe = `${safe.slice(0, Math.max(0, budget.remainingChars - suffix.length))}${suffix}`;
+    }
+    budget.remainingChars = Math.max(0, budget.remainingChars - safe.length);
+    return safe;
+  }
+  if (!value || typeof value !== "object") return value;
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+    budget.remainingChars = Math.max(0, budget.remainingChars - 32);
+    return "[binary event data omitted]";
+  }
+  if (depth >= 16) return "[nested tool data omitted]";
+  if (Array.isArray(value)) {
+    const safe: unknown[] = [];
+    for (const item of value.slice(0, 500)) {
+      if (budget.remainingNodes <= 0 || budget.remainingChars <= 0) break;
+      safe.push(sanitizeEventValue(item, "", depth + 1, budget));
+    }
+    if (safe.length < value.length) safe.push(`[${value.length - safe.length} more items omitted]`);
+    return safe;
+  }
+  const entries = Object.entries(value as Record<string, unknown>);
+  const safe: Record<string, unknown> = {};
+  let visited = 0;
+  for (const [childKey, childValue] of entries.slice(0, 300)) {
+    if (budget.remainingNodes <= 0 || budget.remainingChars <= 0) break;
+    const safeKey = childKey.length > 512 ? `${childKey.slice(0, 500)}…` : childKey;
+    safe[safeKey] = sanitizeEventValue(childValue, safeKey, depth + 1, budget);
+    visited += 1;
+  }
+  if (visited < entries.length) safe._omittedFields = entries.length - visited;
+  return safe;
+}
+
+function sanitizeEventForRenderer(event: AcpEvent): AcpEvent {
+  return sanitizeEventValue(event, "", 0, { remainingChars: 2 * 1024 * 1024, remainingNodes: 20_000 }) as AcpEvent;
+}
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: "microlink-image",
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+}]);
+
+if (!app.isPackaged) {
+  const defaultDevelopmentUserData = path.join(app.getAppPath(), ".dev-microlink-data");
+  const developmentUserData = process.env.MICROLINK_DEV_USER_DATA?.trim() || defaultDevelopmentUserData;
+  const legacyDevelopmentData = path.join(app.getAppPath(), ".dev-user-data");
+  if (path.resolve(developmentUserData) === path.resolve(defaultDevelopmentUserData) &&
+      !existsSync(path.join(developmentUserData, "microlink.sqlite3")) && existsSync(legacyDevelopmentData)) {
+    cpSync(legacyDevelopmentData, developmentUserData, { recursive: true, force: false });
+  }
+  mkdirSync(developmentUserData, { recursive: true });
+  app.setPath("userData", developmentUserData);
+} else {
+  const appDataPath = app.getPath("appData");
+  const userDataPath = path.join(appDataPath, "MicroLink");
+  const legacyUserDataPaths = [
+    path.join(appDataPath, "同频开发版"),
+    path.join(appDataPath, "同频"),
+    path.join(appDataPath, "tongpin-electron")
+  ].filter((candidate) => path.resolve(candidate) !== path.resolve(userDataPath));
+  if (!existsSync(path.join(userDataPath, "microlink.sqlite3"))) {
+    const legacyUserData = legacyUserDataPaths.find((candidate) => existsSync(candidate));
+    if (legacyUserData) cpSync(legacyUserData, userDataPath, { recursive: true, force: false });
+  }
+  mkdirSync(userDataPath, { recursive: true });
+  app.setPath("userData", userDataPath);
+}
+
+function createWindow(): void {
+  const window = new BrowserWindow({
+    width: 1480,
+    height: 940,
+    minWidth: 1040,
+    minHeight: 680,
+    backgroundColor: "#f7f7f5",
+    show: false,
+    title: "MicroLink",
+    webPreferences: {
+      preload: path.join(currentDirectory, "../preload/index.cjs"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  mainWindow = window;
+  let rendererRecoveryAttempts = 0;
+  let recoveryResetTimer: NodeJS.Timeout | undefined;
+  window.once("ready-to-show", () => window.show());
+  window.webContents.on("did-finish-load", () => {
+    window.show();
+    if (recoveryResetTimer) clearTimeout(recoveryResetTimer);
+    recoveryResetTimer = setTimeout(() => { rendererRecoveryAttempts = 0; }, 30_000);
+  });
+  window.webContents.on("did-fail-load", (_event, code, description) => {
+    console.error("Renderer load failed:", code, description);
+    window.show();
+  });
+  window.webContents.on("render-process-gone", (_event, details) => {
+    console.error("Renderer process exited:", details);
+    if (rendererRecoveryAttempts >= 2 || window.isDestroyed()) return;
+    rendererRecoveryAttempts += 1;
+    setTimeout(() => {
+      if (!window.isDestroyed() && mainWindow === window) window.webContents.reloadIgnoringCache();
+    }, 250);
+  });
+  window.on("closed", () => {
+    if (recoveryResetTimer) clearTimeout(recoveryResetTimer);
+    if (mainWindow === window) mainWindow = null;
+  });
+
+  if (process.env.ELECTRON_RENDERER_URL) {
+    void window.loadURL(process.env.ELECTRON_RENDERER_URL).catch((error: unknown) => {
+      console.error("Could not load the Electron renderer:", error);
+      if (!window.isDestroyed()) window.show();
+    });
+  } else {
+    void window.loadFile(path.join(currentDirectory, "../renderer/index.html")).catch((error: unknown) => {
+      console.error("Could not load the Electron renderer:", error);
+      if (!window.isDestroyed()) window.show();
+    });
+  }
+}
+
+Menu.setApplicationMenu(null);
+
+app.whenReady().then(async () => {
+  console.info("MicroLink Electron main ready.");
+  protocol.handle("microlink-image", async (request) => {
+    try {
+      const url = new URL(request.url);
+      const preview = url.protocol === "microlink-image:" && url.hostname === "preview"
+        ? await manager?.resolveGeneratedImagePreview(url.pathname.replace(/^\//, ""))
+        : null;
+      if (!preview) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      const key = `${preview.path}\u0000${preview.size}\u0000${preview.mtimeMs}`;
+      let thumbnail = generatedImageThumbnailCache.get(key);
+      if (!thumbnail) {
+        thumbnail = await sharp(preview.path, { limitInputPixels: 80_000_000, failOn: "error" })
+          .rotate()
+          .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+          .webp({ quality: 86, effort: 4 })
+          .toBuffer();
+        cacheImageThumbnail(key, thumbnail);
+      } else {
+        generatedImageThumbnailCache.delete(key);
+        generatedImageThumbnailCache.set(key, thumbnail);
+      }
+      return new Response(new Uint8Array(thumbnail), {
+        status: 200,
+        headers: {
+          "Content-Type": "image/webp",
+          "Content-Length": String(thumbnail.byteLength),
+          "Cache-Control": "no-store",
+          "Access-Control-Allow-Origin": "*",
+          "Cross-Origin-Resource-Policy": "cross-origin",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    } catch (error) {
+      console.warn("Generated image preview could not be decoded:", error instanceof Error ? error.message : String(error));
+      return new Response(null, { status: 422, headers: { "Cache-Control": "no-store" } });
+    }
+  });
+  manager = new AcpManager(app.getPath("userData"), (event) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.event, sanitizeEventForRenderer(event));
+  });
+  await manager.initialize();
+  console.info("MicroLink Agent services ready.");
+  registerIpcHandlers(manager);
+  createWindow();
+  console.info("MicroLink window created.");
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+}).catch((error: unknown) => {
+  console.error("MicroLink startup failed:", error);
+  app.quit();
+});
+
+app.on("before-quit", () => manager?.dispose());
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

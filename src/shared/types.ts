@@ -1,0 +1,229 @@
+export type HarnessId = "codex" | "deepseek";
+export type AgentId = string;
+export type HarnessUsageStatus = "ready" | "needsLogin" | "needsApiKey" | "invalidApiKey" | "noWindows" | "notSupported" | "error";
+export interface HarnessUsageWindow {
+  windowDurationMinutes: number;
+  usedPercent: number;
+  resetsAt: number | null;
+}
+export interface DeepSeekBalanceInfo {
+  currency: "CNY" | "USD";
+  totalBalance: string;
+  grantedBalance: string;
+  toppedUpBalance: string;
+}
+export interface HarnessUsageSnapshot {
+  harnessId: HarnessId;
+  status: HarnessUsageStatus;
+  checkedAt: number;
+  windows?: HarnessUsageWindow[];
+  balances?: DeepSeekBalanceInfo[];
+  balanceAvailable?: boolean;
+}
+export type ReasoningEffort = "" | "low" | "medium" | "high" | "xhigh" | (string & {});
+export type CapabilityKind = "tools" | "mcpServers" | "skills" | "plugins";
+export type ExtensionInventoryNote = "codexMcpEmpty" | "codexMcpSource" | "codexSkillsEmpty" | "codexSkillsSource" | "codexPluginsEmpty" | "codexPluginsSource" | "deepseekMcpSource" | "deepseekSkillsUnavailable" | "deepseekPluginsEmpty" | "deepseekProfileBundles";
+export interface HarnessExtensionInventory {
+  mcpServers: string[];
+  skills: string[];
+  plugins: string[];
+  notes: Partial<Record<CapabilityKind, ExtensionInventoryNote>>;
+}
+export type ExtensionInventory = Record<HarnessId, HarnessExtensionInventory>;
+export interface AgentCapabilitySettings {
+  mode: "preset" | "custom";
+  tools: string[];
+  mcpServers: string[];
+  mcpTools: Record<string, string[]>;
+  skills: string[];
+  plugins: string[];
+}
+
+export type AgentConnectionState = "offline" | "connecting" | "online" | "busy" | "error";
+
+export interface AgentConfiguration {
+  id: AgentId;
+  harnessId: HarnessId;
+  name: string;
+  role: string;
+  description: string;
+  instructions: string;
+  avatar?: string;
+  isDefault: boolean;
+  model: string;
+  reasoningEffort?: ReasoningEffort;
+  /** Missing settings from legacy rows mean use the Harness preset. */
+  capabilities?: AgentCapabilitySettings;
+  command: string;
+  args: string[];
+  configured: boolean;
+  setupHint: string;
+}
+
+export interface AgentModelOption {
+  value: string;
+  name: string;
+  description?: string;
+  /** Opaque ACP selector value; `value` remains the model id stored by the app. */
+  configValue?: string;
+  providerId?: string;
+}
+
+export interface AgentModelCatalog {
+  optionId: string | null;
+  currentValue: string;
+  options: AgentModelOption[];
+  advertised: boolean;
+  reasoningOption: {
+    optionId: string;
+    currentValue: string;
+    options: AgentModelOption[];
+    advertised: boolean;
+  } | null;
+}
+
+export interface AgentRuntimeState {
+  id: AgentId;
+  state: AgentConnectionState;
+  detail?: string;
+  sessions: Array<{ roomId: string; status: AgentConnectionState }>;
+}
+
+export interface RuntimeStatus {
+  protocol: "ACP v1";
+  workspace: string;
+  nodeVersion: string | null;
+  agents: AgentConfiguration[];
+  agentTemplates: AgentConfiguration[];
+  live: Record<AgentId, AgentRuntimeState>;
+  communicationMcp: {
+    running: boolean;
+    endpoint: string | null;
+    registrations: Array<{ roomId: string; agentId: AgentId }>;
+  };
+}
+
+export interface PromptRequest {
+  roomId: string;
+  agentIds: AgentId[];
+  text: string;
+  userName?: string;
+  workspaceFolders: string[];
+  attachments?: AttachmentReference[];
+}
+
+export interface AttachmentReference {
+  name: string;
+  mimeType: string;
+  path: string;
+  kind: "image" | "file";
+}
+
+export interface StartAttachmentUploadRequest {
+  name: string;
+  mimeType: string;
+  byteSize: number;
+  workspaceFolders: string[];
+}
+
+export type AppLanguage = "zh-CN" | "ja" | "en";
+
+export interface PersistedAppData {
+  workspaces: unknown[];
+  conversations: unknown[];
+  userProfile: { name: string; avatar: string };
+  language: AppLanguage;
+}
+
+export interface PermissionOption {
+  optionId: string;
+  name: string;
+  kind?: string;
+}
+
+export interface PermissionRequestEvent {
+  type: "permission_request";
+  approvalId: string;
+  roomId: string;
+  agentId: AgentId;
+  title: string;
+  description: string;
+  toolCall?: Record<string, unknown>;
+  options: PermissionOption[];
+}
+
+export interface SessionUpdateEvent {
+  type: "session_update";
+  roomId: string;
+  agentId: AgentId;
+  sessionId?: string;
+  update: Record<string, any>;
+}
+
+export interface AgentStatusEvent {
+  type: "agent_status";
+  roomId: string;
+  agentId: AgentId;
+  status: AgentConnectionState;
+  detail?: string;
+}
+
+export type AcpEvent =
+  | PermissionRequestEvent
+  | SessionUpdateEvent
+  | AgentStatusEvent
+  | { type: "auth_url"; roomId: string; agentId: AgentId; url: string; message: string; browserError?: string }
+  | { type: "turn_complete"; roomId: string; agentId: AgentId }
+  | { type: "agent_error"; roomId: string; agentId: AgentId; message: string }
+  | { type: "file_written"; roomId: string; agentId: AgentId; path: string };
+
+export interface AgentUpdate {
+  id: AgentId;
+  harnessId: HarnessId;
+  name: string;
+  role: string;
+  description: string;
+  instructions?: string;
+  avatar?: string;
+  isDefault?: boolean;
+  model: string;
+  reasoningEffort?: ReasoningEffort;
+  capabilities?: AgentCapabilitySettings;
+  command: string;
+  args: string[];
+}
+
+export interface DesktopApi {
+  loadAppData(): Promise<PersistedAppData | null>;
+  saveAppData(data: PersistedAppData): Promise<void>;
+  getStatus(): Promise<RuntimeStatus>;
+  getExtensionInventory(): Promise<ExtensionInventory>;
+  prompt(request: PromptRequest): Promise<{ accepted: true }>;
+  deleteConversation(roomId: string): Promise<void>;
+  cancel(roomId: string): Promise<{ cancelled: true }>;
+  cancelAgent(roomId: string, agentId: AgentId): Promise<{ cancelled: true }>;
+  configureAgents(agents: AgentUpdate[]): Promise<AgentConfiguration[]>;
+  listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
+  authenticateAgent(agentId: AgentId): Promise<void>;
+  getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot>;
+  hasDeepSeekUsageApiKey(): Promise<boolean>;
+  saveDeepSeekUsageApiKey(apiKey: string): Promise<void>;
+  openExternal(url: string): Promise<void>;
+  startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string>;
+  writeAttachmentUploadChunk(uploadId: string, index: number, chunk: Uint8Array): Promise<void>;
+  finishAttachmentUpload(uploadId: string): Promise<AttachmentReference>;
+  abortAttachmentUpload(uploadId: string): Promise<void>;
+  generatedImagePreview(path: string): Promise<string | null>;
+  copyGeneratedImage(path: string): Promise<void>;
+  startCommunication(): Promise<RuntimeStatus["communicationMcp"]>;
+  setZoomLevel(level: number): void;
+  chooseWorkspaceFolders(): Promise<string[] | null>;
+  onEvent(listener: (event: AcpEvent) => void): () => void;
+  respondPermission(approvalId: string, optionId: string): Promise<void>;
+}
+
+declare global {
+  interface Window {
+    microlink: DesktopApi;
+  }
+}

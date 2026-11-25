@@ -1,0 +1,6 @@
+# Reuse the existing DeepSeek Harness account/model route for the ACP profile.
+- id: acp
+  name: "@deepseek-ai/dsh-acp"
+  config:
+    provider: deepseek-account
+    model: deepseek-flash

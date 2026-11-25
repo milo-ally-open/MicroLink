@@ -1,0 +1,512 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { shell } from "electron";
+import type { AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../shared/types";
+import { PermissionService } from "../PermissionService";
+import { WorkspaceService } from "../WorkspaceService";
+import { AgentCommunicationServer, type AgentCommunicationRegistration } from "./AgentCommunicationServer";
+import { resolveAgentPrompt } from "./agentPrompts";
+
+const CLIENT_INFO = { name: "microlink", title: "MicroLink", version: "0.2.0" };
+
+interface JsonRpcMessage {
+  jsonrpc?: string;
+  id?: string | number;
+  method?: string;
+  params?: Record<string, any>;
+  result?: Record<string, any>;
+  error?: { message?: string };
+}
+
+interface PendingRequest {
+  resolve: (value: Record<string, any>) => void;
+  reject: (error: Error) => void;
+  timer: NodeJS.Timeout;
+}
+
+function parseModelSelection(value: string, providerFallback?: string | null): { modelId: string; providerId: string | null } {
+  try {
+    const decoded: unknown = JSON.parse(value);
+    if (Array.isArray(decoded) && typeof decoded[0] === "string" && typeof decoded[1] === "string") {
+      return { providerId: decoded[0], modelId: decoded[1] };
+    }
+  } catch { /* most ACP servers use the model ID itself as the selector value */ }
+  return { providerId: providerFallback || null, modelId: value };
+}
+
+export class AcpConnection {
+  readonly roomId: string;
+  readonly agentId: AgentId;
+  private child: ChildProcessWithoutNullStreams | null = null;
+  private buffer = "";
+  private sequence = 0;
+  private pending = new Map<number, PendingRequest>();
+  private sessionId: string | null = null;
+  private starting: Promise<void> | null = null;
+  private busy = false;
+  private closed = false;
+  private intentionalClose = false;
+  private communicationRegistration: AgentCommunicationRegistration | null = null;
+  private authMethods: Array<Record<string, any>> = [];
+  private modelCatalog: AgentModelCatalog;
+
+  constructor(
+    private readonly agent: AgentConfiguration,
+    roomId: string,
+    private readonly command: string,
+    private readonly args: string[],
+    private readonly workspace: WorkspaceService,
+    private readonly permissions: PermissionService,
+    private readonly communication: AgentCommunicationServer,
+    private readonly emit: (event: AcpEvent) => void,
+    private readonly environment: NodeJS.ProcessEnv
+  ) {
+    this.roomId = roomId;
+    this.agentId = agent.id;
+    this.modelCatalog = { optionId: null, currentValue: agent.model, options: [], advertised: false, reasoningOption: null };
+  }
+
+  getModelCatalog(): AgentModelCatalog {
+    return {
+      ...this.modelCatalog,
+      options: this.modelCatalog.options.map((option) => ({ ...option })),
+      reasoningOption: this.modelCatalog.reasoningOption ? {
+        ...this.modelCatalog.reasoningOption,
+        options: this.modelCatalog.reasoningOption.options.map((option) => ({ ...option }))
+      } : null
+    };
+  }
+
+  get status(): "offline" | "connecting" | "online" | "busy" | "error" {
+    if (this.busy) return "busy";
+    if (this.sessionId && !this.closed) return "online";
+    if (this.starting && !this.closed) return "connecting";
+    return this.closed ? "error" : "offline";
+  }
+
+  async start(): Promise<void> {
+    if (this.sessionId && !this.closed) return;
+    if (this.starting) return this.starting;
+    this.starting = this.openSession().finally(() => { this.starting = null; });
+    return this.starting;
+  }
+
+  async authenticate(methodId: string): Promise<void> {
+    if (this.sessionId && !this.closed) throw new Error("请在 Agent 会话启动前完成登录。");
+    if (!this.starting && (!this.child || this.closed)) {
+      this.starting = this.openSession(false).finally(() => { this.starting = null; });
+    }
+    if (this.starting) await this.starting;
+    if (!this.authMethods.some((method) => method?.id === methodId || method?.methodId === methodId)) {
+      throw new Error("服务没有提供所需的登录方式：" + methodId);
+    }
+    await this.request("authenticate", { methodId }, 10 * 60 * 1000);
+  }
+
+  private async openSession(createSession = true): Promise<void> {
+    this.closed = false;
+    this.intentionalClose = false;
+    this.emitStatus("connecting");
+    this.child = spawn(this.command, this.args, {
+      cwd: this.workspace.path,
+      env: this.environment,
+      windowsHide: true,
+      shell: false,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+
+    this.child.stdout.setEncoding("utf8");
+    this.child.stdout.on("data", (chunk: string) => this.onStdout(chunk));
+    let stderr = "";
+    this.child.stderr.setEncoding("utf8");
+    this.child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+    this.child.once("error", (error) => this.fail(error));
+    this.child.once("close", (code, signal) => {
+      if (this.intentionalClose) return;
+      const detail = "Agent 进程已退出" +
+        (code === null ? "" : "（退出码 " + code + "）") +
+        (signal ? "（" + signal + "）" : "") +
+        (stderr.trim() ? "：" + stderr.trim() : "");
+      this.fail(new Error(detail));
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("启动 Agent 超时。")), 15000);
+      this.child?.once("spawn", () => { clearTimeout(timer); resolve(); });
+      this.child?.once("error", (error) => { clearTimeout(timer); reject(error); });
+    });
+
+    try {
+      const initialized = await this.request("initialize", {
+        protocolVersion: 1,
+        clientInfo: CLIENT_INFO,
+        clientCapabilities: {
+          fs: { readTextFile: true, writeTextFile: true },
+          plan: {},
+          session: { configOptions: {} },
+          elicitation: { url: {} }
+        }
+      }, 60000);
+      if (initialized.protocolVersion !== 1) {
+        throw new Error("Agent 选择了协议版本 " + initialized.protocolVersion + "；当前客户端实现 v1。");
+      }
+      this.authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
+
+      if (!createSession) return;
+
+      const capabilities = this.agent.capabilities;
+      const presetMode = !capabilities || capabilities.mode === "preset";
+      const communicationEnabled = presetMode || capabilities.mcpServers.includes("microlink_agent_communication");
+      if (communicationEnabled) {
+        const tools = presetMode
+          ? ["list_agents", "send_message"]
+          : capabilities?.mcpTools.microlink_agent_communication ?? [];
+        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.agentId, tools);
+      }
+      const created = await this.request("session/new", {
+        cwd: this.workspace.path,
+        mcpServers: this.communicationRegistration?.mcpServers ?? []
+      }, 60000);
+      if (typeof created.sessionId !== "string" || !created.sessionId) throw new Error("Agent 未返回 sessionId。");
+      this.sessionId = created.sessionId;
+      this.updateModelCatalog(created.configOptions);
+      await this.applyInitialConfiguration();
+      this.emitStatus("online", "Agent 服务已连接");
+    } catch (error) {
+      this.releaseCommunicationRegistration();
+      this.fail(error instanceof Error ? error : new Error(String(error)));
+      this.child?.kill();
+      throw error;
+    }
+  }
+
+  private write(message: Record<string, unknown>): void {
+    if (!this.child || this.closed || !this.child.stdin.writable) throw new Error("Agent 连接已关闭。");
+    this.child.stdin.write(JSON.stringify(message) + "\n");
+  }
+
+  private request(method: string, params: Record<string, unknown>, timeoutMs = 120000): Promise<Record<string, any>> {
+    const id = ++this.sequence;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error("请求超时：" + method));
+      }, timeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+      try {
+        this.write({ jsonrpc: "2.0", id, method, params });
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  }
+
+  private respond(id: string | number, result: Record<string, unknown>): void {
+    this.write({ jsonrpc: "2.0", id, result });
+  }
+
+  private respondError(id: string | number, code: number, message: string): void {
+    this.write({ jsonrpc: "2.0", id, error: { code, message } });
+  }
+
+  private onStdout(chunk: string): void {
+    this.buffer += chunk;
+    let newline: number;
+    while ((newline = this.buffer.indexOf("\n")) >= 0) {
+      const line = this.buffer.slice(0, newline).trim();
+      this.buffer = this.buffer.slice(newline + 1);
+      if (!line) continue;
+      try {
+        this.onMessage(JSON.parse(line) as JsonRpcMessage);
+      } catch {
+        this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: "Agent 输出中出现了无效 JSON-RPC 消息。" });
+      }
+    }
+  }
+
+  private onMessage(message: JsonRpcMessage): void {
+    if (message.method === "session/update") {
+      const update = message.params?.update || {};
+      if (update.sessionUpdate === "config_option_update") this.updateModelCatalog(update.configOptions);
+      this.emit({
+        type: "session_update",
+        roomId: this.roomId,
+        agentId: this.agentId,
+        sessionId: String(message.params?.sessionId ?? ""),
+        update
+      });
+      return;
+    }
+
+    if (message.method && message.id !== undefined) {
+      this.handleClientRequest(message).catch((error: unknown) => {
+        try { this.respondError(message.id!, -32000, error instanceof Error ? error.message : String(error)); } catch { /* connection may have closed */ }
+        this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: error instanceof Error ? error.message : String(error) });
+      });
+      return;
+    }
+
+    // JSON-RPC request IDs are scoped to the sender. An agent's server request
+    // (for example elicitation/create while authenticate is pending) can reuse
+    // an ID that the client has in its pending map. Route methods first so the
+    // server request is answered instead of being mistaken for our response.
+    if (message.id !== undefined && typeof message.id === "number" && this.pending.has(message.id)) {
+      const pending = this.pending.get(message.id)!;
+      this.pending.delete(message.id);
+      clearTimeout(pending.timer);
+      if (message.error) pending.reject(new Error(message.error.message || "Agent 请求失败。"));
+      else pending.resolve(message.result || {});
+    }
+  }
+
+  private async handleClientRequest(message: JsonRpcMessage): Promise<void> {
+    const params = message.params || {};
+    if (message.method === "elicitation/create") {
+      if (params.mode !== "url" || typeof params.url !== "string" || typeof params.message !== "string") {
+        this.respond(message.id!, { action: "decline" });
+        return;
+      }
+      let url: URL;
+      try { url = new URL(params.url); } catch {
+        this.respond(message.id!, { action: "decline" });
+        return;
+      }
+      if (url.protocol !== "https:") {
+        this.respond(message.id!, { action: "decline" });
+        return;
+      }
+      this.emit({
+        type: "auth_url",
+        roomId: this.roomId,
+        agentId: this.agentId,
+        url: url.toString(),
+        message: params.message
+      });
+      this.respond(message.id!, { action: "accept" });
+      void shell.openExternal(url.toString()).catch((error: unknown) => {
+        this.emit({
+          type: "auth_url",
+          roomId: this.roomId,
+          agentId: this.agentId,
+          url: url.toString(),
+          message: params.message,
+          browserError: error instanceof Error ? error.message : String(error)
+        });
+      });
+      return;
+    }
+
+    if (message.method === "fs/read_text_file") {
+      if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
+      const content = await this.workspace.readTextFile(String(params.path ?? ""), params.line, params.limit);
+      this.respond(message.id!, { content });
+      return;
+    }
+
+    if (message.method === "fs/write_text_file") {
+      if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
+      if (typeof params.content !== "string") throw new Error("写入内容必须是文本。");
+      const target = String(params.path ?? "");
+      const optionId = await this.permissions.request({
+        roomId: this.roomId,
+        agentId: this.agentId,
+        title: "允许 Agent 写入文件？",
+        description: this.workspace.displayPath(target),
+        options: [
+          { optionId: "allow-once", name: "允许这一次", kind: "allow_once" },
+          { optionId: "reject-once", name: "拒绝", kind: "reject_once" }
+        ]
+      });
+      if (optionId === "allow-once") {
+        await this.workspace.writeTextFile(target, params.content);
+        this.respond(message.id!, {});
+        this.emit({ type: "file_written", roomId: this.roomId, agentId: this.agentId, path: this.workspace.displayPath(target) });
+      } else {
+        this.respondError(message.id!, -32000, "用户拒绝了文件写入。");
+      }
+      return;
+    }
+
+    if (message.method === "session/request_permission") {
+      if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
+      const options = Array.isArray(params.options) ? params.options : [];
+      const optionId = await this.permissions.request({
+        roomId: this.roomId,
+        agentId: this.agentId,
+        title: String(params.toolCall?.title ?? "Agent 请求执行操作"),
+        description: String(params.toolCall?.name ?? "请查看 Agent 的权限请求"),
+        toolCall: params.toolCall || {},
+        options
+      });
+      this.respond(message.id!, optionId === "cancelled"
+        ? { outcome: { outcome: "cancelled" } }
+        : { outcome: { outcome: "selected", optionId } });
+      return;
+    }
+
+    this.respondError(message.id!, -32601, "MicroLink客户端未实现 " + message.method + "。");
+  }
+
+  async prompt(text: string, userName = "本机用户"): Promise<void> {
+    if (!this.sessionId) await this.start();
+    if (this.busy) throw new Error(this.agent.name + " 正在处理上一条消息。");
+    this.busy = true;
+    this.emitStatus("busy");
+    try {
+      const workspaceContext = this.workspace.paths.map((folder, index) => `${index === 0 ? "主工作目录" : "关联文件夹"}：${folder}`).join("\n");
+      const instructions = resolveAgentPrompt(this.agent.instructions, {
+        agent_name: this.agent.name,
+        agent_role: this.agent.role,
+        agent_description: this.agent.description,
+        workspace_folders: workspaceContext,
+        user_name: userName
+      });
+      const prompt = [instructions, text].filter(Boolean).join("\n\n");
+      await this.request("session/prompt", {
+        sessionId: this.sessionId,
+        prompt: [{ type: "text", text: prompt }]
+      }, 10 * 60 * 1000);
+      this.emitStatus("online");
+      this.emit({ type: "turn_complete", roomId: this.roomId, agentId: this.agentId });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      this.emitStatus("error", detail);
+      this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: detail });
+      throw error;
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  cancel(): void {
+    if (this.sessionId && this.busy) this.write({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: this.sessionId } });
+  }
+
+  async close(): Promise<void> {
+    const sessionId = this.sessionId;
+    if (sessionId && !this.closed) {
+      this.intentionalClose = true;
+      try { await this.request("session/close", { sessionId }, 5000); } catch { /* best effort */ }
+    }
+    this.dispose();
+  }
+
+  dispose(): void {
+    this.intentionalClose = true;
+    this.closed = true;
+    this.releaseCommunicationRegistration();
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error("Agent 连接已关闭。"));
+    }
+    this.pending.clear();
+    this.child?.kill();
+    this.child = null;
+    this.sessionId = null;
+    this.busy = false;
+  }
+
+  private fail(error: Error): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.releaseCommunicationRegistration();
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(error);
+    }
+    this.pending.clear();
+    this.emitStatus("error", error.message);
+    this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: error.message });
+  }
+
+  private emitStatus(status: "offline" | "connecting" | "online" | "busy" | "error", detail = ""): void {
+    this.emit({ type: "agent_status", roomId: this.roomId, agentId: this.agentId, status, detail });
+  }
+
+  private releaseCommunicationRegistration(): void {
+    this.communicationRegistration?.dispose();
+    this.communicationRegistration = null;
+  }
+
+  private async applyInitialConfiguration(): Promise<void> {
+    if (!this.sessionId || this.agent.harnessId !== "deepseek") return;
+    let catalog = this.modelCatalog;
+    const requestedModel = this.agent.model.trim();
+    if (requestedModel && catalog.optionId && catalog.currentValue !== requestedModel) {
+      const requestedOption = catalog.options.find((option) => option.value === requestedModel);
+      if (!requestedOption) {
+        throw new Error(`DeepSeek Harness 未公布模型「${requestedModel}」，无法应用该模型。请刷新模型列表并选择服务端提供的选项。`);
+      }
+      const result = await this.request("session/set_config_option", {
+        sessionId: this.sessionId,
+        configId: catalog.optionId,
+        value: requestedOption.configValue ?? requestedOption.value
+      }, 60000);
+      this.updateModelCatalog(result.configOptions);
+      catalog = this.modelCatalog;
+    }
+
+    const requestedEffort = this.agent.reasoningEffort?.trim();
+    if (!requestedEffort) return;
+    const reasoningOption = catalog.reasoningOption;
+    if (!reasoningOption?.optionId || !reasoningOption.options.some((option) => option.value === requestedEffort)) {
+      throw new Error(`DeepSeek Harness 当前模型未公布推理档位「${requestedEffort}」，无法应用该设置。请为此模型选择服务端提供的推理档位，或使用服务端默认值。`);
+    }
+    const result = await this.request("session/set_config_option", {
+      sessionId: this.sessionId,
+      configId: reasoningOption.optionId,
+      value: requestedEffort
+    }, 60000);
+    this.updateModelCatalog(result.configOptions);
+  }
+
+  private updateModelCatalog(configOptions: unknown): void {
+    const entries = Array.isArray(configOptions) ? configOptions as Array<Record<string, any>> : [];
+    const modelOption = entries.find((entry) => entry?.type === "select" &&
+      (entry.category === "model" || /model|模型/i.test(String(entry.id ?? "") + " " + String(entry.name ?? ""))));
+    const values = Array.isArray(modelOption?.options) ? modelOption.options : [];
+    const rawCurrentValue = typeof modelOption?.currentValue === "string" ? modelOption.currentValue : this.agent.model;
+    const currentSelection = parseModelSelection(rawCurrentValue);
+    const options: AgentModelOption[] = values.flatMap((entry: Record<string, any>) => {
+      const groupProvider = typeof entry?.group === "string" ? entry.group : null;
+      const choices = Array.isArray(entry?.options) ? entry.options : [entry];
+      return choices.flatMap((choice: Record<string, any>) => {
+        if (typeof choice?.value !== "string" || typeof choice?.name !== "string") return [];
+        const selection = parseModelSelection(choice.value, groupProvider);
+        if (currentSelection.providerId && selection.providerId && selection.providerId !== currentSelection.providerId) return [];
+        return [{
+          value: selection.modelId,
+          name: choice.name,
+          ...(typeof choice.description === "string" ? { description: choice.description } : {}),
+          configValue: choice.value,
+          ...(selection.providerId ? { providerId: selection.providerId } : {})
+        }];
+      });
+    });
+    const reasoningConfig = entries.find((entry) => entry?.type === "select" &&
+      (entry.category === "thought_level" || /reasoning|thought|推理/i.test(String(entry.id ?? "") + " " + String(entry.name ?? ""))));
+    const reasoningChoices = Array.isArray(reasoningConfig?.options) ? reasoningConfig.options : [];
+    const reasoningOptions: AgentModelOption[] = reasoningChoices.flatMap((entry: Record<string, any>) => {
+      const choices = Array.isArray(entry?.options) ? entry.options : [entry];
+      return choices.flatMap((choice: Record<string, any>) =>
+        typeof choice?.value === "string" && typeof choice?.name === "string"
+          ? [{ value: choice.value, name: choice.name, ...(typeof choice.description === "string" ? { description: choice.description } : {}) }]
+          : []
+      );
+    });
+    this.modelCatalog = {
+      optionId: typeof modelOption?.id === "string" ? modelOption.id : null,
+      currentValue: currentSelection.modelId,
+      options,
+      advertised: options.length > 0,
+      reasoningOption: typeof reasoningConfig?.id === "string" ? {
+        optionId: reasoningConfig.id,
+        currentValue: typeof reasoningConfig.currentValue === "string" ? reasoningConfig.currentValue : "",
+        options: reasoningOptions,
+        advertised: reasoningOptions.length > 0
+      } : null
+    };
+  }
+}

@@ -1,0 +1,1113 @@
+import { app, ClipboardItem, clipboard } from "electron";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import sharp from "sharp";
+import type {
+  AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessId, HarnessUsageSnapshot, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+} from "../../../shared/types";
+import { AGENT_CAPABILITY_OPTIONS, normalizeAgentCapabilities } from "../../../shared/agentCapabilities";
+import { PermissionService } from "../PermissionService";
+import { WorkspaceService } from "../WorkspaceService";
+import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
+import { AcpConnection } from "./AcpConnection";
+import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./AgentAuthenticationManager";
+import { DEFAULT_AGENT_PROMPTS } from "./agentPrompts";
+import { AgentCommunicationServer, type CommunicationAgent } from "./AgentCommunicationServer";
+import { AppDatabase } from "../AppDatabase";
+import { HarnessUsageService } from "../usage/HarnessUsageService";
+
+type AgentDefinition = Omit<AgentConfiguration, "configured" | "setupHint">;
+
+const HARNESS_IDS: HarnessId[] = ["codex", "deepseek"];
+const AGENT_META: Array<Pick<AgentDefinition, "id" | "harnessId" | "name" | "role" | "description" | "instructions" | "avatar" | "isDefault">> = [
+  {
+    id: "codex",
+    harnessId: "codex",
+    name: "Codex",
+    role: "OpenAI Codex",
+    description: "连接本机 Codex CLI。",
+    instructions: DEFAULT_AGENT_PROMPTS.codex,
+    avatar: "",
+    isDefault: true
+  },
+  {
+    id: "deepseek",
+    harnessId: "deepseek",
+    name: "DeepSeek Harness",
+    role: "DeepSeek Harness",
+    description: "连接本机 DeepSeek Harness 账号。",
+    instructions: DEFAULT_AGENT_PROMPTS.deepseek,
+    avatar: "",
+    isDefault: false
+  }
+];
+
+interface RelayMessage {
+  id: string;
+  sourceAgentId: AgentId;
+  message: string;
+  depth: number;
+}
+
+const MAX_RELAY_DEPTH = 4;
+const MAX_QUEUED_MESSAGES_PER_AGENT = 10;
+const MAX_PROMPT_ATTACHMENTS = 12;
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_ATTACHMENT_CHUNK_BYTES = 768 * 1024;
+const MAX_CONCURRENT_ATTACHMENT_UPLOADS = 4;
+const MAX_RESERVED_ATTACHMENT_UPLOAD_BYTES = 40 * 1024 * 1024;
+const ATTACHMENT_UPLOAD_TTL_MS = 5 * 60 * 1000;
+const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
+const GENERATED_IMAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
+
+interface AttachmentUploadState extends StartAttachmentUploadRequest {
+  chunks: Buffer[];
+  nextIndex: number;
+  receivedBytes: number;
+  expiresAt: number;
+}
+
+async function findSkillNames(root: string): Promise<string[]> {
+  const found = new Set<string>();
+  const walk = async (directory: string, depth: number): Promise<void> => {
+    if (depth > 6) return;
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
+    if (entries.some((entry) => entry.isFile() && entry.name.toLowerCase() === "skill.md")) {
+      const directoryName = path.basename(directory);
+      let name = directoryName;
+      try {
+        const contents = await readFile(path.join(directory, "SKILL.md"), "utf8");
+        name = /^---\s*\r?\n[\s\S]*?^name:\s*["']?([^\r\n"']+)["']?\s*$/m.exec(contents)?.[1]?.trim() || directoryName;
+      } catch { /* The directory name remains a useful inventory label. */ }
+      found.add(name);
+      return;
+    }
+    await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => walk(path.join(directory, entry.name), depth + 1)));
+  };
+  await walk(root, 0);
+  return [...found].sort((left, right) => left.localeCompare(right));
+}
+
+async function findCodexPluginNames(root: string): Promise<string[]> {
+  const found = new Set<string>();
+  const walk = async (directory: string, depth: number): Promise<void> => {
+    if (depth > 5) return;
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
+    if (entries.some((entry) => entry.isFile() && entry.name === ".codex-remote-plugin-install.json")) {
+      found.add(path.basename(directory));
+      return;
+    }
+    await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => walk(path.join(directory, entry.name), depth + 1)));
+  };
+  await walk(root, 0);
+  return [...found].sort((left, right) => left.localeCompare(right));
+}
+
+function isAgentId(value: string): value is AgentId {
+  return /^[a-zA-Z0-9_-]{1,80}$/.test(value);
+}
+
+function isHarnessId(value: unknown): value is HarnessId {
+  return typeof value === "string" && HARNESS_IDS.includes(value as HarnessId);
+}
+
+function isReasoningEffort(value: unknown): value is ReasoningEffort {
+  return typeof value === "string" && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value);
+}
+
+function isCodexReasoningEffort(value: string): boolean {
+  return value === "" || value === "low" || value === "medium" || value === "high" || value === "xhigh";
+}
+
+function agentConfigurationSignature(agent: AgentDefinition): string {
+  return JSON.stringify({
+    id: agent.id,
+    harnessId: agent.harnessId,
+    name: agent.name,
+    role: agent.role,
+    description: agent.description,
+    instructions: agent.instructions,
+    avatar: agent.avatar ?? "",
+    isDefault: agent.isDefault,
+    model: agent.model,
+    reasoningEffort: agent.reasoningEffort ?? "",
+    command: agent.command,
+    args: agent.args,
+    capabilities: agent.capabilities ?? null
+  });
+}
+
+export class AcpManager {
+  readonly workspace: WorkspaceService;
+  readonly permissions: PermissionService;
+  private readonly runtime: NodeRuntime | null;
+  private readonly settingsPath: string;
+  private readonly database: AppDatabase;
+  private readonly codexHomePath: string;
+  private readonly codexTempPath: string;
+  private readonly appRoot: string;
+  private readonly adapterRoot: string;
+  private readonly deepseekPatchTemplatePath: string;
+  private readonly deepseekCapabilityPolicyPath: string;
+  private readonly agentSettings = new Map<AgentId, AgentDefinition>();
+  private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
+  private readonly attachmentUploads = new Map<string, AttachmentUploadState>();
+  private reservedAttachmentUploadBytes = 0;
+  private readonly sessions = new Map<string, AcpConnection>();
+  private readonly roomWorkspaceKeys = new Map<string, string>();
+  private readonly roomWorkspaces = new Map<string, WorkspaceService>();
+  private readonly roomUserNames = new Map<string, string>();
+  private readonly roomParticipants = new Map<string, Set<AgentId>>();
+  private readonly relayQueues = new Map<string, RelayMessage[]>();
+  private readonly relayWorkers = new Set<string>();
+  private readonly relayDepths = new Map<string, number>();
+  private readonly communication: AgentCommunicationServer;
+  private readonly authentication = new AgentAuthenticationManager();
+  private readonly usage: HarnessUsageService;
+
+  constructor(
+    private readonly userDataPath: string,
+    private readonly emit: (event: AcpEvent) => void
+  ) {
+    this.appRoot = app.getAppPath();
+    this.adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : this.appRoot;
+    this.settingsPath = path.join(userDataPath, "settings.json");
+    this.database = new AppDatabase(userDataPath);
+    this.codexHomePath = path.join(userDataPath, "codex-home");
+    this.codexTempPath = path.join(userDataPath, "codex-temp");
+    this.deepseekPatchTemplatePath = app.isPackaged
+      ? path.join(process.resourcesPath, "dsh-acp.patch.yml")
+      : path.join(this.appRoot, "dsh-acp.patch.yml");
+    this.deepseekCapabilityPolicyPath = app.isPackaged
+      ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
+      : path.join(this.appRoot, "src", "main", "services", "acp", "dsh-agent-capability-policy.mjs");
+    this.runtime = findNodeRuntime();
+    this.usage = new HarnessUsageService({
+      userDataPath,
+      runtime: this.runtime,
+      adapterRoot: this.adapterRoot,
+      codexHomePath: this.codexHomePath,
+      codexTempPath: this.codexTempPath,
+      appRoot: this.appRoot
+    });
+    const initialWorkspace = app.isPackaged ? app.getPath("documents") : this.appRoot;
+    this.workspace = new WorkspaceService(initialWorkspace);
+    this.permissions = new PermissionService(emit);
+    this.communication = new AgentCommunicationServer({
+      listAgents: (roomId, sourceAgentId) => this.listCommunicationAgents(roomId, sourceAgentId),
+      sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message)
+    });
+    this.authentication.register("codex", new AcpMethodAuthenticationProvider("chat-gpt-device-code", () => this.createAuthenticationConnection("codex")));
+    const defaults = this.defaultDefinitions();
+    for (const agent of defaults) this.agentSettings.set(agent.id, agent);
+  }
+
+  async initialize(): Promise<void> {
+    await mkdir(this.userDataPath, { recursive: true });
+    await mkdir(this.codexHomePath, { recursive: true });
+    await mkdir(this.codexTempPath, { recursive: true });
+    let saved: { workspace?: unknown; agents?: unknown } = {};
+    const databaseSettings = this.database.loadAgentSettings();
+    if (databaseSettings.initialized) {
+      saved = { workspace: databaseSettings.workspacePath, agents: databaseSettings.agents };
+    } else {
+      try {
+        saved = JSON.parse(await readFile(this.settingsPath, "utf8")) as { workspace?: unknown; agents?: unknown };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("Could not migrate legacy MicroLink settings:", error);
+      }
+    }
+    if (typeof saved.workspace === "string" && existsSync(saved.workspace)) {
+      await this.workspace.setPath(saved.workspace).catch(() => undefined);
+    }
+    const hasSavedAgentList = Array.isArray(saved.agents) || Boolean(saved.agents && typeof saved.agents === "object");
+    if (hasSavedAgentList) this.agentSettings.clear();
+    const savedEntries = Array.isArray(saved.agents)
+      ? saved.agents
+      : Object.entries(saved.agents && typeof saved.agents === "object" ? saved.agents as Record<string, unknown> : {}).map(([id, value]) => ({ ...(value && typeof value === "object" ? value as Record<string, unknown> : {}), id, harnessId: id }));
+    const defaults = this.defaultDefinitions();
+    let selectedDefault = false;
+    for (const value of savedEntries) {
+      if (!value || typeof value !== "object") continue;
+      const candidate = value as Record<string, unknown>;
+      const id = typeof candidate.id === "string" ? candidate.id : "";
+      if (!isAgentId(id)) continue;
+      const base = this.agentSettings.get(id) ?? defaults.find((agent) => agent.harnessId === candidate.harnessId);
+      if (!base) continue;
+      const harnessId = isHarnessId(candidate.harnessId) ? candidate.harnessId : base.harnessId;
+      const command = typeof candidate.command === "string" ? candidate.command.trim().slice(0, 2048) : base.command;
+      const args = Array.isArray(candidate.args) ? candidate.args.filter((arg): arg is string => typeof arg === "string").slice(0, 40) : [...base.args];
+      const model = typeof candidate.model === "string" && candidate.model.length <= 180 && !/[\r\n\0]/.test(candidate.model) ? candidate.model.trim() : base.model;
+      const savedEffort = isReasoningEffort(candidate.reasoningEffort) ? candidate.reasoningEffort : base.reasoningEffort ?? "";
+      const reasoningEffort = harnessId === "codex" && !isCodexReasoningEffort(savedEffort) ? base.reasoningEffort ?? "" : savedEffort;
+      const instructions = typeof candidate.instructions === "string" && candidate.instructions.length <= 20000 ? candidate.instructions : base.instructions;
+      const capabilities = normalizeAgentCapabilities(candidate.capabilities, harnessId);
+      const avatar = typeof candidate.avatar === "string" && candidate.avatar.length <= 1_500_000 && candidate.avatar.startsWith("data:image/") ? candidate.avatar : "";
+      const wantsDefault = typeof candidate.isDefault === "boolean" ? candidate.isDefault : id === "codex";
+      const definition: AgentDefinition = {
+        ...base,
+        id,
+        harnessId,
+        name: typeof candidate.name === "string" && candidate.name.trim() ? candidate.name.trim().slice(0, 60) : base.name,
+        role: typeof candidate.role === "string" && candidate.role.trim() ? candidate.role.trim().slice(0, 100) : base.role,
+        description: typeof candidate.description === "string" ? candidate.description.slice(0, 1000) : base.description,
+        instructions,
+        avatar,
+        isDefault: wantsDefault && !selectedDefault,
+        model,
+        reasoningEffort,
+        capabilities,
+        command,
+        args: this.withModelPatch(this.relocateBuiltInAgent(harnessId, command, args), id)
+      };
+      if (definition.isDefault) selectedDefault = true;
+      this.agentSettings.set(id, definition);
+    }
+    await this.saveSettings();
+    await this.writeDeepSeekModelPatches();
+  }
+
+  loadAppData(): PersistedAppData | null {
+    return this.database.loadAppData();
+  }
+
+  saveAppData(data: PersistedAppData): void {
+    if (!data || !Array.isArray(data.workspaces) || !Array.isArray(data.conversations) || !data.userProfile || typeof data.userProfile.name !== "string" || typeof data.userProfile.avatar !== "string") {
+      throw new Error("应用数据格式无效，未保存。");
+    }
+    this.database.saveAppData(data);
+  }
+
+  private defaultDefinitions(): AgentDefinition[] {
+    const codexEntry = path.join(this.adapterRoot, "node_modules", "@agentclientprotocol", "codex-acp", "dist", "index.js");
+    const dshEntry = path.join(this.adapterRoot, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
+    return [
+      { ...AGENT_META[0], model: "", command: "node", args: [codexEntry] },
+      { ...AGENT_META[1], model: "deepseek-flash", command: "node", args: [dshEntry, "--profile", "acp", "--patch", this.modelPatchPath("deepseek")] }
+    ];
+  }
+
+  private relocateBuiltInAgent(harnessId: HarnessId, command: string, args: string[]): { command: string; args: string[] } {
+    if (command !== "node") return { command, args };
+    const entry = (args[0] ?? "").replaceAll("\\", "/").toLowerCase();
+    const expected = harnessId === "codex"
+      ? "node_modules/@agentclientprotocol/codex-acp/dist/index.js"
+      : "node_modules/@deepseek-ai/dsh/lib/bin.js";
+    if (!entry.endsWith(expected)) return { command, args };
+    const bundled = this.defaultDefinitions().find((agent) => agent.harnessId === harnessId)!;
+    return { command: bundled.command, args: bundled.args };
+  }
+
+  private modelPatchPath(id: AgentId): string {
+    return path.join(this.userDataPath, `dsh-acp-${id}.user.patch.yml`);
+  }
+
+  private withModelPatch(args: { command: string; args: string[] }, id: AgentId): string[] {
+    if (!args.args.some((value) => value === "--profile")) return args.args;
+    const next = [...args.args];
+    const index = next.indexOf("--patch");
+    if (index >= 0 && index + 1 < next.length) next[index + 1] = this.modelPatchPath(id);
+    else next.push("--patch", this.modelPatchPath(id));
+    return next;
+  }
+
+  private configuredAgent(agent: AgentDefinition): AgentConfiguration {
+    const setupHint = this.setupHint(agent);
+    const adapterReady = agent.command !== "node" || Boolean(agent.args[0] && existsSync(agent.args[0]));
+    const runtimeReady = agent.command !== "node" || Boolean(this.runtime);
+    const configured = Boolean(agent.command) && adapterReady && runtimeReady;
+    return { ...agent, configured, setupHint };
+  }
+
+  private setupHint(agent: AgentDefinition): string {
+    if (agent.command === "node" && !this.runtime) return "DeepSeek Harness 需要 Node.js 24.22.3+ 或 26.13.1+。请安装兼容版本后重新启动MicroLink。";
+    if (agent.args[0] && !existsSync(agent.args[0])) return app.isPackaged
+      ? "Agent 运行组件缺失；请重新安装 MicroLink。"
+      : "Agent 连接组件尚未安装；请在项目目录运行 npm install。";
+    return "";
+  }
+
+  getAgents(): AgentConfiguration[] {
+    return [...this.agentSettings.values()].map((agent) => this.configuredAgent(agent));
+  }
+
+  getStatus(): RuntimeStatus {
+    const live = {} as Record<string, AgentRuntimeState>;
+    for (const agent of this.agentSettings.values()) {
+      const sessions = [...this.sessions.values()]
+        .filter((session) => session.agentId === agent.id)
+        .map((session) => ({ roomId: session.roomId, status: session.status }));
+      const state = sessions.some((session) => session.status === "busy")
+        ? "busy"
+        : sessions.some((session) => session.status === "online")
+          ? "online"
+          : sessions.some((session) => session.status === "connecting")
+            ? "connecting"
+            : sessions.some((session) => session.status === "error") ? "error" : "offline";
+      live[agent.id] = { id: agent.id, state, sessions };
+    }
+    return { protocol: "ACP v1", workspace: this.workspace.path, nodeVersion: this.runtime?.version ?? null, agents: this.getAgents(), agentTemplates: this.defaultDefinitions().map((agent) => this.configuredAgent(agent)), live, communicationMcp: this.communication.getStatus() };
+  }
+
+  async getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot> {
+    return this.usage.read(harnessId);
+  }
+
+  hasDeepSeekUsageApiKey(): boolean {
+    return this.usage.hasDeepSeekApiKey();
+  }
+
+  saveDeepSeekUsageApiKey(apiKey: string): Promise<void> {
+    return this.usage.saveDeepSeekApiKey(apiKey);
+  }
+
+  async getExtensionInventory(): Promise<ExtensionInventory> {
+    const codexSkills = await findSkillNames(path.join(this.codexHomePath, "skills"));
+    const codexPlugins = await findCodexPluginNames(path.join(this.codexHomePath, "plugins", "cache"));
+    const codexMcpServers = await this.readCodexMcpServerNames();
+    const dshHome = process.env.DSH_HOME || path.join(homedir(), ".dsh");
+    let deepseekPlugins: string[] = [];
+    try {
+      const manifest = JSON.parse(await readFile(path.join(dshHome, "profiles", "acp", "package.json"), "utf8")) as {
+        dsh?: { profile?: { bundles?: unknown } };
+      };
+      const bundles = manifest.dsh?.profile?.bundles;
+      if (Array.isArray(bundles)) {
+        deepseekPlugins = [...new Set(bundles.filter((entry): entry is string => typeof entry === "string" && entry.length <= 180))];
+      }
+    } catch { /* An uninitialized DeepSeek profile has no readable bundle inventory yet. */ }
+
+    return {
+      codex: {
+        mcpServers: codexMcpServers,
+        skills: codexSkills,
+        plugins: codexPlugins,
+        notes: {
+          mcpServers: codexMcpServers.length ? "codexMcpSource" : "codexMcpEmpty",
+          skills: codexSkills.length ? "codexSkillsSource" : "codexSkillsEmpty",
+          plugins: codexPlugins.length ? "codexPluginsSource" : "codexPluginsEmpty"
+        }
+      },
+      deepseek: {
+        mcpServers: [],
+        skills: [],
+        plugins: deepseekPlugins,
+        notes: {
+          mcpServers: "deepseekMcpSource",
+          skills: "deepseekSkillsUnavailable",
+          plugins: deepseekPlugins.length ? "deepseekProfileBundles" : "deepseekPluginsEmpty"
+        }
+      }
+    };
+  }
+
+  private async readCodexMcpServerNames(): Promise<string[]> {
+    const names = new Set<string>();
+    const config = process.env.CODEX_CONFIG;
+    if (config) {
+      try {
+        const parsed = JSON.parse(config) as { mcp_servers?: unknown };
+        const servers = parsed.mcp_servers;
+        if (servers && typeof servers === "object" && !Array.isArray(servers)) {
+          for (const id of Object.keys(servers)) names.add(id);
+        }
+      } catch { /* Invalid optional overrides are handled by Codex itself. */ }
+    }
+    try {
+      const contents = await readFile(path.join(this.codexHomePath, "config.toml"), "utf8");
+      let inServerTable = false;
+      for (const line of contents.split(/\r?\n/)) {
+        const header = /^\s*\[\[?mcp_servers(?:\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+)))?\]\]?\s*(?:#.*)?$/.exec(line);
+        if (header) {
+          inServerTable = true;
+          const id = header[1] ?? header[2] ?? header[3];
+          if (id) names.add(id);
+          continue;
+        }
+        if (/^\s*\[/.test(line)) { inServerTable = false; continue; }
+        if (inServerTable) {
+          const declaredName = /^\s*name\s*=\s*["']([^"']+)["']/.exec(line)?.[1];
+          if (declaredName) names.add(declaredName);
+        }
+      }
+    } catch { /* A missing Codex config is a valid empty inventory. */ }
+    return [...names].sort((left, right) => left.localeCompare(right));
+  }
+
+  async configureAgents(updates: AgentUpdate[]): Promise<AgentConfiguration[]> {
+    const defaults = this.defaultDefinitions();
+    if (!Array.isArray(updates) || updates.length > 32) throw new Error("Agent 数量须在 0 到 32 个之间。");
+    if (new Set(updates.map((update) => update.id)).size !== updates.length) throw new Error("Agent ID 不能重复。");
+    if (updates.filter((update) => update.isDefault).length > 1) throw new Error("只能设置一个默认 Agent。");
+    for (const update of updates) {
+      if (!isAgentId(update.id) || !isHarnessId(update.harnessId) || typeof update.command !== "string" || update.command.length > 2048) {
+        throw new Error("Agent 命令设置无效。");
+      }
+      if (!HARNESS_IDS.includes(update.harnessId) || typeof update.name !== "string" || !update.name.trim() || update.name.length > 60 || typeof update.role !== "string" || !update.role.trim() || update.role.length > 100 || typeof update.description !== "string" || update.description.length > 1000) throw new Error("Agent 名称、角色或简介格式无效。");
+      if (update.instructions !== undefined && (typeof update.instructions !== "string" || update.instructions.length > 20000)) {
+        throw new Error("Agent 提示词必须是文本，最多 20000 个字符。");
+      }
+      if (update.avatar !== undefined && (typeof update.avatar !== "string" || update.avatar.length > 1_500_000 || (update.avatar && !/^data:image\/(?:png|jpeg|webp|gif);base64,/.test(update.avatar)))) throw new Error("Agent 头像格式无效或超过大小限制。");
+      if (typeof update.model !== "string" || update.model.length > 180 || /[\r\n\0]/.test(update.model)) {
+        throw new Error("底层模型 ID 必须是单行文本，最多 180 个字符。");
+      }
+      if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (update.harnessId === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
+      if (update.capabilities !== undefined) {
+        const allowed = AGENT_CAPABILITY_OPTIONS[update.harnessId];
+        if (!update.capabilities || !["preset", "custom"].includes(update.capabilities.mode)) throw new Error("Agent 能力配置无效。");
+        for (const category of ["tools", "mcpServers", "skills", "plugins"] as const) {
+          const values = update.capabilities[category];
+          const validIds = new Set(allowed[category].map(({ id }) => id));
+          if (!Array.isArray(values) || values.length > 300 || values.some((id) => typeof id !== "string" || !validIds.has(id))) {
+            throw new Error(`Agent ${category} 配置包含不支持的选项。`);
+          }
+        }
+        const mcpTools = update.capabilities.mcpTools;
+        if (!mcpTools || typeof mcpTools !== "object" || Array.isArray(mcpTools)) throw new Error("Agent MCP 工具配置无效。");
+        for (const [serverId, values] of Object.entries(mcpTools)) {
+          const server = allowed.mcpServers.find(({ id }) => id === serverId);
+          const validToolIds = new Set(server?.tools?.map(({ id }) => id) ?? []);
+          if (!server || !Array.isArray(values) || values.length > 300 || values.some((id) => typeof id !== "string" || !validToolIds.has(id))) {
+            throw new Error(`Agent MCP 服务器 ${serverId} 的工具配置包含不支持的选项。`);
+          }
+        }
+      }
+      if (!Array.isArray(update.args) || update.args.length > 40 || update.args.some((arg) => typeof arg !== "string" || arg.length > 4096)) {
+        throw new Error("Agent 参数必须是字符串数组，最多 40 项。");
+      }
+    }
+    const nextSettings = new Map<AgentId, AgentDefinition>();
+    for (const update of updates) {
+      const old = this.agentSettings.get(update.id);
+      const base = defaults.find((agent) => agent.id === update.id) ?? defaults.find((agent) => agent.harnessId === update.harnessId)!;
+      const command = update.command.trim();
+      const relocated = this.relocateBuiltInAgent(update.harnessId, command, update.args);
+      nextSettings.set(update.id, {
+        id: update.id,
+        harnessId: update.harnessId,
+        name: update.name.trim(),
+        role: update.role.trim(),
+        description: update.description,
+        instructions: update.instructions ?? old?.instructions ?? base.instructions,
+        avatar: update.avatar ?? old?.avatar ?? "",
+        isDefault: Boolean(update.isDefault),
+        model: update.model.trim(),
+        reasoningEffort: update.reasoningEffort ?? old?.reasoningEffort ?? base.reasoningEffort ?? "",
+        capabilities: normalizeAgentCapabilities(update.capabilities ?? old?.capabilities, update.harnessId),
+        command: relocated.command,
+        args: this.withModelPatch(relocated, update.id)
+      });
+    }
+    for (const [id, current] of this.agentSettings) {
+      const next = nextSettings.get(id);
+      if (!next || agentConfigurationSignature(current) !== agentConfigurationSignature(next)) this.disposeAgentSessions(id);
+    }
+    this.agentSettings.clear();
+    for (const [id, agent] of nextSettings) this.agentSettings.set(id, agent);
+    await this.writeDeepSeekModelPatches();
+    await this.saveSettings();
+    return this.getAgents();
+  }
+
+  async listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog> {
+    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
+    if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
+    const requestedModel = modelOverride?.trim();
+    const current = [...this.sessions.values()].find((session) => session.agentId === agentId &&
+      (session.status === "online" || session.status === "busy" || session.status === "connecting"));
+    if (current && (requestedModel === undefined || requestedModel === agent.model)) {
+      await current.start();
+      return current.getModelCatalog();
+    }
+    const command = agent.command === "node" ? this.runtime?.path : agent.command;
+    if (!command) throw new Error("未找到兼容的 Node.js 运行时。");
+
+    const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
+    const probeAgent = requestedModel === undefined ? agent : { ...agent, model: requestedModel };
+    const probe = new AcpConnection(
+      probeAgent,
+      "model-catalog-" + randomUUID(),
+      command,
+      agent.args,
+      workspace,
+      this.permissions,
+      this.communication,
+      () => undefined,
+      this.agentEnvironment(agentId, probeAgent)
+    );
+    try {
+      await probe.start();
+      return probe.getModelCatalog();
+    } finally {
+      await probe.close();
+    }
+  }
+
+  async authenticateAgent(agentId: AgentId): Promise<void> {
+    const agent = this.agentSettings.get(agentId);
+    if (!agent) throw new Error("找不到该 Agent。");
+    if (agent.harnessId !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
+    await this.authentication.authenticate("codex");
+  }
+
+  private createAuthenticationConnection(agentId: AgentId): AcpConnection {
+    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
+    if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
+    const command = agent.command === "node" ? this.runtime?.path : agent.command;
+    if (!command) throw new Error("未找到兼容的 Node.js 运行时。");
+    const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
+    return new AcpConnection(
+      agent,
+      "auth-" + randomUUID(),
+      command,
+      agent.args,
+      workspace,
+      this.permissions,
+      this.communication,
+      (event) => { if (event.type === "auth_url") this.emit(event); },
+      this.agentEnvironment(agentId)
+    );
+  }
+
+  async chooseWorkspaceFolders(): Promise<string[] | null> {
+    return this.workspace.choosePaths();
+  }
+
+  async startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string> {
+    this.expireAttachmentUploads();
+    if (!request || !Array.isArray(request.workspaceFolders) || request.workspaceFolders.length < 1 || request.workspaceFolders.length > 32 ||
+      request.workspaceFolders.some((folder) => typeof folder !== "string" || folder.length > 4096) || typeof request.name !== "string" || request.name.length > 512 ||
+      typeof request.mimeType !== "string" || request.mimeType.length > 160 || !Number.isSafeInteger(request.byteSize) || request.byteSize < 1 || request.byteSize > MAX_ATTACHMENT_BYTES) {
+      throw new Error("附件格式无效或超过 20 MB 限制。");
+    }
+    if (this.attachmentUploads.size >= MAX_CONCURRENT_ATTACHMENT_UPLOADS || this.reservedAttachmentUploadBytes + request.byteSize > MAX_RESERVED_ATTACHMENT_UPLOAD_BYTES) {
+      throw new Error("同时上传的附件过多，请稍后重试。");
+    }
+    const workspace = new WorkspaceService(request.workspaceFolders);
+    await workspace.setPaths(request.workspaceFolders);
+    const uploadId = randomUUID();
+    this.attachmentUploads.set(uploadId, {
+      ...request,
+      chunks: [],
+      nextIndex: 0,
+      receivedBytes: 0,
+      expiresAt: Date.now() + ATTACHMENT_UPLOAD_TTL_MS
+    });
+    this.reservedAttachmentUploadBytes += request.byteSize;
+    return uploadId;
+  }
+
+  writeAttachmentUploadChunk(uploadId: string, index: number, chunk: Uint8Array): void {
+    this.expireAttachmentUploads();
+    const upload = this.attachmentUploads.get(uploadId);
+    if (!upload || !Number.isSafeInteger(index) || index !== upload.nextIndex || !ArrayBuffer.isView(chunk) || chunk.byteLength < 1 || chunk.byteLength > MAX_ATTACHMENT_CHUNK_BYTES) {
+      throw new Error("附件分块上传无效或已过期。");
+    }
+    if (upload.receivedBytes + chunk.byteLength > upload.byteSize) throw new Error("附件分块大小超过声明的文件大小。");
+    upload.chunks.push(Buffer.from(chunk));
+    upload.receivedBytes += chunk.byteLength;
+    upload.nextIndex += 1;
+    upload.expiresAt = Date.now() + ATTACHMENT_UPLOAD_TTL_MS;
+  }
+
+  async finishAttachmentUpload(uploadId: string): Promise<AttachmentReference> {
+    const upload = this.attachmentUploads.get(uploadId);
+    if (!upload) throw new Error("附件上传已过期，请重新添加。");
+    this.releaseAttachmentUpload(uploadId);
+    if (upload.receivedBytes !== upload.byteSize || upload.chunks.length === 0) throw new Error("附件尚未完整上传，请重试。");
+    const bytes = Buffer.concat(upload.chunks, upload.byteSize);
+    if (bytes.length !== upload.byteSize) throw new Error("附件大小校验失败。");
+    const workspace = new WorkspaceService(upload.workspaceFolders);
+    await workspace.setPaths(upload.workspaceFolders);
+    const originalName = path.basename(upload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 120) || "attachment";
+    const attachmentDirectory = path.join(workspace.path, ".microlink", "attachments");
+    await mkdir(attachmentDirectory, { recursive: true });
+    const savedPath = path.join(attachmentDirectory, `${randomUUID()}-${originalName}`);
+    await workspace.writeBinaryFile(savedPath, bytes);
+    return {
+      name: originalName,
+      mimeType: upload.mimeType.trim() || "application/octet-stream",
+      path: savedPath,
+      kind: upload.mimeType.toLowerCase().startsWith("image/") ? "image" : "file"
+    };
+  }
+
+  abortAttachmentUpload(uploadId: string): void {
+    this.releaseAttachmentUpload(uploadId);
+  }
+
+  async generatedImagePreview(requestedPath: string): Promise<string | null> {
+    const generatedImagesRoot = path.join(this.codexHomePath, "generated_images");
+    let trustedRoot: string;
+    let trustedFile: string;
+    try {
+      [trustedRoot, trustedFile] = await Promise.all([realpath(generatedImagesRoot), realpath(requestedPath)]);
+    } catch {
+      return null;
+    }
+    const relativePath = path.relative(trustedRoot, trustedFile);
+    if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) return null;
+
+    const mimeTypeByExtension: Record<string, string> = {
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".webp": "image/webp",
+      ".gif": "image/gif",
+      ".avif": "image/avif"
+    };
+    const mimeType = mimeTypeByExtension[path.extname(trustedFile).toLowerCase()];
+    if (!mimeType) return null;
+    try {
+      const fileStat = await stat(trustedFile);
+      if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
+      const now = Date.now();
+      for (const [token, entry] of this.generatedImagePreviews) {
+        if (entry.expiresAt <= now) this.generatedImagePreviews.delete(token);
+      }
+      while (this.generatedImagePreviews.size >= 512) {
+        const oldest = this.generatedImagePreviews.keys().next().value;
+        if (!oldest) break;
+        this.generatedImagePreviews.delete(oldest);
+      }
+      const token = randomUUID();
+      this.generatedImagePreviews.set(token, { path: trustedFile, mimeType, expiresAt: now + GENERATED_IMAGE_TOKEN_TTL_MS });
+      return `microlink-image://preview/${token}`;
+    } catch {
+      return null;
+    }
+  }
+
+  async resolveGeneratedImagePreview(token: string): Promise<{ path: string; mimeType: string; size: number; mtimeMs: number } | null> {
+    if (!/^[a-f0-9-]{36}$/i.test(token)) return null;
+    const entry = this.generatedImagePreviews.get(token);
+    if (!entry) return null;
+    if (entry.expiresAt <= Date.now()) {
+      this.generatedImagePreviews.delete(token);
+      return null;
+    }
+
+    const generatedImagesRoot = path.join(this.codexHomePath, "generated_images");
+    try {
+      const [trustedRoot, trustedFile] = await Promise.all([realpath(generatedImagesRoot), realpath(entry.path)]);
+      const relativePath = path.relative(trustedRoot, trustedFile);
+      if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) return null;
+      const extension = path.extname(trustedFile).toLowerCase();
+      const allowedMimeType: Record<string, string> = {
+        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+        ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif"
+      };
+      if (allowedMimeType[extension] !== entry.mimeType) return null;
+      const fileStat = await stat(trustedFile);
+      if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
+      return { path: trustedFile, mimeType: entry.mimeType, size: fileStat.size, mtimeMs: fileStat.mtimeMs };
+    } catch {
+      return null;
+    }
+  }
+
+  async copyGeneratedImageToClipboard(requestedPath: string): Promise<void> {
+    const generatedImagesRoot = path.join(this.codexHomePath, "generated_images");
+    let trustedRoot: string;
+    let trustedFile: string;
+    try {
+      [trustedRoot, trustedFile] = await Promise.all([realpath(generatedImagesRoot), realpath(requestedPath)]);
+    } catch { throw new Error("The generated image is no longer available."); }
+    const relativePath = path.relative(trustedRoot, trustedFile);
+    if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) throw new Error("The image path is outside the generated image folder.");
+    const extension = path.extname(trustedFile).toLowerCase();
+    if (![".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"].includes(extension)) throw new Error("Unsupported image format.");
+    const fileStat = await stat(trustedFile);
+    if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) throw new Error("The generated image is too large or invalid.");
+    const png = await sharp(trustedFile, { limitInputPixels: 80_000_000, failOn: "error" }).rotate().png().toBuffer();
+    await clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
+  }
+
+  async startCommunication(): Promise<RuntimeStatus["communicationMcp"]> {
+    await this.communication.start();
+    return this.communication.getStatus();
+  }
+
+  async prompt(request: PromptRequest): Promise<{ accepted: true }> {
+    const roomId = request.roomId;
+    const agentIds = [...new Set(request.agentIds)];
+    const text = typeof request.text === "string" ? request.text.trim() : "";
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId) || !text || text.length > 1_000_000 || !agentIds.length) {
+      throw new Error("需要有效的会话 ID、消息内容和至少一个 Agent。");
+    }
+    const attachments = Array.isArray(request.attachments) ? request.attachments : [];
+    if (attachments.length > MAX_PROMPT_ATTACHMENTS) throw new Error(`每条消息最多附加 ${MAX_PROMPT_ATTACHMENTS} 个文件。`);
+    if (!Array.isArray(request.workspaceFolders)) throw new Error("请选择工作空间文件夹后再发送消息。");
+    const userName = typeof request.userName === "string" ? request.userName.trim().replace(/[\r\n]+/g, " ").slice(0, 60) || "本机用户" : "本机用户";
+    const sessionWorkspace = new WorkspaceService(request.workspaceFolders);
+    await sessionWorkspace.setPaths(request.workspaceFolders);
+    for (const attachment of attachments as AttachmentReference[]) {
+      if (!attachment || typeof attachment.name !== "string" || attachment.name.length > 180 || typeof attachment.mimeType !== "string" ||
+        typeof attachment.path !== "string" || attachment.path.length > 4096 || (attachment.kind !== "image" && attachment.kind !== "file")) {
+        throw new Error("附件引用格式无效。");
+      }
+      await sessionWorkspace.validateFilePath(attachment.path);
+    }
+    const workspaceKey = sessionWorkspace.paths.join("\u0000");
+    if (this.roomWorkspaceKeys.get(roomId) !== workspaceKey) {
+      this.disposeRoomSessions(roomId);
+      this.clearRoomRelayState(roomId);
+      this.roomWorkspaceKeys.set(roomId, workspaceKey);
+    }
+    const agents = this.getAgents();
+    const missing = agentIds.filter((id) => !isAgentId(id) || !agents.find((agent) => agent.id === id)?.configured);
+    if (missing.length) {
+      const hints = missing.map((id) => agents.find((agent) => agent.id === id)?.setupHint).filter(Boolean);
+      throw new Error(hints[0] || "请先配置所选 Agent 的连接命令。");
+    }
+
+    const connections = await Promise.all(agentIds.map((id) => this.connectionFor(roomId, id, sessionWorkspace)));
+    const busy = connections.filter((connection) => connection.status === "busy");
+    if (busy.length) throw new Error(busy.map((connection) => connection.agentId).join("、") + " 正在处理上一条消息。");
+    this.roomParticipants.set(roomId, new Set(this.getAgents().filter((agent) => agent.configured).map((agent) => agent.id)));
+    this.roomWorkspaces.set(roomId, sessionWorkspace);
+    this.roomUserNames.set(roomId, userName);
+    for (const connection of connections) {
+      const key = this.sessionKey(roomId, connection.agentId);
+      this.relayDepths.set(key, 0);
+      void connection.prompt(text, userName).catch(() => undefined).finally(() => {
+        this.relayDepths.delete(key);
+        void this.dispatchRelayMessages(roomId, connection.agentId);
+      });
+    }
+    return { accepted: true };
+  }
+
+  deleteConversation(roomId: string): void {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId)) throw new Error("无效的对话 ID。");
+    this.disposeRoomSessions(roomId);
+    this.clearRoomRelayState(roomId);
+    this.roomWorkspaceKeys.delete(roomId);
+  }
+
+  cancel(roomId: string): void {
+    for (const connection of this.sessions.values()) if (connection.roomId === roomId) connection.cancel();
+  }
+
+  cancelAgent(roomId: string, agentId: AgentId): void {
+    const key = this.sessionKey(roomId, agentId);
+    this.sessions.get(key)?.cancel();
+    const queued = this.relayQueues.get(key);
+    if (queued) queued.length = 0;
+    this.relayQueues.delete(key);
+    this.relayDepths.delete(key);
+  }
+
+  answerPermission(approvalId: string, optionId: string): void {
+    this.permissions.answer(approvalId, optionId);
+  }
+
+  dispose(): void {
+    this.generatedImagePreviews.clear();
+    this.attachmentUploads.clear();
+    this.reservedAttachmentUploadBytes = 0;
+    for (const session of this.sessions.values()) session.dispose();
+    this.sessions.clear();
+    this.communication.dispose();
+    this.roomParticipants.clear();
+    this.roomWorkspaces.clear();
+    this.roomUserNames.clear();
+    this.relayQueues.clear();
+    this.relayWorkers.clear();
+    this.relayDepths.clear();
+    this.permissions.cancelAll();
+    this.database.close();
+  }
+
+  private async connectionFor(roomId: string, agentId: AgentId, workspace: WorkspaceService): Promise<AcpConnection> {
+    const key = roomId + "\u0000" + agentId;
+    const old = this.sessions.get(key);
+    if (old?.status === "online" || old?.status === "busy") return old;
+    if (old?.status === "connecting") {
+      await old.start();
+      return old;
+    }
+    old?.dispose();
+
+    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
+    if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
+    const command = agent.command === "node" ? this.runtime?.path : agent.command;
+    if (!command) throw new Error("未找到兼容的 Node.js 运行时。");
+    const connection = new AcpConnection(
+      agent,
+      roomId,
+      command,
+      agent.args,
+      workspace,
+      this.permissions,
+      this.communication,
+      this.emit,
+      this.agentEnvironment(agentId)
+    );
+    this.sessions.set(key, connection);
+    try {
+      await connection.start();
+      return connection;
+    } catch (error) {
+      this.sessions.delete(key);
+      throw error;
+    }
+  }
+
+  private releaseAttachmentUpload(uploadId: string): void {
+    const upload = this.attachmentUploads.get(uploadId);
+    if (!upload) return;
+    this.attachmentUploads.delete(uploadId);
+    this.reservedAttachmentUploadBytes = Math.max(0, this.reservedAttachmentUploadBytes - upload.byteSize);
+  }
+
+  private expireAttachmentUploads(): void {
+    const now = Date.now();
+    for (const [uploadId, upload] of this.attachmentUploads) {
+      if (upload.expiresAt <= now) this.releaseAttachmentUpload(uploadId);
+    }
+  }
+
+  private agentEnvironment(agentId: AgentId, agentOverride?: AgentDefinition): NodeJS.ProcessEnv {
+    const environment = { ...process.env };
+    const agent = agentOverride ?? this.agentSettings.get(agentId);
+    if (agent?.harnessId === "codex") {
+      environment.CODEX_HOME = this.codexHomePath;
+      environment.TEMP = this.codexTempPath;
+      environment.TMP = this.codexTempPath;
+      environment.TMPDIR = this.codexTempPath;
+    }
+    const model = agent?.model.trim();
+    const reasoningEffort = agent?.reasoningEffort ?? "";
+    if (agent?.harnessId === "codex" && (model || reasoningEffort || agent.capabilities?.mode === "custom")) {
+      let codexConfig: Record<string, unknown> = {};
+      if (environment.CODEX_CONFIG) {
+        try {
+          const parsed = JSON.parse(environment.CODEX_CONFIG);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("CODEX_CONFIG 须为 JSON 对象。");
+          codexConfig = parsed as Record<string, unknown>;
+        } catch {
+          throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并模型设置。");
+        }
+      }
+      const capabilities = agent.capabilities;
+      const skills = codexConfig.skills && typeof codexConfig.skills === "object" ? codexConfig.skills as Record<string, any> : {};
+      const bundled = skills.bundled && typeof skills.bundled === "object" ? skills.bundled as Record<string, unknown> : {};
+      const plugins = codexConfig.plugins && typeof codexConfig.plugins === "object" ? codexConfig.plugins as Record<string, any> : {};
+      const defaultPlugin = plugins._default && typeof plugins._default === "object" ? plugins._default as Record<string, unknown> : {};
+      const pluginsEnabled = capabilities?.plugins.includes("installed") ?? true;
+      const configuredPlugins = Object.fromEntries(Object.entries(plugins).map(([pluginId, settings]) => [
+        pluginId,
+        pluginId === "_default" || !settings || typeof settings !== "object"
+          ? settings
+          : { ...(settings as Record<string, unknown>), enabled: pluginsEnabled }
+      ]));
+      environment.CODEX_CONFIG = JSON.stringify({
+        ...codexConfig,
+        ...(model ? { model } : {}),
+        ...(reasoningEffort ? { model_reasoning_effort: reasoningEffort } : {}),
+        ...(capabilities?.mode === "custom" ? {
+          skills: {
+            ...skills,
+            bundled: { ...bundled, enabled: capabilities.skills.includes("bundled") }
+          },
+          plugins: { ...configuredPlugins, _default: { ...defaultPlugin, enabled: pluginsEnabled } }
+        } : {})
+      });
+    }
+    if (agent?.harnessId === "deepseek") {
+      const capabilities = agent.capabilities;
+      const dshMcpResourceTools = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
+      const selectedDshMcpTools = capabilities?.mcpServers.includes("microlink_agent_communication") && capabilities.mcpServers.includes("deepseek_mcp_resources")
+        ? capabilities.mcpTools.deepseek_mcp_resources ?? []
+        : [];
+      environment.MICROLINK_AGENT_CAPABILITY_POLICY = capabilities?.mode === "custom"
+        ? JSON.stringify({
+          mode: "custom",
+          tools: [...capabilities.tools, ...selectedDshMcpTools.filter((tool) => dshMcpResourceTools.includes(tool))],
+          mcpTools: [
+            ...(capabilities.mcpServers.includes("microlink_agent_communication")
+              ? (capabilities.mcpTools.microlink_agent_communication ?? []).map((tool) => `mcp__microlink_agent_communication__${tool}`)
+              : []),
+            ...selectedDshMcpTools.filter((tool) => dshMcpResourceTools.includes(tool))
+          ]
+        })
+        : "";
+    }
+    if (agent?.harnessId === "codex" && !environment.CODEX_PATH) {
+      const bundledCodex = path.join(this.adapterRoot, "node_modules", "@openai", "codex", "bin", "codex.js");
+      if (existsSync(bundledCodex)) {
+        environment.CODEX_PATH = bundledCodex;
+        if (this.runtime) environment.PATH = [path.dirname(this.runtime.path), environment.PATH ?? ""].filter(Boolean).join(path.delimiter);
+      } else {
+        const names = process.platform === "win32" ? ["codex.exe", "codex.cmd", "codex.bat"] : ["codex"];
+        for (const directory of (environment.PATH ?? "").split(path.delimiter)) {
+          const match = names.map((name) => path.join(directory, name)).find((candidate) => existsSync(candidate));
+          if (match) {
+            environment.CODEX_PATH = match;
+            break;
+          }
+        }
+        if (!environment.CODEX_PATH && process.platform === "win32") {
+          const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
+          const powershell = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+          const query = "$app = Get-AppxPackage -Name 'OpenAI.Codex*' | Sort-Object Version -Descending | Select-Object -First 1; if ($app) { Join-Path $app.InstallLocation 'app\\resources\\codex.exe' }";
+          const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", timeout: 10000, windowsHide: true });
+          const executable = result.stdout?.trim();
+          if (result.status === 0 && executable && existsSync(executable)) environment.CODEX_PATH = executable;
+        }
+      }
+    }
+    return environment;
+  }
+
+  private disposeAgentSessions(agentId: AgentId): void {
+    for (const [key, session] of this.sessions) {
+      if (session.agentId !== agentId) continue;
+      session.dispose();
+      this.sessions.delete(key);
+    }
+    this.permissions.cancelAgent(agentId);
+  }
+
+  private disposeRoomSessions(roomId: string): void {
+    for (const [key, session] of this.sessions) {
+      if (session.roomId !== roomId) continue;
+      session.dispose();
+      this.sessions.delete(key);
+    }
+    this.permissions.cancelRoom(roomId);
+  }
+
+  private async saveSettings(): Promise<void> {
+    const agents = [...this.agentSettings.values()];
+    this.database.saveAgentSettings(agents, this.workspace.path);
+  }
+
+  private async writeDeepSeekModelPatches(): Promise<void> {
+    const template = await readFile(this.deepseekPatchTemplatePath, "utf8");
+    if (!/^\s+model:\s*.+$/m.test(template)) throw new Error("DeepSeek Harness 配置模板中没有可覆盖的模型项。");
+    for (const agent of this.agentSettings.values()) {
+      if (agent.harnessId !== "deepseek") continue;
+      const requestedModel = agent.model.trim();
+      let patch = requestedModel
+        ? template.replace(/^(\s+model:\s*).+$/m, (_line, prefix: string) => `${prefix}${JSON.stringify(requestedModel)}`)
+        : template;
+      const capabilities = agent.capabilities;
+      if (capabilities?.mode === "custom") {
+        patch += `\n- insert:\n    - id: microlink-agent-capability-policy\n      name: ${JSON.stringify(this.deepseekCapabilityPolicyPath)}\n`;
+        if (!capabilities.skills.includes("skills")) {
+          patch += "- id: skill\n  disabled: true\n- id: skill-filesystem\n  disabled: true\n- id: tool-skill\n  disabled: true\n- id: upstream-skills\n  disabled: true\n";
+        }
+      }
+      await writeFile(this.modelPatchPath(agent.id), patch, "utf8");
+    }
+  }
+
+  private listCommunicationAgents(roomId: string, sourceAgentId: AgentId): CommunicationAgent[] {
+    const participants = this.roomParticipants.get(roomId);
+    if (!participants) return [];
+    return [...participants]
+      .filter((agentId) => agentId !== sourceAgentId)
+      .map((agentId) => {
+        const connection = this.sessions.get(this.sessionKey(roomId, agentId));
+        return {
+          id: agentId,
+          name: this.agentSettings.get(agentId)?.name ?? agentId,
+          status: connection?.status ?? "offline"
+        };
+      });
+  }
+
+  private async queueAgentMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string): Promise<{ messageId: string }> {
+    const participants = this.roomParticipants.get(roomId);
+    if (sourceAgentId === targetAgentId) throw new Error("Agent 不能给自己发送协作消息。");
+    if (!participants?.has(sourceAgentId) || !participants.has(targetAgentId)) {
+      throw new Error("消息只能发送给当前MicroLink会话中已配置的其他 Agent。");
+    }
+    const targetKey = this.sessionKey(roomId, targetAgentId);
+    if (!this.roomWorkspaces.has(roomId)) throw new Error("当前MicroLink会话没有可用的工作空间上下文。");
+    const sourceDepth = this.relayDepths.get(this.sessionKey(roomId, sourceAgentId)) ?? 0;
+    if (sourceDepth >= MAX_RELAY_DEPTH) throw new Error(`协作转发最多 ${MAX_RELAY_DEPTH} 跳，避免 Agent 之间无限循环。`);
+    const queue = this.relayQueues.get(targetKey) ?? [];
+    if (queue.length >= MAX_QUEUED_MESSAGES_PER_AGENT) throw new Error("目标 Agent 的待处理协作消息已满，请稍后重试。");
+
+    const relay: RelayMessage = {
+      id: randomUUID(),
+      sourceAgentId,
+      message: message.trim(),
+      depth: sourceDepth + 1
+    };
+    queue.push(relay);
+    this.relayQueues.set(targetKey, queue);
+    void this.dispatchRelayMessages(roomId, targetAgentId);
+    return { messageId: relay.id };
+  }
+
+  private async dispatchRelayMessages(roomId: string, targetAgentId: AgentId): Promise<void> {
+    const key = this.sessionKey(roomId, targetAgentId);
+    if (this.relayWorkers.has(key)) return;
+    this.relayWorkers.add(key);
+    try {
+      const queue = this.relayQueues.get(key);
+      if (!queue?.length) return;
+      let connection = this.sessions.get(key);
+      if (!connection || connection.status === "offline" || connection.status === "error") {
+        const workspace = this.roomWorkspaces.get(roomId);
+        if (!workspace) return;
+        try {
+          connection = await this.connectionFor(roomId, targetAgentId, workspace);
+        } catch {
+          return;
+        }
+        if (this.relayQueues.get(key) !== queue) return;
+      }
+      if (connection.status === "busy") return;
+
+      while (queue.length) {
+        const relay = queue.shift()!;
+        this.relayDepths.set(key, relay.depth);
+        const sourceName = this.agentSettings.get(relay.sourceAgentId)?.name ?? relay.sourceAgentId;
+        const relayPrompt = [
+          `你收到一条来自MicroLink会话中 ${sourceName} 的协作消息（消息 ID：${relay.id}）。`,
+          "请直接处理或回答下面的内容。你的回复会显示在双方共享的聊天记录中。",
+          "如需再请另一位参与 Agent 协助，可以使用 send_message；避免重复转发或形成循环。",
+          "",
+          relay.message
+        ].join("\n");
+        try {
+          await connection.prompt(relayPrompt, this.roomUserNames.get(roomId));
+        } catch {
+          // AcpConnection emits the failure into the shared conversation.
+        } finally {
+          if (this.relayDepths.get(key) === relay.depth) this.relayDepths.delete(key);
+        }
+      }
+    } finally {
+      this.relayWorkers.delete(key);
+      if (!this.relayQueues.get(key)?.length) this.relayQueues.delete(key);
+    }
+  }
+
+  private clearRoomRelayState(roomId: string): void {
+    this.roomParticipants.delete(roomId);
+    this.roomWorkspaces.delete(roomId);
+    this.roomUserNames.delete(roomId);
+    for (const key of this.relayQueues.keys()) {
+      if (key.startsWith(roomId + "\u0000")) this.relayQueues.delete(key);
+    }
+    for (const key of this.relayDepths.keys()) {
+      if (key.startsWith(roomId + "\u0000")) this.relayDepths.delete(key);
+    }
+  }
+
+  private sessionKey(roomId: string, agentId: AgentId): string {
+    return roomId + "\u0000" + agentId;
+  }
+}

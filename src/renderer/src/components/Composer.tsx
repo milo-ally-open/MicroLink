@@ -1,0 +1,485 @@
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, Square, Users, X } from "lucide-react";
+import type { AgentConfiguration, AgentId, AttachmentReference, HarnessId } from "@shared/types";
+import { AgentAvatar } from "./AgentAvatar";
+import { AgentBrandLogo } from "./AgentBrandLogo";
+import { HarnessUsagePanel } from "./HarnessUsagePanel";
+import { useI18n } from "../i18n";
+
+interface Props {
+  roomId: string;
+  workspaceName: string;
+  workspaceFolders: string[];
+  selectedAgents: AgentId[];
+  availableAgents: AgentConfiguration[];
+  busyAgents: AgentId[];
+  onSend: (text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets: AgentId[]) => void;
+  onCancel: () => void;
+  onToast: (text: string) => void;
+  onSlashCommand: (command: SlashCommandName) => Promise<SlashCommandResult>;
+  onEditAgent: (id: AgentId) => void;
+  onOpenHarnessSettings: (id: HarnessId) => void;
+  onStartCommunication: () => Promise<Extract<SlashCommandResult, { command: "communicate" }>>;
+}
+
+const MAX_ATTACHMENTS = 10;
+const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+
+interface PendingAttachment extends AttachmentReference {
+  id: string;
+  previewUrl?: string;
+  byteSize: number;
+}
+
+export type SlashCommandName = "harness" | "agents" | "communicate";
+export type SlashHarnessAgent = Pick<AgentConfiguration, "id" | "harnessId" | "name" | "avatar">;
+export type SlashCommandResult =
+  | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; agentCount: number }> }
+  | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
+  | { command: "communicate"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
+interface SlashCommandPanelState {
+  command: SlashCommandName;
+  loading: boolean;
+  result?: SlashCommandResult;
+  error?: string;
+}
+
+const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; icon: typeof Server }> = [
+  { name: "harness", descriptionKey: "slashHarnessDescription", icon: Server },
+  { name: "agents", descriptionKey: "slashAgentsDescription", icon: Users },
+  { name: "communicate", descriptionKey: "slashCommunicateDescription", icon: Share2 }
+];
+
+export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication }: Props) {
+  const { t } = useI18n();
+  const [text, setText] = useState("");
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [mentionTags, setMentionTags] = useState<AgentId[]>([]);
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState("");
+  const [activeMention, setActiveMention] = useState(0);
+  const [slashOpen, setSlashOpen] = useState(false);
+  const [slashQuery, setSlashQuery] = useState("");
+  const [activeSlashCommand, setActiveSlashCommand] = useState(0);
+  const [commandPanel, setCommandPanel] = useState<SlashCommandPanelState | null>(null);
+  const mentionRange = useRef<{ start: number; end: number } | null>(null);
+  const slashRequestId = useRef(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const options = useMemo(
+    () => availableAgents.filter((agent) => agent.name.toLowerCase().includes(mentionQuery.trim().toLowerCase())),
+    [availableAgents, mentionQuery]
+  );
+  const slashOptions = SLASH_COMMANDS.filter((command) => command.name.startsWith(slashQuery.toLowerCase()));
+  const mentionedAgents = availableAgents.filter((agent) => text.includes(`@${agent.name}`));
+  const mentionedIds = mentionedAgents.map((agent) => agent.id);
+  const mentionTagAgents = mentionTags.map((id) => availableAgents.find((agent) => agent.id === id)).filter((agent): agent is AgentConfiguration => Boolean(agent));
+  const explicitMentionIds = [...new Set([...mentionTagAgents.map((agent) => agent.id), ...mentionedIds])];
+  const effectiveTargets = explicitMentionIds.length ? explicitMentionIds : selectedAgents;
+
+  useEffect(() => {
+    slashRequestId.current += 1;
+    setCommandPanel(null);
+    setMentionTags([]);
+  }, [roomId]);
+
+  const addFiles = async (files: FileList | File[] | null) => {
+    if (!files?.length) return;
+    if (!workspaceFolders.length) { onToast(t("attachmentNeedsFolder")); return; }
+    const accepted: PendingAttachment[] = [];
+    let totalBytes = attachments.reduce((sum, attachment) => sum + attachment.byteSize, 0);
+    for (const file of Array.from(files)) {
+      if (attachments.length + accepted.length >= MAX_ATTACHMENTS) { onToast(t("attachLimit", { count: MAX_ATTACHMENTS })); break; }
+      if (file.size > MAX_ATTACHMENT_BYTES) { onToast(t("fileTooLarge", { name: file.name || t("attachment") })); continue; }
+      if (totalBytes + file.size > MAX_TOTAL_ATTACHMENT_BYTES) { onToast(t("totalAttachmentLimit")); continue; }
+      const mimeType = getMimeType(file);
+      const name = file.name || `attachment-${accepted.length + 1}${extensionForMime(mimeType)}`;
+      try {
+        const bytes = await file.arrayBuffer();
+        const uploadId = await window.microlink.startAttachmentUpload({ name, mimeType, byteSize: file.size, workspaceFolders });
+        let completed = false;
+        try {
+          const chunkSize = 768 * 1024;
+          for (let offset = 0, index = 0; offset < bytes.byteLength; offset += chunkSize, index += 1) {
+            const chunkBytes = bytes.slice(offset, Math.min(offset + chunkSize, bytes.byteLength));
+            await window.microlink.writeAttachmentUploadChunk(uploadId, index, new Uint8Array(chunkBytes));
+          }
+          const reference = await window.microlink.finishAttachmentUpload(uploadId);
+          const previewUrl = reference.kind === "image" ? URL.createObjectURL(file) : undefined;
+          accepted.push({ ...reference, id: crypto.randomUUID(), previewUrl, byteSize: file.size });
+          totalBytes += file.size;
+          completed = true;
+        } finally {
+          if (!completed) await window.microlink.abortAttachmentUpload(uploadId).catch(() => undefined);
+        }
+      } catch (error) {
+        onToast(error instanceof Error ? `${name}: ${error.message}` : t("errorWhileSaving", { name }));
+      }
+    }
+    if (accepted.length) setAttachments((current) => [...current, ...accepted].slice(0, MAX_ATTACHMENTS));
+  };
+
+  const submit = () => {
+    const typedCommand = mentionTagAgents.length ? null : /^\/(harness|agents|communicate)$/i.exec(text.trim());
+    if (typedCommand) { runSlashCommand(typedCommand[1] as SlashCommandName); return; }
+    if (!mentionTagAgents.length && /^\/\S+$/.test(text.trim())) { onToast(t("unknownCommand", { name: text.trim() })); return; }
+    const mentionText = mentionTagAgents.map((agent) => `@${agent.name}`).join(" ");
+    const value = [mentionText, text.trim()].filter(Boolean).join(" ") || (attachments.length ? t("emptyAttachmentPrompt") : "");
+    if ((!value && !attachments.length) || !effectiveTargets.length) return;
+    onSend(value, attachments.map(({ name, mimeType, path, kind, previewUrl }) => ({ name, mimeType, path, kind, previewUrl })), effectiveTargets);
+    setText("");
+    setMentionTags([]);
+    setAttachments([]);
+    setMentionOpen(false);
+    setMentionQuery("");
+    setSlashOpen(false);
+    setSlashQuery("");
+    mentionRange.current = null;
+    if (inputRef.current) inputRef.current.style.height = "auto";
+  };
+
+  const runSlashCommand = (command: SlashCommandName) => {
+    const requestId = ++slashRequestId.current;
+    setCommandPanel({ command, loading: true });
+    void onSlashCommand(command).then((result) => {
+      if (slashRequestId.current === requestId) setCommandPanel({ command, loading: false, result });
+    }).catch((error: unknown) => {
+      if (slashRequestId.current === requestId) setCommandPanel({ command, loading: false, error: error instanceof Error ? error.message : String(error) });
+    });
+    setText("");
+    setMentionTags([]);
+    setSlashOpen(false);
+    setSlashQuery("");
+    setMentionOpen(false);
+    setMentionQuery("");
+    mentionRange.current = null;
+    if (inputRef.current) inputRef.current.style.height = "auto";
+  };
+
+  const startCommunicationFromPanel = () => {
+    const requestId = slashRequestId.current;
+    setCommandPanel({ command: "communicate", loading: true });
+    void onStartCommunication().then((result) => {
+      if (slashRequestId.current === requestId) setCommandPanel({ command: "communicate", loading: false, result });
+    }).catch((error: unknown) => {
+      if (slashRequestId.current === requestId) setCommandPanel({ command: "communicate", loading: false, error: error instanceof Error ? error.message : String(error) });
+    });
+  };
+
+  const editAgentFromPanel = (id: AgentId) => {
+    slashRequestId.current += 1;
+    setCommandPanel(null);
+    onEditAgent(id);
+  };
+
+  const updateText = (value: string, cursor: number) => {
+    setText(value);
+    if (value) setCommandPanel(null);
+    const slashMatch = /^\/([^\s/]*)$/.exec(value.trim());
+    if (slashMatch) {
+      mentionRange.current = null;
+      setMentionOpen(false);
+      setMentionQuery("");
+      setSlashQuery(slashMatch[1]);
+      setActiveSlashCommand(0);
+      setSlashOpen(true);
+      return;
+    }
+    setSlashOpen(false);
+    setSlashQuery("");
+    const prefix = value.slice(0, cursor);
+    const match = /(^|[^A-Za-z0-9_])@([^\s@]*)$/.exec(prefix);
+    if (!match) {
+      mentionRange.current = null;
+      setMentionOpen(false);
+      setMentionQuery("");
+      return;
+    }
+    const start = cursor - match[0].length + match[1].length;
+    mentionRange.current = { start, end: cursor };
+    setMentionQuery(match[2]);
+    setActiveMention(0);
+    setMentionOpen(true);
+  };
+
+  const openMentionPicker = () => {
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? start;
+    const next = `${text.slice(0, start)}@${text.slice(end)}`;
+    setSlashOpen(false);
+    setSlashQuery("");
+    mentionRange.current = { start, end: start + 1 };
+    setText(next);
+    setMentionQuery("");
+    setActiveMention(0);
+    setMentionOpen(true);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(start + 1, start + 1);
+    });
+  };
+
+  const insertPastedText = (pastedText: string) => {
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? start;
+    const next = text.slice(0, start) + pastedText + text.slice(end);
+    const cursor = start + pastedText.length;
+    updateText(next, cursor);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(cursor, cursor);
+      if (inputRef.current) {
+        inputRef.current.style.height = "auto";
+        inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 164)}px`;
+      }
+    });
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const fromItems = Array.from(event.clipboardData.items)
+      .filter((item) => item.kind === "file")
+      .map((item) => item.getAsFile())
+      .filter((file): file is File => Boolean(file));
+    // Chromium exposes the same clipboard image through both items and files.
+    // Prefer items and use files only as a fallback so one paste cannot add it twice.
+    const candidates = fromItems.length ? fromItems : Array.from(event.clipboardData.files);
+    const seen = new Set<File>();
+    const pastedFiles = candidates.filter((file) => {
+      if (seen.has(file)) return false;
+      seen.add(file);
+      return true;
+    });
+    if (!pastedFiles.length) return;
+    event.preventDefault();
+    const pastedText = event.clipboardData.getData("text/plain");
+    if (pastedText) insertPastedText(pastedText);
+    void addFiles(pastedFiles);
+  };
+
+  const chooseMention = (agent: AgentConfiguration) => {
+    const range = mentionRange.current ?? { start: text.length, end: text.length };
+    const before = text.slice(0, range.start);
+    const after = text.slice(range.end);
+    const suffix = /\s$/.test(before) && /^\s/.test(after) ? after.slice(1) : after;
+    const next = before + suffix;
+    const cursor = before.length;
+    setText(next);
+    setMentionTags((current) => current.includes(agent.id) ? current : [...current, agent.id]);
+    setMentionOpen(false);
+    setMentionQuery("");
+    setSlashOpen(false);
+    setSlashQuery("");
+    mentionRange.current = null;
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(cursor, cursor);
+      if (inputRef.current) {
+        inputRef.current.style.height = "auto";
+        inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 164)}px`;
+      }
+    });
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (slashOpen && !event.nativeEvent.isComposing) {
+      if (event.key === "ArrowDown" && slashOptions.length) {
+        event.preventDefault();
+        setActiveSlashCommand((current) => (current + 1) % slashOptions.length);
+        return;
+      }
+      if (event.key === "ArrowUp" && slashOptions.length) {
+        event.preventDefault();
+        setActiveSlashCommand((current) => (current - 1 + slashOptions.length) % slashOptions.length);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        const command = slashOptions[activeSlashCommand] ?? slashOptions[0];
+        if (command) runSlashCommand(command.name);
+        else onToast(t("unknownCommand", { name: text.trim() }));
+        return;
+      }
+    }
+    if (mentionOpen && options.length && !event.nativeEvent.isComposing) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActiveMention((current) => (current + 1) % options.length);
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActiveMention((current) => (current - 1 + options.length) % options.length);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        chooseMention(options[activeMention] ?? options[0]);
+        return;
+      }
+    }
+    if (event.key === "Escape" && (mentionOpen || slashOpen || commandPanel)) {
+      event.preventDefault();
+      setMentionOpen(false);
+      setSlashOpen(false);
+      if (commandPanel) { slashRequestId.current += 1; setCommandPanel(null); }
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
+  const hasBusy = busyAgents.length > 0;
+  return (
+    <div className="composer-dock">
+      <div className="composer-card">
+        {commandPanel && <SlashCommandInfoPanel panel={commandPanel} onClose={() => { slashRequestId.current += 1; setCommandPanel(null); }} onAgentClick={editAgentFromPanel} onOpenHarnessSettings={onOpenHarnessSettings} onStartCommunication={startCommunicationFromPanel} />}
+        {attachments.length > 0 && <div className="image-attachment-list">{attachments.map((attachment) => <div className="image-attachment" key={attachment.id} title={attachment.path}>
+          {attachment.previewUrl ? <img src={attachment.previewUrl} alt={attachment.name} /> : attachment.kind === "image" ? <FileImage className="attachment-file-symbol" size={19} /> : <FileText className="attachment-file-symbol" size={19} />}
+          <span>{attachment.name}</span>
+          <button type="button" onClick={() => { if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl); setAttachments((current) => current.filter((item) => item.id !== attachment.id)); }} aria-label={t("removeAttachment", { name: attachment.name })}><X size={12} /></button>
+        </div>)}</div>}
+        <div className="composer-input-wrap">
+          {slashOpen && <div className="mention-popover input-mention-popover slash-command-popover" role="listbox" aria-label={t("quickCommands")}>
+            <span className="mention-popover-label">{t("quickCommands")}</span>
+            {slashOptions.length ? slashOptions.map((command, index) => {
+              const Icon = command.icon;
+              return <button key={command.name} type="button" role="option" aria-selected={index === activeSlashCommand} className={index === activeSlashCommand ? "is-highlighted" : ""} onMouseDown={(event) => event.preventDefault()} onClick={() => runSlashCommand(command.name)}>
+                <Icon size={15} />
+                <span className="mention-option-copy"><b>/{command.name}</b><small>{t(command.descriptionKey)}</small></span>
+                <kbd>{index === activeSlashCommand ? "↵" : "/"}</kbd>
+              </button>;
+            }) : <div className="mention-empty">{t("noMatchingCommand")}</div>}
+            <div className="mention-popover-hint">{t("listNavigationHint")}</div>
+          </div>}
+          {mentionOpen && <div className="mention-popover input-mention-popover" role="listbox" aria-label={t("mentionAgent")}>
+            <span className="mention-popover-label">{t("mentionAgent")}</span>
+            {options.length ? options.map((agent, index) => <button key={agent.id} role="option" aria-selected={index === activeMention} className={index === activeMention ? "is-highlighted" : ""} onMouseDown={(event) => event.preventDefault()} onClick={() => chooseMention(agent)}>
+              <AgentAvatar agent={agent} className="tiny-avatar" />
+              <span className="mention-option-copy"><b>{agent.name}</b><small>{selectedAgents.includes(agent.id) ? t("thisTurnParticipants") : t("mentionDelivered")}</small></span>
+              <kbd>{index === activeMention ? "↵" : "@"}</kbd>
+            </button>) : <div className="mention-empty">{t("noMatchingAgent")}</div>}
+            <div className="mention-popover-hint">{t("mentionNavigationHint")}</div>
+          </div>}
+          {mentionTagAgents.length > 0 && <div className="composer-mention-tags" aria-label={t("mentionAgent")}>
+            {mentionTagAgents.map((agent) => <span className="composer-mention-tag" key={agent.id}>
+              <AgentAvatar agent={agent} className="tiny-avatar" />
+              <b>@{agent.name}</b>
+              <button
+                type="button"
+                title={t("removeMention", { name: agent.name })}
+                aria-label={t("removeMention", { name: agent.name })}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setMentionTags((current) => current.filter((id) => id !== agent.id))}
+              ><X size={12} /></button>
+            </span>)}
+          </div>}
+          <textarea
+            ref={inputRef}
+            value={text}
+            onChange={(event) => { updateText(event.target.value, event.target.selectionStart); event.target.style.height = "auto"; event.target.style.height = `${Math.min(event.target.scrollHeight, 164)}px`; }}
+            onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
+            placeholder={t("workspaceTaskPrompt", { workspace: workspaceName })}
+            rows={1}
+            aria-label={t("conversation")}
+            aria-autocomplete="list"
+            aria-expanded={mentionOpen || slashOpen}
+          />
+        </div>
+        <div className="composer-footer">
+          <div className="composer-tools">
+            <button className="composer-tool" title={t("attachment")} onClick={() => fileRef.current?.click()}><Paperclip size={15} /><span>{t("attachment")}</span></button>
+            <button className={`composer-tool mention-trigger ${mentionOpen ? "is-active" : ""}`} onClick={openMentionPicker} title={t("mentionAgent")}><AtSign size={15} /><span>{t("agents")}</span></button>
+          </div>
+          <div className="composer-right">
+            {hasBusy ? <button className="send-button stop-button" onClick={onCancel}><Square size={12} fill="currentColor" />{t("stop")}</button> : <button className="send-button" onClick={submit} disabled={!text.trim() && attachments.length === 0 || !effectiveTargets.length} aria-label={t("send")} title={t("send")}><Send size={15} /></button>}
+          </div>
+        </div>
+      </div>
+      <input ref={fileRef} className="file-input" type="file" multiple onChange={(event) => { void addFiles(event.target.files); event.currentTarget.value = ""; }} />
+    </div>
+  );
+}
+
+function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSettings, onStartCommunication }: {
+  panel: SlashCommandPanelState;
+  onClose: () => void;
+  onAgentClick: (id: AgentId) => void;
+  onOpenHarnessSettings: (id: HarnessId) => void;
+  onStartCommunication: () => void;
+}) {
+  const { t } = useI18n();
+  const title = panel.command === "harness" ? t("slashHarnessTitle") : panel.command === "agents" ? t("slashAgentsTitle") : t("communication");
+  const result = panel.result;
+  return (
+    <section className="slash-info-panel" aria-live="polite" aria-label={title}>
+      <header className="slash-info-header">
+        <span className="slash-info-symbol">{panel.command === "harness" ? <Server size={16} /> : panel.command === "agents" ? <Users size={16} /> : <Share2 size={16} />}</span>
+        <div><small>{t("settings")}</small><h3>{title}</h3></div>
+        <button type="button" className="icon-button slash-info-close" onClick={onClose} aria-label={t("closePanel")}><X size={15} /></button>
+      </header>
+      {panel.loading ? <div className="slash-info-loading"><LoaderCircle size={16} className="activity-spinner" /><span>{t("loading")}</span></div> : panel.error ? <div className="slash-info-error"><AlertCircle size={15} /><span>{panel.error}</span></div> : result?.command === "harness" ? (
+        <div className="slash-harness-groups">
+          {result.harnesses.map((harness) => {
+            return <section className="slash-harness-group" key={harness.harnessId}>
+              <header><span className={`slash-harness-logo provider-${harness.harnessId}`}><AgentBrandLogo harnessId={harness.harnessId} /></span><span className="slash-harness-title"><b>{harness.name}</b><small>{t("harnessAgentCount", { count: harness.agentCount })}</small></span></header>
+              <HarnessUsagePanel harnessId={harness.harnessId} active variant="summary" onConfigure={onOpenHarnessSettings} />
+            </section>;
+          })}
+        </div>
+      ) : result?.command === "agents" ? (
+        <div className="slash-harness-groups">
+          {result.harnesses.map((harness) => <section className="slash-harness-group" key={harness.harnessId}>
+            <header><span className={`slash-harness-logo provider-${harness.harnessId}`}><AgentBrandLogo harnessId={harness.harnessId} /></span><span className="slash-harness-title"><b>{harness.name}</b><small>{t("harnessAgentCount", { count: harness.agents.length })}</small></span></header>
+            {harness.agents.length ? <div className="slash-agent-list">{harness.agents.map((agent) => <button type="button" className="slash-agent-row" key={agent.id} title={`${t("edit")} ${agent.name}`} onClick={() => onAgentClick(agent.id)}>
+                <AgentAvatar agent={agent} className="slash-agent-avatar" />
+                <span className="slash-agent-details"><b>{agent.name}</b><small>{t("edit")}</small></span>
+            </button>)}</div> : <div className="slash-no-agents">{t("noAgents")}</div>}
+          </section>)}
+        </div>
+      ) : result?.command === "communicate" ? (
+        <div className="slash-communication-body">
+          <div className={`slash-mcp-status ${result.running ? "is-running" : "is-stopped"}`}>
+            <span className="slash-mcp-led" /><span className="slash-mcp-status-copy"><b>{result.running ? t("listening") : t("notStarted")}</b><small>{t("localCommunication")}</small></span>
+            <span className="slash-mcp-badge">{result.running ? t("running") : t("pending")}</span>
+          </div>
+          <div className="slash-communication-facts">
+            <div><small>{t("endpoint")}</small><code>{result.endpoint ?? t("pending")}</code></div>
+            <div><small>{t("registeredSessions")}</small><b>{result.registeredSessions}</b></div>
+            <div><small>{t("currentAgents")}</small><b>{result.currentAgents.length}</b></div>
+          </div>
+          <div className="slash-communication-section"><small>{t("currentChat")}</small><div className="slash-agent-pills">{result.currentAgents.length ? result.currentAgents.map((agent) => <span key={agent}>{agent}</span>) : <span className="slash-no-agents">{t("noConversations")}</span>}</div></div>
+          <div className="slash-communication-tools"><small>{t("mcpTools")}</small><span><code>list_agents</code><code>send_message</code></span></div>
+          <button type="button" className="secondary-button slash-mcp-start" onClick={onStartCommunication}>{result.running ? t("refreshStatus") : t("startMcp")}</button>
+        </div>
+      ) : null}
+      <footer className="slash-info-footer"><span>/harness</span><span>/agents</span><span>/communicate</span><small>{t("closePanelHint")}</small></footer>
+    </section>
+  );
+}
+
+function getMimeType(file: File): string {
+  const declared = file.type.trim().toLowerCase();
+  if (declared) return declared === "image/jpg" ? "image/jpeg" : declared;
+  const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
+  const knownTypes: Record<string, string> = {
+    avif: "image/avif", bmp: "image/bmp", gif: "image/gif", jpeg: "image/jpeg", jpg: "image/jpeg", png: "image/png", svg: "image/svg+xml", webp: "image/webp",
+    csv: "text/csv", html: "text/html", json: "application/json", md: "text/markdown", pdf: "application/pdf", txt: "text/plain", xml: "application/xml", yaml: "application/yaml", yml: "application/yaml",
+    doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", zip: "application/zip"
+  };
+  return knownTypes[extension] ?? "application/octet-stream";
+}
+
+function extensionForMime(mimeType: string): string {
+  const extensions: Record<string, string> = {
+    "image/avif": ".avif", "image/bmp": ".bmp", "image/gif": ".gif", "image/jpeg": ".jpg", "image/png": ".png", "image/svg+xml": ".svg", "image/webp": ".webp",
+    "application/json": ".json", "application/pdf": ".pdf", "application/zip": ".zip", "text/csv": ".csv", "text/html": ".html", "text/markdown": ".md", "text/plain": ".txt", "text/xml": ".xml"
+  };
+  return extensions[mimeType] ?? "";
+}
+
