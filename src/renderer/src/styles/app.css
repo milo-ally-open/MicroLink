@@ -1295,3 +1295,17 @@ body.is-panel-resizing .app-shell { transition: none; }
 .elicitation-footer { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid #ecece9; }
 .elicitation-pending { margin: 0; padding: 0 18px 12px; color: #8a8a85; font-size: 9px; }
 
+
+.elicitation-options { display: flex; flex-direction: column; gap: 6px; }
+.elicitation-option { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 10px; color: #333330; text-align: left; background: #fbfbfa; border: 1px solid #e3e3df; border-radius: 8px; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
+.elicitation-option:hover { background: #fff; border-color: #cfcfca; }
+.elicitation-option.is-selected { background: #f4f4f1; border-color: #242423; }
+.elicitation-option-index { display: grid; place-items: center; flex: none; width: 20px; height: 20px; color: #6f6f69; background: #efefec; border-radius: 5px; font: 600 9px/1 "Cascadia Mono", Consolas, monospace; }
+.elicitation-option.is-selected .elicitation-option-index { color: #fff; background: #242423; }
+.elicitation-option-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.elicitation-option-copy b { color: #2b2b29; font-size: 10px; font-weight: 600; }
+.elicitation-option-copy small { color: #8a8a85; font-size: 9px; line-height: 1.5; }
+.elicitation-note { display: flex; align-items: center; gap: 7px; color: #8a8a85; }
+.elicitation-note svg { flex: none; }
+.elicitation-note input { flex: 1; min-width: 0; min-height: 30px; padding: 5px 8px; color: #333330; background: #fff; border: 1px solid #dcdcd7; border-radius: 7px; outline: 0; font: 10px "Cascadia Mono", Consolas, monospace; }
+.elicitation-note input:focus { border-color: #a5a5a0; }
