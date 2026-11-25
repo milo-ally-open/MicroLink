@@ -11,10 +11,11 @@ React renderer
             ├─ AppDatabase (SQLite)
             ├─ WorkspaceService (workspace file boundaries)
             └─ AcpManager
-                 ├─ Codex ACP adapter → Codex CLI
-                 ├─ DeepSeek Harness ACP profile
+                 ├─ HarnessRegistry (Harness 配置、迁移、默认 Agent 模板)
+                 ├─ launchCommand (外部命令解析、Windows 启动器、环境变量)
+                 ├─ 外部 ACP 服务进程（stdio JSON-RPC）
                  ├─ AgentCommunicationServer (local MCP)
-                 └─ HarnessUsageService (direct account usage queries)
+                 └─ HarnessUsageService (可选厂商用量适配器)
        └─ microlink-image protocol → Sharp thumbnail pipeline
 ```
 
@@ -23,7 +24,7 @@ React renderer
 | 数据 | 持久化位置 | 说明 |
 | --- | --- | --- |
 | 工作空间、会话、消息、个人资料、界面语言 | `microlink.sqlite3` | SQLite 数据库位于应用 user data 目录 |
-| Harness、Agent、模型、推理档位、提示词和能力选择 | SQLite 的 `acp_agent_settings` | 首次启动时可从旧 `settings.json` 导入 |
+| Harness 配置、Agent、模型、推理档位、提示词和能力选择 | SQLite 的 `acp_agent_settings` | 存储版本化 JSON（`version: 2` 的 `harnesses` + `agents`）；首次启动可从旧 `settings.json` 或旧数组格式迁移 |
 | Codex 登录与隔离配置 | 应用数据目录下的 `codex-home/` | 与用户全局 Codex Home 分离 |
 | DeepSeek Harness 登录配置 | Harness 管理的用户配置目录 | 运行手册以 `%USERPROFILE%\.dsh` 为 Windows 示例 |
 | 聊天附件 | 工作区 `.microlink/attachments/` | 消息中保存文件路径和元数据；离开应用数据库生命周期 |
@@ -35,8 +36,12 @@ React renderer
 
 ## Harness、Agent 与会话
 
-- Harness 代表外部 Agent 服务实现；目前内置 Codex 与 DeepSeek Harness。
-- Agent 是 Harness 下可配置的具体实例。实例保存名称、角色、简介、提示词、头像、模型、推理档位和能力选项。
+- Harness 是用户配置的**外部** ACP 服务：id、名称、说明、启动命令、参数、工作目录、环境变量和能力 profile。应用只带两条种子配置（Codex、DeepSeek Harness），不安装它们的 CLI，也不把启动路径固定到自身的依赖目录。
+- 能力 profile 决定可选能力与厂商启动注入：`codex`、`deepseek` 保留既有集成；未知或 `generic` 的 Harness 只提供 ACP 标准能力和 MicroLink 自己的通信 MCP，不显示不会生效的开关。
+- Agent 是 Harness 下可配置的具体实例。实例保存名称、角色、简介、提示词、头像、模型、推理档位和能力选项，启动方式完全来自所属 Harness。
+- 启动解析顺序：配置的命令为 `node` 时使用兼容的 Node 运行时并校验入口脚本；其余命令按绝对路径或 PATH 查找；Windows 上的 `.cmd`/`.bat` 通过 `cmd.exe` 启动。找不到命令、工作目录或入口脚本时，Agent 状态会给出可操作的具体错误，而不是笼统的“未配置”。
+- 子进程环境由 Harness 配置的环境变量、应用自带目录、用户 PATH 和常见安装目录合并而成，避免从图形界面启动时 PATH 不完整。
+- 设置以版本化 JSON 保存在 SQLite。旧版数组或 `{ workspace, agents }` 设置会自动迁移：原来的每 Agent 启动命令提升为对应的 Harness 配置，因此升级后仍启动同一个适配器。
 - 工作空间维护该空间的成员；会话参与者来自用户在工作空间中选择的 Agent 成员。对话消息发给参与者，`@` 可指定具体 Agent。
 - 删除工作空间只会移除 MicroLink 中的工作空间记录和视图，不会删除关联文件夹或其中的用户文件。
 - 删除会话会从 SQLite 中删除会话及其消息记录；这不会删除工作区附件目录中的文件。
@@ -81,7 +86,9 @@ renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、�
 - `src/main/ipc/`：renderer 可调用的 IPC handler。
 - `src/main/services/AppDatabase.ts`：SQLite schema 与持久化。
 - `src/main/services/WorkspaceService.ts`：工作区关联路径和文件访问边界。
-- `src/main/services/acp/AcpManager.ts`：Harness 配置、扩展清单、Agent 启动与 prompt 路由。
+- `src/main/services/acp/AcpManager.ts`：Harness 与 Agent 生命周期、扩展清单、Agent 启动与 prompt 路由。
+- `src/main/services/acp/HarnessRegistry.ts`：Harness 配置校验、设置迁移、默认 Agent 模板和能力 profile 归一化。
+- `src/main/utils/launchCommand.ts`：外部命令解析、Windows `.cmd` 启动器、PATH 与环境变量合并。
 - `src/main/services/acp/AcpConnection.ts`：单 Agent ACP 会话和通信 MCP 注册。
 - `src/main/services/acp/AgentCommunicationServer.ts`：本机 `list_agents`、`send_message` 服务。
 - `src/shared/agentCapabilities.ts`：能力默认项、规范化和可用能力定义。

@@ -24,6 +24,7 @@ export function registerIpcHandlers(manager: AcpManager): void {
     return { cancelled: true };
   });
   ipcMain.handle(IPC.configureAgents, (_event, agents) => manager.configureAgents(agents));
+  ipcMain.handle(IPC.configureHarnesses, (_event, harnesses) => manager.configureHarnesses(harnesses));
   ipcMain.handle(IPC.listAgentModels, (_event, agentId: string, modelOverride?: string) => {
     if (typeof agentId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(agentId)) throw new Error("无效的模型列表请求。");
     if (modelOverride !== undefined && (typeof modelOverride !== "string" || modelOverride.length > 180 || /[\r\n\0]/.test(modelOverride))) throw new Error("无效的模型列表请求。");
@@ -34,7 +35,7 @@ export function registerIpcHandlers(manager: AcpManager): void {
     return manager.authenticateAgent(agentId);
   });
   ipcMain.handle(IPC.harnessUsage, (_event, harnessId: HarnessId) => {
-    if (harnessId !== "codex" && harnessId !== "deepseek") throw new Error("Invalid Harness usage request.");
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("Invalid Harness usage request.");
     return manager.getHarnessUsage(harnessId);
   });
   ipcMain.handle(IPC.deepSeekUsageApiKeyStatus, () => manager.hasDeepSeekUsageApiKey());

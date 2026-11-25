@@ -1,9 +1,9 @@
-import type { AgentModelCatalog, HarnessId, ReasoningEffort } from "@shared/types";
+import type { AgentModelCatalog, HarnessCapabilityProfile, ReasoningEffort } from "@shared/types";
 import { useI18n } from "../i18n";
 import { ChoicePicker, type ChoicePickerOption } from "./ChoicePicker";
 
 interface Props {
-  harnessId: HarnessId;
+  profile: HarnessCapabilityProfile;
   agentId: string;
   value: ReasoningEffort;
   catalog?: AgentModelCatalog | null;
@@ -12,12 +12,12 @@ interface Props {
   loading?: boolean;
 }
 
-export function ReasoningEffortField({ harnessId, agentId, value, catalog, onChange, className, loading = false }: Props) {
+export function ReasoningEffortField({ profile, agentId, value, catalog, onChange, className, loading = false }: Props) {
   const { t } = useI18n();
-  const serverOption = harnessId === "deepseek" ? catalog?.reasoningOption : null;
+  const serverOption = profile === "deepseek" ? catalog?.reasoningOption : null;
   const options: ChoicePickerOption[] = [{ value: "", name: t("inheritHarnessEffort"), description: t("providerDefaultEffort") }];
 
-  if (harnessId === "codex") {
+  if (profile === "codex") {
     options.push(
       { value: "low", name: t("effortLow") },
       { value: "medium", name: t("effortMedium") },
@@ -36,9 +36,9 @@ export function ReasoningEffortField({ harnessId, agentId, value, catalog, onCha
     options.push({ value, name: `${t("unsupportedEffort")} · ${value}` });
   }
 
-  const help = harnessId === "deepseek" && loading
+  const help = profile === "deepseek" && loading
     ? t("loadingEffortOptions")
-    : harnessId === "deepseek" && catalog && !serverOption?.advertised
+    : profile === "deepseek" && catalog && !serverOption?.advertised
       ? t("effortNotAvailableForModel")
       : "";
   return (

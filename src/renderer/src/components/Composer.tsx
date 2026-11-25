@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, Square, Users, X } from "lucide-react";
-import type { AgentConfiguration, AgentId, AttachmentReference, HarnessId } from "@shared/types";
+import type { AgentConfiguration, AgentId, AttachmentReference, HarnessCapabilityProfile, HarnessId } from "@shared/types";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
@@ -35,7 +35,7 @@ interface PendingAttachment extends AttachmentReference {
 export type SlashCommandName = "harness" | "agents" | "communicate";
 export type SlashHarnessAgent = Pick<AgentConfiguration, "id" | "harnessId" | "name" | "avatar">;
 export type SlashCommandResult =
-  | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; agentCount: number }> }
+  | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
   | { command: "communicate"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
 interface SlashCommandPanelState {
@@ -428,7 +428,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
           {result.harnesses.map((harness) => {
             return <section className="slash-harness-group" key={harness.harnessId}>
               <header><span className={`slash-harness-logo provider-${harness.harnessId}`}><AgentBrandLogo harnessId={harness.harnessId} /></span><span className="slash-harness-title"><b>{harness.name}</b><small>{t("harnessAgentCount", { count: harness.agentCount })}</small></span></header>
-              <HarnessUsagePanel harnessId={harness.harnessId} active variant="summary" onConfigure={onOpenHarnessSettings} />
+              <HarnessUsagePanel harnessId={harness.harnessId} harnessName={harness.name} profile={harness.profile} active variant="summary" onConfigure={onOpenHarnessSettings} />
             </section>;
           })}
         </div>

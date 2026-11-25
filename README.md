@@ -1,17 +1,19 @@
 # MicroLink
 
-MicroLink 是一款本机运行的 Electron 桌面应用，用工作空间组织项目和会话，并由用户配置的 Agent 协作处理任务。首个产品版本以 Codex 和 DeepSeek Harness 为内置 Harness；界面提供简体中文、日语和英语。
+MicroLink 是一款本机运行的 Electron 桌面应用，用工作空间组织项目和会话，并由用户配置的 Agent 协作处理任务。MicroLink 作为通用 ACP 客户端连接外部 Harness：内置 Codex 与 DeepSeek Harness 两条配置，但对应的 ACP 服务需单独安装。界面提供简体中文、日语和英语。
 
 当前代码库的 npm 版本仍为 `0.3.0`。产品功能已进入 1.0 收口阶段；正式发布前应按 [发布准备清单](docs/RELEASE_CHECKLIST.md) 决定版本号、许可证和发布产物。
 
 ## 开始使用
 
-要求 Windows、macOS 或 Linux 开发环境，以及 Node.js **24.22.3+、26.13.1+ 或更高主版本**。DeepSeek Harness 需要兼容的 Node.js。Windows 开发启动器会优先从用户 PATH 选择兼容版本。
+要求 Windows、macOS 或 Linux 开发环境，以及 Node.js **24.22.3+、26.13.1+ 或更高主版本**。以 `node` 启动的 Harness 需要兼容的 Node.js；直接以可执行文件启动的 Harness 使用它自带的运行时。Windows 开发启动器会优先从用户 PATH 选择兼容版本。
 
 ```sh
 npm ci
 npm run dev
 ```
+
+Harness 的启动命令来自应用内配置：`node` 会解析到兼容的 Node 运行时，其他命令按绝对路径或 PATH 查找；Windows 的 `.cmd`/`.bat` 启动器通过 `cmd.exe` 执行。命令找不到时，Agent 状态会给出具体原因。配置模型、设置迁移和启动解析可用 `npm run check:harness` 验证。
 
 更多首次配置、数据目录和故障排查说明见[从零启动与验收](docs/RUNBOOK.md)。
 

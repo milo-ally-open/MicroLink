@@ -1,0 +1,212 @@
+/**
+ * Checks the generic Harness configuration layer without launching Electron:
+ * settings migration, Harness normalization and external launch resolution.
+ *
+ * Run with `npm run check:harness`. The TypeScript sources are compiled to
+ * `out/harness-check` so the checks exercise the same code the app ships.
+ */
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const outDir = path.join(root, "out", "harness-check");
+const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
+
+execFileSync(process.execPath, [
+  tsc,
+  "src/main/utils/launchCommand.ts",
+  "src/main/services/acp/HarnessRegistry.ts",
+  "--outDir", outDir,
+  "--module", "commonjs",
+  "--target", "es2022",
+  "--moduleResolution", "node",
+  "--esModuleInterop",
+  "--skipLibCheck",
+  "--types", "node",
+  "--rootDir", "src"
+], { cwd: root, stdio: "inherit" });
+
+// The generated files are CommonJS, but the repository package.json is ESM.
+mkdirSync(outDir, { recursive: true });
+writeFileSync(path.join(outDir, "package.json"), '{"type":"commonjs"}');
+
+const require = createRequire(import.meta.url);
+const launch = require(path.join(outDir, "main", "utils", "launchCommand.js"));
+const registry = require(path.join(outDir, "main", "services", "acp", "HarnessRegistry.js"));
+
+const checks = [];
+const check = (name, run) => checks.push({ name, run });
+
+// --- Harness configuration model -------------------------------------------
+
+check("seeded Harnesses declare a capability profile and no bundled paths", () => {
+  const seeds = registry.defaultHarnessConfigurations();
+  assert.deepEqual(seeds.map((harness) => [harness.id, harness.command, harness.capabilityProfile]), [
+    ["codex", "codex-acp", "codex"],
+    ["deepseek", "dsh", "deepseek"]
+  ]);
+  for (const seed of seeds) {
+    assert.ok(!JSON.stringify(seed).includes("node_modules"), `${seed.id} must not reference a bundled path`);
+  }
+});
+
+check("unknown capability profiles degrade to generic", () => {
+  assert.equal(registry.normalizeHarnessConfiguration({ id: "custom", name: "Mine", skillProfile: "codex" }).capabilityProfile, "generic");
+  assert.equal(registry.defaultProfileForHarnessId("acme"), "generic");
+});
+
+check("invalid and duplicate Harness entries are rejected", () => {
+  const normalized = registry.normalizeHarnessList([
+    { id: "acme", name: "Acme", command: "acme-acp", args: ["--stdio"], capabilityProfile: "generic" },
+    { id: "acme", name: "Duplicate", command: "other" },
+    { id: "bad id!", name: "Bad" },
+    null
+  ]);
+  assert.equal(normalized.length, 1);
+  assert.equal(normalized[0].id, "acme");
+  assert.deepEqual(normalized[0].args, ["--stdio"]);
+});
+
+check("agents inherit the Harness display name and capability profile", () => {
+  const harness = registry.normalizeHarnessConfiguration({ id: "acme", name: "Acme", command: "acme-acp" });
+  const template = registry.agentTemplateForHarness(harness);
+  assert.equal(template.harnessName, "Acme");
+  assert.equal(template.harnessProfile, "generic");
+  assert.deepEqual(template.capabilities.mcpServers, ["microlink_agent_communication"]);
+});
+
+// --- Settings migration -----------------------------------------------------
+
+check("pre-v2 agent rows keep the launch command they stored", () => {
+  const legacyEntry = path.join(root, "node_modules", "@agentclientprotocol", "codex-acp", "dist", "index.js");
+  const migrated = registry.harnessFromLegacyAgent({ id: "codex", harnessId: "codex", command: "node", args: [legacyEntry] });
+  assert.equal(migrated.id, "codex");
+  assert.equal(migrated.command, "node");
+  assert.deepEqual(migrated.args, [legacyEntry]);
+  assert.equal(migrated.capabilityProfile, "codex");
+});
+
+check("a bare agent array migrates into Harnesses plus agents", () => {
+  const entries = [
+    { id: "codex", harnessId: "codex", name: "Codex", role: "OpenAI Codex", description: "", instructions: "x", model: "", command: "node", args: ["C:\\codex\\index.js"], isDefault: true },
+    { id: "deepseek", harnessId: "deepseek", name: "DeepSeek Harness", role: "DeepSeek Harness", description: "", instructions: "y", model: "deepseek-flash", reasoningEffort: "high", command: "node", args: ["C:\\dsh\\bin.js", "--profile", "acp"] }
+  ];
+  const saved = registry.readSavedSettings(entries);
+  assert.deepEqual(saved.harnesses.map((harness) => [harness.id, harness.command, harness.args.length]), [["codex", "node", 1], ["deepseek", "node", 3]]);
+  const restored = registry.restoreAgentDefinitions(saved.legacyAgents, saved.harnesses, saved.harnesses.map((harness) => registry.agentTemplateForHarness(harness)));
+  assert.equal(restored.length, 2);
+  assert.equal(restored[0].isDefault, true);
+  assert.equal(restored[1].reasoningEffort, "high");
+  assert.ok(!("command" in restored[0]), "agents no longer own a command");
+});
+
+check("the legacy { workspace, agents } object map still resolves Harness ids", () => {
+  const saved = registry.readSavedSettings({ workspace: root, agents: { codex: { name: "Codex", command: "node", args: ["C:\\codex\\index.js"] } } });
+  assert.deepEqual(saved.harnesses.map((harness) => harness.id), ["codex", "deepseek"]);
+  assert.equal(saved.harnesses[0].command, "node");
+  assert.equal(saved.legacyAgents[0].harnessId, "codex");
+});
+
+check("a v2 envelope restores custom Harnesses and drops orphaned agents", () => {
+  const acme = registry.normalizeHarnessConfiguration({ id: "acme", name: "Acme", command: "acme-acp", capabilityProfile: "generic" });
+  const saved = registry.readSavedSettings({
+    version: 2,
+    harnesses: [acme],
+    agents: [
+      { id: "acme-1", harnessId: "acme", name: "Acme One", role: "Helper", description: "", instructions: "", model: "" },
+      { id: "ghost", harnessId: "deleted-harness", name: "Ghost", role: "X", description: "", instructions: "", model: "" }
+    ]
+  });
+  const restored = registry.restoreAgentDefinitions(saved.legacyAgents, saved.harnesses, saved.harnesses.map((harness) => registry.agentTemplateForHarness(harness)));
+  assert.deepEqual(restored.map((agent) => agent.id), ["acme-1"]);
+});
+
+check("an empty Harness list falls back to the seeded defaults", () => {
+  assert.deepEqual(registry.readSavedSettings({ version: 2, harnesses: [], agents: [] }).harnesses.map((harness) => harness.id), ["codex", "deepseek"]);
+});
+
+check("duplicate agent ids collapse to the first row", () => {
+  const seeds = registry.defaultHarnessConfigurations();
+  const restored = registry.restoreAgentDefinitions([
+    { id: "codex", harnessId: "codex", name: "First", role: "r", description: "", instructions: "", model: "" },
+    { id: "codex", harnessId: "codex", name: "Second", role: "r", description: "", instructions: "", model: "" }
+  ], seeds, seeds.map((harness) => registry.agentTemplateForHarness(harness)));
+  assert.equal(restored.length, 1);
+  assert.equal(restored[0].name, "First");
+});
+
+// --- External launch resolution --------------------------------------------
+
+const binDir = path.join(root, "node_modules", ".bin");
+const hasBundledShims = existsSync(path.join(binDir, process.platform === "win32" ? "codex-acp.cmd" : "codex-acp"));
+
+check("a missing Harness command reports an actionable error", () => {
+  const seeds = registry.defaultHarnessConfigurations();
+  const resolution = launch.buildLaunchCommand(
+    { ...seeds[0], command: "definitely-not-installed-acp", args: [] },
+    { searchDirectories: [binDir], baseDirectory: root, nodeRuntimePath: null }
+  );
+  assert.equal(resolution.launch, null);
+  assert.match(resolution.error, /definitely-not-installed-acp/);
+  assert.match(resolution.error, /PATH/);
+});
+
+check("node Harnesses require a compatible runtime and keep their arguments", () => {
+  const harness = { ...registry.defaultHarnessConfigurations()[0], command: "node", args: ["C:\\adapter\\index.js", "--flag"] };
+  const withoutRuntime = launch.buildLaunchCommand(harness, { searchDirectories: [], baseDirectory: root, nodeRuntimePath: null });
+  assert.match(withoutRuntime.error, /Node\.js/);
+  const withRuntime = launch.buildLaunchCommand(harness, { searchDirectories: [], baseDirectory: root, nodeRuntimePath: "C:\\node\\node.exe" });
+  assert.deepEqual(withRuntime.launch.args, ["C:\\adapter\\index.js", "--flag"]);
+  assert.equal(withRuntime.launch.command, "C:\\node\\node.exe");
+});
+
+if (hasBundledShims) {
+  check("a bare command resolves to the installed launcher", () => {
+    const resolved = launch.resolveExecutable("codex-acp", [binDir], root);
+    assert.ok(resolved, "codex-acp should resolve from the search directories");
+    if (process.platform === "win32") assert.match(resolved, /codex-acp\.cmd$/i);
+    else assert.match(resolved, /codex-acp$/);
+  });
+}
+
+if (hasBundledShims && process.platform === "win32") {
+  check("Windows .cmd launchers run through cmd.exe with verbatim arguments", () => {
+    const resolution = launch.buildLaunchCommand(registry.defaultHarnessConfigurations()[0], {
+      searchDirectories: [binDir],
+      baseDirectory: root,
+      nodeRuntimePath: "C:\\node\\node.exe"
+    });
+    assert.equal(resolution.error, "");
+    assert.equal(resolution.launch.windowsVerbatimArguments, true);
+    assert.match(resolution.launch.command, /cmd\.exe$/i);
+    assert.ok(resolution.launch.args.join(" ").includes("codex-acp.cmd"));
+  });
+}
+
+check("launch environment merges Harness env and prepends PATH entries", () => {
+  const harness = { ...registry.defaultHarnessConfigurations()[0], env: { CODEX_HOME: "C:\\h", PATH: "C:\\custom\\bin" } };
+  const environment = launch.buildLaunchEnvironment({ PATH: "C:\\Windows\\System32", HOME: "C:\\Users\\me" }, harness, ["C:\\extra\\bin"]);
+  assert.equal(environment.CODEX_HOME, "C:\\h");
+  assert.equal(environment.HOME, "C:\\Users\\me");
+  const pathEntries = environment.PATH.split(path.delimiter);
+  assert.equal(pathEntries[0], "C:\\custom\\bin");
+  assert.ok(pathEntries.includes("C:\\extra\\bin"));
+  assert.ok(pathEntries.includes("C:\\Windows\\System32"));
+});
+
+let failures = 0;
+for (const { name, run } of checks) {
+  try {
+    run();
+    console.log(`  ok  ${name}`);
+  } catch (error) {
+    failures += 1;
+    console.error(`  FAIL ${name}\n       ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+console.log(`\n${checks.length - failures}/${checks.length} harness configuration checks passed`);
+if (failures) process.exitCode = 1;

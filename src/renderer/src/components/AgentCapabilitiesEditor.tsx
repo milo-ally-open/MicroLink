@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
-import type { AgentCapabilitySettings, CapabilityKind, HarnessExtensionInventory, HarnessId } from "@shared/types";
+import type { AgentCapabilitySettings, CapabilityKind, HarnessCapabilityProfile, HarnessExtensionInventory } from "@shared/types";
 import { AGENT_CAPABILITY_OPTIONS, type AgentCapabilityOption } from "@shared/agentCapabilities";
 import { useI18n } from "../i18n";
 
 interface Props {
-  harnessId: HarnessId;
+  profile: HarnessCapabilityProfile;
   value: AgentCapabilitySettings;
   inventory?: HarnessExtensionInventory | null;
   onChange: (value: AgentCapabilitySettings) => void;
@@ -18,21 +18,21 @@ const groups: Array<{ kind: CapabilityKind; titleKey: string }> = [
   { kind: "plugins", titleKey: "capabilityPlugins" }
 ];
 
-function optionDescription(kind: CapabilityKind, id: string, harnessId: HarnessId, t: (key: string) => string): string {
+function optionDescription(kind: CapabilityKind, id: string, profile: HarnessCapabilityProfile, t: (key: string) => string): string {
   if (kind === "mcpServers" && id === "deepseek_mcp_resources") return t("deepseekMcpResourcesDescription");
   if (kind === "mcpServers") return t("communicationMcpDescription");
-  if (harnessId === "deepseek" && kind === "tools" && ["list_agents", "send_message"].includes(id)) return t("deepseekNativeAgentToolDescription");
+  if (profile === "deepseek" && kind === "tools" && ["list_agents", "send_message"].includes(id)) return t("deepseekNativeAgentToolDescription");
   if (kind === "skills" && id === "bundled") return t("codexSkillsDescription");
   if (kind === "skills" && id === "skills") return t("deepseekSkillsDescription");
   if (kind === "plugins" && id === "installed") return t("codexPluginsDescription");
   return t("capabilityOptionHelp");
 }
 
-export function AgentCapabilitiesEditor({ harnessId, value, inventory, onChange }: Props) {
+export function AgentCapabilitiesEditor({ profile, value, inventory, onChange }: Props) {
   const { t } = useI18n();
   const [search, setSearch] = useState("");
   const [expandedGroups, setExpandedGroups] = useState<Record<CapabilityKind, boolean>>({ tools: true, mcpServers: false, skills: false, plugins: false });
-  const options = AGENT_CAPABILITY_OPTIONS[harnessId];
+  const options = AGENT_CAPABILITY_OPTIONS[profile];
   const isWindows = typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent);
   const selectableOptions = (kind: CapabilityKind) => options[kind].filter(({ platform }) =>
     !platform || (platform === "windows") === isWindows
@@ -76,7 +76,7 @@ export function AgentCapabilitiesEditor({ harnessId, value, inventory, onChange 
           <b>{t("customMode")}</b><small>{t("customModeDescription")}</small>
         </button>
       </div>
-      {harnessId === "codex" && <p className="capability-boundary-note">{t("codexNativeToolBoundary")}</p>}
+      {profile === "codex" && <p className="capability-boundary-note">{t("codexNativeToolBoundary")}</p>}
       <label className="capability-search"><Search size={13} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("searchCapabilities")} /></label>
       <div className="capability-groups">
         {groups.map(({ kind, titleKey }) => {
@@ -122,7 +122,7 @@ export function AgentCapabilitiesEditor({ harnessId, value, inventory, onChange 
                       if (checked) current.add(toolId); else current.delete(toolId);
                       setMcpTools(server.id, [...current]);
                     }}
-                    description={optionDescription(kind, server.id, harnessId, t)}
+                    description={optionDescription(kind, server.id, profile, t)}
                     toolDescription={server.id === "deepseek_mcp_resources" ? t("deepseekMcpToolDescription") : t("communicationMcpDescription")}
                   />)}
                 </div> : <div className="capability-options">
@@ -132,7 +132,7 @@ export function AgentCapabilitiesEditor({ harnessId, value, inventory, onChange 
                       if (event.currentTarget.checked) next.add(id); else next.delete(id);
                       setGroup(kind, [...next]);
                     }} />
-                    <span><b>{label}</b><small>{optionDescription(kind, id, harnessId, t)}</small></span>
+                    <span><b>{label}</b><small>{optionDescription(kind, id, profile, t)}</small></span>
                   </label>)}
                 </div>}
               </>}

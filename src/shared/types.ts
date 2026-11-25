@@ -1,4 +1,33 @@
-export type HarnessId = "codex" | "deepseek";
+/**
+ * Harness ids are user-defined. The built-in Codex and DeepSeek entries keep
+ * their historical ids so existing agent settings continue to resolve, but no
+ * code may assume that these are the only possible values.
+ */
+export type HarnessId = string;
+
+/**
+ * A capability profile describes which optional, vendor-specific behaviour a
+ * Harness can participate in. Unknown Harnesses use "generic": only ACP
+ * standard features and MicroLink's own communication MCP are offered.
+ */
+export type HarnessCapabilityProfile = "codex" | "deepseek" | "generic";
+
+/** A launchable ACP server owned by the user, not by MicroLink's install tree. */
+export interface HarnessConfiguration {
+  id: HarnessId;
+  name: string;
+  description: string;
+  /** Executable name or path. `node` is resolved to a compatible Node runtime. */
+  command: string;
+  args: string[];
+  /** Extra working directory for the Agent process; empty uses the workspace. */
+  cwd: string;
+  env: Record<string, string>;
+  capabilityProfile: HarnessCapabilityProfile;
+  /** Seeded by MicroLink; built-in entries can be edited but not treated as bundled. */
+  builtIn: boolean;
+}
+
 export type AgentId = string;
 export type HarnessUsageStatus = "ready" | "needsLogin" | "needsApiKey" | "invalidApiKey" | "noWindows" | "notSupported" | "error";
 export interface HarnessUsageWindow {
@@ -29,7 +58,7 @@ export interface HarnessExtensionInventory {
   plugins: string[];
   notes: Partial<Record<CapabilityKind, ExtensionInventoryNote>>;
 }
-export type ExtensionInventory = Record<HarnessId, HarnessExtensionInventory>;
+export type ExtensionInventory = Record<string, HarnessExtensionInventory>;
 export interface AgentCapabilitySettings {
   mode: "preset" | "custom";
   tools: string[];
@@ -44,6 +73,9 @@ export type AgentConnectionState = "offline" | "connecting" | "online" | "busy" 
 export interface AgentConfiguration {
   id: AgentId;
   harnessId: HarnessId;
+  /** Display name and capability profile copied from the Harness for the renderer. */
+  harnessName: string;
+  harnessProfile: HarnessCapabilityProfile;
   name: string;
   role: string;
   description: string;
@@ -54,8 +86,6 @@ export interface AgentConfiguration {
   reasoningEffort?: ReasoningEffort;
   /** Missing settings from legacy rows mean use the Harness preset. */
   capabilities?: AgentCapabilitySettings;
-  command: string;
-  args: string[];
   configured: boolean;
   setupHint: string;
 }
@@ -93,6 +123,7 @@ export interface RuntimeStatus {
   protocol: "ACP v1";
   workspace: string;
   nodeVersion: string | null;
+  harnesses: HarnessConfiguration[];
   agents: AgentConfiguration[];
   agentTemplates: AgentConfiguration[];
   live: Record<AgentId, AgentRuntimeState>;
@@ -189,8 +220,6 @@ export interface AgentUpdate {
   model: string;
   reasoningEffort?: ReasoningEffort;
   capabilities?: AgentCapabilitySettings;
-  command: string;
-  args: string[];
 }
 
 export interface DesktopApi {
@@ -203,6 +232,7 @@ export interface DesktopApi {
   cancel(roomId: string): Promise<{ cancelled: true }>;
   cancelAgent(roomId: string, agentId: AgentId): Promise<{ cancelled: true }>;
   configureAgents(agents: AgentUpdate[]): Promise<AgentConfiguration[]>;
+  configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]>;
   listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
   authenticateAgent(agentId: AgentId): Promise<void>;
   getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot>;

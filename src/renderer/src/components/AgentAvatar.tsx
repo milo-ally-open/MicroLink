@@ -4,12 +4,12 @@ import type { UserProfile } from "../model";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";
 
-export function AgentAvatar({ agent, className = "agent-avatar" }: { agent: Pick<AgentConfiguration, "id" | "harnessId" | "name" | "avatar">; className?: string }) {
+export function AgentAvatar({ agent, className = "agent-avatar" }: { agent: Pick<AgentConfiguration, "id" | "harnessId" | "name" | "avatar"> & { harnessName?: string }; className?: string }) {
   const [failedAvatar, setFailedAvatar] = useState("");
   const hasCustomAvatar = Boolean(agent.avatar) && failedAvatar !== agent.avatar;
   return (
     <span className={`${className} agent-${agent.harnessId}`} title={agent.name}>
-      {hasCustomAvatar ? <img className="agent-custom-avatar" src={agent.avatar} alt="" aria-hidden="true" onError={() => setFailedAvatar(agent.avatar ?? "")} /> : <AgentBrandLogo harnessId={agent.harnessId} />}
+      {hasCustomAvatar ? <img className="agent-custom-avatar" src={agent.avatar} alt="" aria-hidden="true" onError={() => setFailedAvatar(agent.avatar ?? "")} /> : <AgentBrandLogo harnessId={agent.harnessId} name={agent.harnessName ?? agent.name} />}
     </span>
   );
 }

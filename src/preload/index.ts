@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { IPC } from "../shared/ipc";
-import type { AcpEvent, AgentId, AgentUpdate, DesktopApi, HarnessId, PersistedAppData, PromptRequest, StartAttachmentUploadRequest } from "../shared/types";
+import type { AcpEvent, AgentId, AgentUpdate, DesktopApi, HarnessConfiguration, HarnessId, PersistedAppData, PromptRequest, StartAttachmentUploadRequest } from "../shared/types";
 
 const api: DesktopApi = {
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
@@ -12,6 +12,7 @@ const api: DesktopApi = {
   cancel: (roomId: string) => ipcRenderer.invoke(IPC.cancel, roomId),
   cancelAgent: (roomId: string, agentId: AgentId) => ipcRenderer.invoke(IPC.cancelAgent, roomId, agentId),
   configureAgents: (agents: AgentUpdate[]) => ipcRenderer.invoke(IPC.configureAgents, agents),
+  configureHarnesses: (harnesses: HarnessConfiguration[]) => ipcRenderer.invoke(IPC.configureHarnesses, harnesses),
   listAgentModels: (agentId: AgentId, modelOverride?: string) => ipcRenderer.invoke(IPC.listAgentModels, agentId, modelOverride),
   authenticateAgent: (agentId: AgentId) => ipcRenderer.invoke(IPC.authenticateAgent, agentId),
   getHarnessUsage: (harnessId: HarnessId) => ipcRenderer.invoke(IPC.harnessUsage, harnessId),

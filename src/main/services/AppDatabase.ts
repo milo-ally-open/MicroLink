@@ -165,14 +165,13 @@ export class AppDatabase {
     }
   }
 
-  loadAgentSettings(): { initialized: boolean; agents: unknown[]; workspacePath: string } {
+  loadAgentSettings(): { initialized: boolean; settings: unknown; workspacePath: string } {
     const row = this.database.prepare("SELECT agents_json AS agentsJson, workspace_path AS workspacePath FROM acp_agent_settings WHERE id = 1").get() as { agentsJson?: string; workspacePath?: string } | undefined;
-    const agents = parseJson(row?.agentsJson, []);
-    return { initialized: Boolean(row), agents: Array.isArray(agents) ? agents : [], workspacePath: row?.workspacePath ?? "" };
+    return { initialized: Boolean(row), settings: parseJson(row?.agentsJson, null), workspacePath: row?.workspacePath ?? "" };
   }
 
-  saveAgentSettings(agents: unknown[], workspacePath: string): void {
-    this.database.prepare("INSERT INTO acp_agent_settings (id, agents_json, workspace_path) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET agents_json = excluded.agents_json, workspace_path = excluded.workspace_path").run(json(agents), workspacePath);
+  saveAgentSettings(settings: unknown, workspacePath: string): void {
+    this.database.prepare("INSERT INTO acp_agent_settings (id, agents_json, workspace_path) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET agents_json = excluded.agents_json, workspace_path = excluded.workspace_path").run(json(settings), workspacePath);
   }
 
   close(): void {

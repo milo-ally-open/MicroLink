@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Pencil, Plus, Settings2, Square, Trash2 } from "lucide-react";
 import type { AgentId, HarnessId, RuntimeStatus } from "@shared/types";
 import type { ProjectWorkspace } from "../model";
-import { HARNESS_NAME } from "../model";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { AgentAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
@@ -20,32 +19,32 @@ interface Props {
   onOpenHarnessSettings: (id: HarnessId) => void;
 }
 
-const HARNESS_IDS: HarnessId[] = ["codex", "deepseek"];
-
 export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, onStopAgent, onAddAgent, onEditAgent, onDeleteAgent, onOpenHarnessSettings }: Props) {
   const { t } = useI18n();
-  const [expandedHarnesses, setExpandedHarnesses] = useState<Partial<Record<HarnessId, boolean>>>({ codex: true, deepseek: true });
+  const [collapsedHarnesses, setCollapsedHarnesses] = useState<Record<HarnessId, boolean>>({});
   const [expandedAgents, setExpandedAgents] = useState<Record<AgentId, boolean>>({});
   const rosterIds = workspace?.memberAgentIds;
   const agents = (status?.agents ?? []).filter((agent) => !rosterIds || rosterIds.includes(agent.id));
+  const harnesses = status?.harnesses ?? [];
 
   return (
     <aside className="agent-rail member-rail">
       <div className="trace-rail-heading"><div><span className="eyebrow">{t("workspaceMembers")}</span><h2>{t("membersList")}</h2></div></div>
       <p className="trace-rail-intro">{t("membersListIntro", { workspace: workspace?.name ?? t("workspaces") })}</p>
       <div className="member-harness-list">
-        {HARNESS_IDS.map((harnessId) => {
+        {harnesses.map((harness) => {
+          const harnessId = harness.id;
           const instances = agents.filter((agent) => agent.harnessId === harnessId);
-          const isOpen = expandedHarnesses[harnessId] ?? true;
+          const isOpen = !collapsedHarnesses[harnessId];
           return <section className="member-harness" key={harnessId}>
             <div className="member-harness-heading">
-              <button type="button" className="member-harness-toggle" aria-expanded={isOpen} onClick={() => setExpandedHarnesses((current) => ({ ...current, [harnessId]: !(current[harnessId] ?? true) }))}>
+              <button type="button" className="member-harness-toggle" aria-expanded={isOpen} onClick={() => setCollapsedHarnesses((current) => ({ ...current, [harnessId]: !(current[harnessId] ?? false) }))}>
                 {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                <span className={`agent-avatar harness-avatar provider-${harnessId}`}><AgentBrandLogo harnessId={harnessId} /></span>
-                <span className="member-harness-copy"><b>{HARNESS_NAME[harnessId]}</b><small>{t("agentInstanceCount", { count: instances.length })}</small></span>
+                <span className={`agent-avatar harness-avatar provider-${harnessId}`}><AgentBrandLogo harnessId={harnessId} name={harness.name} /></span>
+                <span className="member-harness-copy"><b>{harness.name}</b><small>{t("agentInstanceCount", { count: instances.length })}</small></span>
               </button>
-              <button type="button" className="member-action" aria-label={t("configureHarness", { name: HARNESS_NAME[harnessId] })} title={t("configureHarness", { name: HARNESS_NAME[harnessId] })} onClick={() => onOpenHarnessSettings(harnessId)}><Settings2 size={14} /></button>
-              <button type="button" className="member-add" aria-label={t("addHarnessAgent", { name: HARNESS_NAME[harnessId] })} title={t("addHarnessAgent", { name: HARNESS_NAME[harnessId] })} onClick={() => onAddAgent(harnessId)}><Plus size={15} /></button>
+              <button type="button" className="member-action" aria-label={t("configureHarness", { name: harness.name })} title={t("configureHarness", { name: harness.name })} onClick={() => onOpenHarnessSettings(harnessId)}><Settings2 size={14} /></button>
+              <button type="button" className="member-add" aria-label={t("addHarnessAgent", { name: harness.name })} title={t("addHarnessAgent", { name: harness.name })} onClick={() => onAddAgent(harnessId)}><Plus size={15} /></button>
             </div>
             {isOpen && <div className="member-agent-list">
               {instances.map((agent) => {

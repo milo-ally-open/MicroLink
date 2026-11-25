@@ -6,7 +6,7 @@ import { AgentBrandLogo } from "./AgentBrandLogo";
 import { AgentAvatar } from "./AgentAvatar";
 import { ReasoningEffortField } from "./ReasoningEffortField";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
-import { HARNESS_NAME } from "../model";
+import { harnessName } from "../model";
 import { useI18n } from "../i18n";
 
 type ModelLookup = { model: string; state: "loading" } | { model: string; state: "ready"; catalog: AgentModelCatalog } | { model: string; state: "error"; message: string };
@@ -80,7 +80,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
       setAuthenticatingAgent(null);
       setAuthenticationUrl(null);
     }
-    if (authenticated && agent.harnessId === "codex") void loadModels(agent, agent.model, true);
+    if (authenticated && agent.harnessProfile === "codex") void loadModels(agent, agent.model, true);
   };
 
   useEffect(() => {
@@ -96,19 +96,18 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     });
   }, [open]);
 
-  const agentConfigurationKey = JSON.stringify((status?.agents ?? []).map(({ id, harnessId, name, role, description, instructions, avatar, configured, model, reasoningEffort, command, args }) => ({ id, harnessId, name, role, description, instructions, avatar, configured, model, reasoningEffort, command, args })));
+  const agentConfigurationKey = JSON.stringify((status?.agents ?? []).map(({ id, harnessId, harnessName, harnessProfile, name, role, description, instructions, avatar, configured, model, reasoningEffort }) => ({ id, harnessId, harnessName, harnessProfile, name, role, description, instructions, avatar, configured, model, reasoningEffort })));
 
   useEffect(() => {
     if (open) {
-      const allowedHarnesses = harnessId ? [harnessId] : ["codex", "deepseek"] as HarnessId[];
-      const available = (status?.agents ?? []).map((agent) => ({ ...agent, args: [...agent.args] }));
+      const available = (status?.agents ?? []).map((agent) => ({ ...agent }));
       setAgents(available);
       modelLookupRequests.current = Object.fromEntries(Object.entries(modelLookupRequests.current).map(([id, requestId]) => [id, (requestId ?? 0) + 1]));
       modelLookupState.current = {};
       modelLookupInflight.current.clear();
       setModelLookups({});
       setError("");
-      for (const agent of available) if (allowedHarnesses.includes(agent.harnessId) && agent.configured && agent.harnessId !== "codex") void loadModels(agent);
+      for (const agent of available) if (agent.configured && agent.harnessProfile !== "codex") void loadModels(agent);
     }
   // Runtime status objects can be replaced while the dialog is open. Only reset the
   // draft and reload catalogs when the persisted agent configuration actually changes.
@@ -117,11 +116,8 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
 
   if (!open) return null;
 
-  const updateAgent = (id: AgentId, field: "name" | "role" | "description" | "avatar" | "model" | "reasoningEffort" | "command" | "args" | "instructions", value: string) => {
-    setAgents((current) => current.map((agent) => agent.id !== id ? agent : {
-      ...agent,
-      ...(field === "args" ? { args: value.split("\n").filter(Boolean) } : { [field]: value })
-    }));
+  const updateAgent = (id: AgentId, field: "name" | "role" | "description" | "avatar" | "model" | "reasoningEffort" | "instructions", value: string) => {
+    setAgents((current) => current.map((agent) => agent.id !== id ? agent : { ...agent, [field]: value }));
   };
 
   const updateModel = (agent: AgentConfiguration, value: string) => {
@@ -134,7 +130,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const unsupportedEffortAgent = agents.find((agent) => {
-      if (agent.harnessId !== "deepseek" || !agent.reasoningEffort) return false;
+      if (agent.harnessProfile !== "deepseek" || !agent.reasoningEffort) return false;
       const lookup = modelLookups[agent.id];
       if (lookup?.state === "loading") return true;
       return lookup?.state === "ready" && (!lookup.catalog.reasoningOption?.advertised || !lookup.catalog.reasoningOption.options.some((option) => option.value === agent.reasoningEffort));
@@ -146,7 +142,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     setSaving(true);
     setError("");
     try {
-      await onSave(agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, command, args }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, command, args })));
+      await onSave(agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort })));
       onClose();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -159,20 +155,20 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
     <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="settings-dialog modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <header className="modal-header">
-          <div><span className="eyebrow">{t("localConnections")}</span><h2 id="settings-title">{t("harnessSettingsTitle", { name: harnessId ? HARNESS_NAME[harnessId] : "Agent service" })}</h2><p>{t("harnessSettingsDescription")}</p></div>
+          <div><span className="eyebrow">{t("localConnections")}</span><h2 id="settings-title">{t("harnessSettingsTitle", { name: harnessId ? harnessName(status?.harnesses, harnessId) : t("agentSettings") })}</h2><p>{t("harnessSettingsDescription")}</p></div>
           <button className="icon-button" onClick={onClose} aria-label={t("close")}><X size={17} /></button>
         </header>
         <div className="runtime-facts"><span>{t("nodeRuntime", { version: status?.nodeVersion ?? t("compatibleNodeNotFound") })}</span></div>
 
         <form onSubmit={(event) => { void submit(event); }}>
           <div className="settings-agent-list">
-            {(harnessId ? [harnessId] : ["codex", "deepseek"] as HarnessId[]).map((harnessId) => <section className="settings-harness-group" key={harnessId}>
+            {(harnessId ? (status?.harnesses ?? []).filter((harness) => harness.id === harnessId) : status?.harnesses ?? []).map((harness) => <section className="settings-harness-group" key={harness.id}>
               <div className="settings-harness-heading">
-                <span className={`settings-harness-logo provider-${harnessId}`}><AgentBrandLogo harnessId={harnessId} /></span>
-                <div><b>{HARNESS_NAME[harnessId]}</b><small>{t("agentInstanceCount", { count: agents.filter((agent) => agent.harnessId === harnessId).length })}</small></div>
+                <span className={`settings-harness-logo provider-${harness.id}`}><AgentBrandLogo harnessId={harness.id} name={harness.name} /></span>
+                <div><b>{harness.name}</b><small>{t("agentInstanceCount", { count: agents.filter((agent) => agent.harnessId === harness.id).length })}</small></div>
               </div>
-              <HarnessUsagePanel harnessId={harnessId} active={open} />
-              {agents.filter((agent) => agent.harnessId === harnessId).map((agent) => <AgentSettings
+              <HarnessUsagePanel harnessId={harness.id} harnessName={harness.name} profile={harness.capabilityProfile} active={open} />
+              {agents.filter((agent) => agent.harnessId === harness.id).map((agent) => <AgentSettings
                 key={agent.id}
                 agent={agent}
                 update={updateAgent}
@@ -188,7 +184,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
                 onAuthenticate={() => void authenticate(agent)}
                 onRefreshModels={() => void loadModels(agent, agent.model, true)}
               />)}
-              {!agents.some((agent) => agent.harnessId === harnessId) && <div className="settings-empty-state">{t("noAgentsInHarness")}</div>}
+              {!agents.some((agent) => agent.harnessId === harness.id) && <div className="settings-empty-state">{t("noAgentsInHarness")}</div>}
             </section>)}
           </div>
           {error && <div className="form-error">{error}</div>}
@@ -201,7 +197,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave }: Pro
 
 function AgentSettings({ agent, update, updateModel, refreshModelList, canRemove, onRemove, modelLookup, authenticating, authenticationUrl, authenticationBrowserError, setAuthenticationBrowserError, onAuthenticate, onRefreshModels }: {
   agent: AgentConfiguration;
-  update: (id: AgentId, field: "name" | "role" | "description" | "avatar" | "model" | "reasoningEffort" | "command" | "args" | "instructions", value: string) => void;
+  update: (id: AgentId, field: "name" | "role" | "description" | "avatar" | "model" | "reasoningEffort" | "instructions", value: string) => void;
   updateModel: (value: string) => void;
   refreshModelList: (model: string) => Promise<void>;
   canRemove: boolean;
@@ -269,7 +265,7 @@ const catalog = modelLookup?.state === "ready" ? modelLookup.catalog : null;
         <div className="agent-settings-section-heading">
           <div><span className="section-eyebrow">{t("model")}</span><h3 id={`model-section-${agent.id}`}>{t("model")}</h3><p>{t("modelPickerHelp")}</p></div>
           <div className="model-list-actions">
-            {agent.harnessId === "codex" && <button className="secondary-button" type="button" onClick={onAuthenticate} disabled={authenticating || !agent.configured}>
+            {agent.harnessProfile === "codex" && <button className="secondary-button" type="button" onClick={onAuthenticate} disabled={authenticating || !agent.configured}>
             {authenticating ? <LoaderCircle size={14} className="spin" /> : null}{authenticating ? t("waitingForDeviceLogin") : t("loginCodex")}
             </button>}
             <button className="secondary-button" type="button" onClick={onRefreshModels} disabled={authenticating || modelLookup?.state === "loading" || !agent.configured}>
@@ -289,15 +285,15 @@ const catalog = modelLookup?.state === "ready" ? modelLookup.catalog : null;
         </div>}
 
         {catalog?.advertised ? <ModelPicker agentId={agent.id} agentName={agent.name} catalog={catalog} value={selectedValue} onChange={updateModel} /> : <div className={`model-list-note model-list-status ${modelLookup?.state === "error" ? "has-error" : ""}`}>
-          {modelLookup?.state === "loading" ? t("connectingModelList") : modelLookup?.state === "error" ? t("modelListFailed") : catalog ? t("serverNoModels") : agent.harnessId === "codex" ? t("loginToListModels") : agent.setupHint || t("modelsNotLoaded")}
+          {modelLookup?.state === "loading" ? t("connectingModelList") : modelLookup?.state === "error" ? t("modelListFailed") : catalog ? t("serverNoModels") : agent.harnessProfile === "codex" ? t("loginToListModels") : agent.setupHint || t("modelsNotLoaded")}
         </div>}
 
         {modelLookup?.state === "error" && /\b(?:EPERM|EACCES)\b|operation not permitted|permission denied/i.test(modelLookup.message) && <p className="model-list-note has-error">{t("agentStateWriteError")}</p>}
         {modelLookup?.state === "error" && <details className="model-list-error"><summary>{t("viewStartupError")}</summary><pre>{modelLookup.message}</pre></details>}
         {catalog?.advertised && <p className="model-list-note">{t("serverCurrentModel", { model: catalog.currentValue || t("default") })}</p>}
 
-        <label className="agent-model-id-field"><span>{t("agentModelId")} <small>{t("modelIdHelp")}</small></span><input value={agent.model} onChange={(event) => update(agent.id, "model", event.target.value)} onBlur={(event) => { const model = event.currentTarget.value.trim(); if (agent.configured && agent.harnessId === "deepseek" && model !== modelLookup?.model) void refreshModelList(model); }} placeholder={agent.harnessId === "codex" ? t("codexDefaultModelPlaceholder") : "deepseek-flash"} spellCheck={false} /></label>
-        <ReasoningEffortField harnessId={agent.harnessId} agentId={agent.id} value={agent.reasoningEffort ?? ""} catalog={catalog} loading={modelLookup?.state === "loading"} onChange={(value) => update(agent.id, "reasoningEffort", value)} className="agent-model-id-field" />
+        <label className="agent-model-id-field"><span>{t("agentModelId")} <small>{t("modelIdHelp")}</small></span><input value={agent.model} onChange={(event) => update(agent.id, "model", event.target.value)} onBlur={(event) => { const model = event.currentTarget.value.trim(); if (agent.configured && agent.harnessProfile === "deepseek" && model !== modelLookup?.model) void refreshModelList(model); }} placeholder={agent.harnessProfile === "codex" ? t("codexDefaultModelPlaceholder") : agent.harnessProfile === "deepseek" ? "deepseek-flash" : t("inheritHarnessModel")} spellCheck={false} /></label>
+        <ReasoningEffortField profile={agent.harnessProfile} agentId={agent.id} value={agent.reasoningEffort ?? ""} catalog={catalog} loading={modelLookup?.state === "loading"} onChange={(value) => update(agent.id, "reasoningEffort", value)} className="agent-model-id-field" />
       </section>
 
       <section className="agent-settings-section prompt-settings-section" aria-labelledby={`prompt-section-${agent.id}`}>

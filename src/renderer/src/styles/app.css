@@ -641,6 +641,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .mini-agent-avatar.agent-codex, .agent-avatar.agent-codex, .message-avatar.agent-codex, .tiny-avatar.agent-codex,
 .mini-agent-avatar.agent-deepseek, .agent-avatar.agent-deepseek, .message-avatar.agent-deepseek, .tiny-avatar.agent-deepseek { color: inherit; background: #f0f0ee; }
 .agent-brand-mark { display: block; width: 100%; height: 100%; flex: none; object-fit: contain; }
+/* Harnesses without bundled artwork fall back to a neutral initial badge. */
+.agent-brand-initial { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: #e6e6e2; color: #55554f; font: 600 11px/1 "Cascadia Mono", Consolas, monospace; text-transform: uppercase; }
 .message-avatar:not(.user-avatar), .tiny-avatar, .agent-avatar { overflow: hidden; }
 .message-avatar:not(.user-avatar), .tiny-avatar, .agent-avatar { background: #f0f0ee; }
 .agent-avatar { border: 1px solid #e3e3df; }

@@ -7,44 +7,28 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import sharp from "sharp";
 import type {
-  AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessId, HarnessUsageSnapshot, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+  AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessUsageSnapshot, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
 } from "../../../shared/types";
-import { AGENT_CAPABILITY_OPTIONS, normalizeAgentCapabilities } from "../../../shared/agentCapabilities";
+import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
 import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
+import { buildLaunchCommand, buildLaunchEnvironment, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
 import { AcpConnection } from "./AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./AgentAuthenticationManager";
-import { DEFAULT_AGENT_PROMPTS } from "./agentPrompts";
+import {
+  agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, isAgentId, isCodexReasoningEffort,
+  isHarnessId, isReasoningEffort, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions, type AgentTemplate,
+  type StoredAgent
+} from "./HarnessRegistry";
 import { AgentCommunicationServer, type CommunicationAgent } from "./AgentCommunicationServer";
 import { AppDatabase } from "../AppDatabase";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
 
-type AgentDefinition = Omit<AgentConfiguration, "configured" | "setupHint">;
+/** Stored agent settings. Harness name/profile are derived from the Harness registry. */
+type AgentDefinition = StoredAgent;
 
-const HARNESS_IDS: HarnessId[] = ["codex", "deepseek"];
-const AGENT_META: Array<Pick<AgentDefinition, "id" | "harnessId" | "name" | "role" | "description" | "instructions" | "avatar" | "isDefault">> = [
-  {
-    id: "codex",
-    harnessId: "codex",
-    name: "Codex",
-    role: "OpenAI Codex",
-    description: "连接本机 Codex CLI。",
-    instructions: DEFAULT_AGENT_PROMPTS.codex,
-    avatar: "",
-    isDefault: true
-  },
-  {
-    id: "deepseek",
-    harnessId: "deepseek",
-    name: "DeepSeek Harness",
-    role: "DeepSeek Harness",
-    description: "连接本机 DeepSeek Harness 账号。",
-    instructions: DEFAULT_AGENT_PROMPTS.deepseek,
-    avatar: "",
-    isDefault: false
-  }
-];
+const SETTINGS_VERSION = 2;
 
 interface RelayMessage {
   id: string;
@@ -109,22 +93,6 @@ async function findCodexPluginNames(root: string): Promise<string[]> {
   return [...found].sort((left, right) => left.localeCompare(right));
 }
 
-function isAgentId(value: string): value is AgentId {
-  return /^[a-zA-Z0-9_-]{1,80}$/.test(value);
-}
-
-function isHarnessId(value: unknown): value is HarnessId {
-  return typeof value === "string" && HARNESS_IDS.includes(value as HarnessId);
-}
-
-function isReasoningEffort(value: unknown): value is ReasoningEffort {
-  return typeof value === "string" && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value);
-}
-
-function isCodexReasoningEffort(value: string): boolean {
-  return value === "" || value === "low" || value === "medium" || value === "high" || value === "xhigh";
-}
-
 function agentConfigurationSignature(agent: AgentDefinition): string {
   return JSON.stringify({
     id: agent.id,
@@ -137,8 +105,6 @@ function agentConfigurationSignature(agent: AgentDefinition): string {
     isDefault: agent.isDefault,
     model: agent.model,
     reasoningEffort: agent.reasoningEffort ?? "",
-    command: agent.command,
-    args: agent.args,
     capabilities: agent.capabilities ?? null
   });
 }
@@ -155,6 +121,7 @@ export class AcpManager {
   private readonly adapterRoot: string;
   private readonly deepseekPatchTemplatePath: string;
   private readonly deepseekCapabilityPolicyPath: string;
+  private readonly harnesses = new Map<HarnessId, HarnessConfiguration>();
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
   private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
   private readonly attachmentUploads = new Map<string, AttachmentUploadState>();
@@ -203,74 +170,50 @@ export class AcpManager {
       listAgents: (roomId, sourceAgentId) => this.listCommunicationAgents(roomId, sourceAgentId),
       sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message)
     });
-    this.authentication.register("codex", new AcpMethodAuthenticationProvider("chat-gpt-device-code", () => this.createAuthenticationConnection("codex")));
-    const defaults = this.defaultDefinitions();
-    for (const agent of defaults) this.agentSettings.set(agent.id, agent);
+    for (const harness of defaultHarnessConfigurations()) this.harnesses.set(harness.id, harness);
+    for (const agent of this.defaultAgents()) this.agentSettings.set(agent.id, agent);
   }
 
   async initialize(): Promise<void> {
     await mkdir(this.userDataPath, { recursive: true });
     await mkdir(this.codexHomePath, { recursive: true });
     await mkdir(this.codexTempPath, { recursive: true });
-    let saved: { workspace?: unknown; agents?: unknown } = {};
+
+    let savedSettings: unknown = null;
+    let savedWorkspace = "";
     const databaseSettings = this.database.loadAgentSettings();
     if (databaseSettings.initialized) {
-      saved = { workspace: databaseSettings.workspacePath, agents: databaseSettings.agents };
+      savedSettings = databaseSettings.settings;
+      savedWorkspace = databaseSettings.workspacePath;
     } else {
       try {
-        saved = JSON.parse(await readFile(this.settingsPath, "utf8")) as { workspace?: unknown; agents?: unknown };
+        const legacy = JSON.parse(await readFile(this.settingsPath, "utf8")) as Record<string, unknown>;
+        savedSettings = legacy;
+        savedWorkspace = typeof legacy.workspace === "string" ? legacy.workspace : "";
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("Could not migrate legacy MicroLink settings:", error);
       }
     }
-    if (typeof saved.workspace === "string" && existsSync(saved.workspace)) {
-      await this.workspace.setPath(saved.workspace).catch(() => undefined);
+    if (savedWorkspace && existsSync(savedWorkspace)) {
+      await this.workspace.setPath(savedWorkspace).catch(() => undefined);
     }
-    const hasSavedAgentList = Array.isArray(saved.agents) || Boolean(saved.agents && typeof saved.agents === "object");
-    if (hasSavedAgentList) this.agentSettings.clear();
-    const savedEntries = Array.isArray(saved.agents)
-      ? saved.agents
-      : Object.entries(saved.agents && typeof saved.agents === "object" ? saved.agents as Record<string, unknown> : {}).map(([id, value]) => ({ ...(value && typeof value === "object" ? value as Record<string, unknown> : {}), id, harnessId: id }));
-    const defaults = this.defaultDefinitions();
-    let selectedDefault = false;
-    for (const value of savedEntries) {
-      if (!value || typeof value !== "object") continue;
-      const candidate = value as Record<string, unknown>;
-      const id = typeof candidate.id === "string" ? candidate.id : "";
-      if (!isAgentId(id)) continue;
-      const base = this.agentSettings.get(id) ?? defaults.find((agent) => agent.harnessId === candidate.harnessId);
-      if (!base) continue;
-      const harnessId = isHarnessId(candidate.harnessId) ? candidate.harnessId : base.harnessId;
-      const command = typeof candidate.command === "string" ? candidate.command.trim().slice(0, 2048) : base.command;
-      const args = Array.isArray(candidate.args) ? candidate.args.filter((arg): arg is string => typeof arg === "string").slice(0, 40) : [...base.args];
-      const model = typeof candidate.model === "string" && candidate.model.length <= 180 && !/[\r\n\0]/.test(candidate.model) ? candidate.model.trim() : base.model;
-      const savedEffort = isReasoningEffort(candidate.reasoningEffort) ? candidate.reasoningEffort : base.reasoningEffort ?? "";
-      const reasoningEffort = harnessId === "codex" && !isCodexReasoningEffort(savedEffort) ? base.reasoningEffort ?? "" : savedEffort;
-      const instructions = typeof candidate.instructions === "string" && candidate.instructions.length <= 20000 ? candidate.instructions : base.instructions;
-      const capabilities = normalizeAgentCapabilities(candidate.capabilities, harnessId);
-      const avatar = typeof candidate.avatar === "string" && candidate.avatar.length <= 1_500_000 && candidate.avatar.startsWith("data:image/") ? candidate.avatar : "";
-      const wantsDefault = typeof candidate.isDefault === "boolean" ? candidate.isDefault : id === "codex";
-      const definition: AgentDefinition = {
-        ...base,
-        id,
-        harnessId,
-        name: typeof candidate.name === "string" && candidate.name.trim() ? candidate.name.trim().slice(0, 60) : base.name,
-        role: typeof candidate.role === "string" && candidate.role.trim() ? candidate.role.trim().slice(0, 100) : base.role,
-        description: typeof candidate.description === "string" ? candidate.description.slice(0, 1000) : base.description,
-        instructions,
-        avatar,
-        isDefault: wantsDefault && !selectedDefault,
-        model,
-        reasoningEffort,
-        capabilities,
-        command,
-        args: this.withModelPatch(this.relocateBuiltInAgent(harnessId, command, args), id)
-      };
-      if (definition.isDefault) selectedDefault = true;
-      this.agentSettings.set(id, definition);
+
+    const { harnesses, legacyAgents } = readSavedSettings(savedSettings);
+    this.harnesses.clear();
+    for (const harness of harnesses) this.harnesses.set(harness.id, harness);
+
+    if (legacyAgents) {
+      this.agentSettings.clear();
+      this.restoreAgents(legacyAgents);
     }
     await this.saveSettings();
     await this.writeDeepSeekModelPatches();
+  }
+
+  private restoreAgents(entries: unknown[]): void {
+    for (const agent of restoreAgentDefinitions(entries, [...this.harnesses.values()], this.defaultTemplates())) {
+      this.agentSettings.set(agent.id, agent);
+    }
   }
 
   loadAppData(): PersistedAppData | null {
@@ -284,53 +227,95 @@ export class AcpManager {
     this.database.saveAppData(data);
   }
 
-  private defaultDefinitions(): AgentDefinition[] {
-    const codexEntry = path.join(this.adapterRoot, "node_modules", "@agentclientprotocol", "codex-acp", "dist", "index.js");
-    const dshEntry = path.join(this.adapterRoot, "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js");
-    return [
-      { ...AGENT_META[0], model: "", command: "node", args: [codexEntry] },
-      { ...AGENT_META[1], model: "deepseek-flash", command: "node", args: [dshEntry, "--profile", "acp", "--patch", this.modelPatchPath("deepseek")] }
-    ];
+  private defaultTemplates(): AgentTemplate[] {
+    return [...this.harnesses.values()].map((harness) => agentTemplateForHarness(harness));
   }
 
-  private relocateBuiltInAgent(harnessId: HarnessId, command: string, args: string[]): { command: string; args: string[] } {
-    if (command !== "node") return { command, args };
-    const entry = (args[0] ?? "").replaceAll("\\", "/").toLowerCase();
-    const expected = harnessId === "codex"
-      ? "node_modules/@agentclientprotocol/codex-acp/dist/index.js"
-      : "node_modules/@deepseek-ai/dsh/lib/bin.js";
-    if (!entry.endsWith(expected)) return { command, args };
-    const bundled = this.defaultDefinitions().find((agent) => agent.harnessId === harnessId)!;
-    return { command: bundled.command, args: bundled.args };
+  private defaultAgents(): AgentDefinition[] {
+    const agents = this.defaultTemplates().map((template) => this.definitionFromTemplate(template));
+    // The first seeded Agent is the default one; the id is not a policy input.
+    if (agents.length) agents[0].isDefault = true;
+    return agents;
+  }
+
+  private definitionFromTemplate(template: AgentTemplate): AgentDefinition {
+    const { harnessName: _harnessName, harnessProfile: _harnessProfile, ...definition } = template;
+    return definition;
   }
 
   private modelPatchPath(id: AgentId): string {
     return path.join(this.userDataPath, `dsh-acp-${id}.user.patch.yml`);
   }
 
-  private withModelPatch(args: { command: string; args: string[] }, id: AgentId): string[] {
-    if (!args.args.some((value) => value === "--profile")) return args.args;
-    const next = [...args.args];
-    const index = next.indexOf("--patch");
-    if (index >= 0 && index + 1 < next.length) next[index + 1] = this.modelPatchPath(id);
-    else next.push("--patch", this.modelPatchPath(id));
-    return next;
+  /**
+   * Applies the optional vendor launch customization advertised by a capability
+   * profile. Everything else comes from the Harness configuration itself.
+   */
+  private effectiveArgs(agent: AgentDefinition, harness: HarnessConfiguration): string[] {
+    const args = [...harness.args];
+    if (capabilityProfileOf(harness.capabilityProfile) !== "deepseek") return args;
+    if (!args.includes("--profile")) return args;
+    const patchPath = this.modelPatchPath(agent.id);
+    // Only reference a patch file MicroLink actually generated for this agent.
+    // A user-provided --patch value stays untouched.
+    if (!existsSync(patchPath)) return args;
+    const index = args.indexOf("--patch");
+    if (index >= 0 && index + 1 < args.length) args[index + 1] = patchPath;
+    else args.push("--patch", patchPath);
+    return args;
+  }
+
+  private harnessSearchPaths(): string[] {
+    return harnessSearchDirectories([
+      path.join(this.appRoot, "node_modules", ".bin"),
+      ...(this.runtime ? [path.dirname(this.runtime.path)] : [])
+    ]);
+  }
+
+  /** Resolves an agent's Harness into a spawn invocation without side effects. */
+  private inspectLaunch(agent: AgentDefinition): { launch: LaunchCommand | null; executablePath: string | null; error: string; harness: HarnessConfiguration | null } {
+    const harness = this.harnesses.get(agent.harnessId);
+    if (!harness) {
+      return { launch: null, executablePath: null, harness: null, error: `找不到 Agent「${agent.name}」所属的 Harness 配置。请重新创建 Harness，或删除这个 Agent。` };
+    }
+    if (harness.cwd && !existsSync(harness.cwd)) {
+      return { launch: null, executablePath: null, harness, error: `Harness「${harness.name}」的工作目录不存在：${harness.cwd}` };
+    }
+    if (/^node(?:\.exe)?$/i.test(harness.command.trim())) {
+      const entry = harness.args[0];
+      if (!entry) {
+        return { launch: null, executablePath: null, harness, error: `Harness「${harness.name}」以 node 启动，但没有提供入口脚本参数。` };
+      }
+      if (path.isAbsolute(entry) && !existsSync(entry)) {
+        return { launch: null, executablePath: null, harness, error: `Harness「${harness.name}」的入口脚本不存在：${entry}` };
+      }
+    }
+    const resolution = buildLaunchCommand(
+      { ...harness, args: this.effectiveArgs(agent, harness) },
+      {
+        searchDirectories: this.harnessSearchPaths(),
+        baseDirectory: harness.cwd || this.appRoot,
+        nodeRuntimePath: this.runtime?.path ?? null
+      }
+    );
+    if (resolution.launch && harness.cwd) resolution.launch.cwd = harness.cwd;
+    return { ...resolution, harness };
   }
 
   private configuredAgent(agent: AgentDefinition): AgentConfiguration {
-    const setupHint = this.setupHint(agent);
-    const adapterReady = agent.command !== "node" || Boolean(agent.args[0] && existsSync(agent.args[0]));
-    const runtimeReady = agent.command !== "node" || Boolean(this.runtime);
-    const configured = Boolean(agent.command) && adapterReady && runtimeReady;
-    return { ...agent, configured, setupHint };
+    const harness = this.harnesses.get(agent.harnessId);
+    const { error } = this.inspectLaunch(agent);
+    return {
+      ...agent,
+      harnessName: harness?.name ?? agent.harnessId,
+      harnessProfile: capabilityProfileOf(harness?.capabilityProfile),
+      configured: !error,
+      setupHint: error
+    };
   }
 
-  private setupHint(agent: AgentDefinition): string {
-    if (agent.command === "node" && !this.runtime) return "DeepSeek Harness 需要 Node.js 24.22.3+ 或 26.13.1+。请安装兼容版本后重新启动MicroLink。";
-    if (agent.args[0] && !existsSync(agent.args[0])) return app.isPackaged
-      ? "Agent 运行组件缺失；请重新安装 MicroLink。"
-      : "Agent 连接组件尚未安装；请在项目目录运行 npm install。";
-    return "";
+  getHarnesses(): HarnessConfiguration[] {
+    return [...this.harnesses.values()].map((harness) => ({ ...harness, args: [...harness.args], env: { ...harness.env } }));
   }
 
   getAgents(): AgentConfiguration[] {
@@ -352,11 +337,27 @@ export class AcpManager {
             : sessions.some((session) => session.status === "error") ? "error" : "offline";
       live[agent.id] = { id: agent.id, state, sessions };
     }
-    return { protocol: "ACP v1", workspace: this.workspace.path, nodeVersion: this.runtime?.version ?? null, agents: this.getAgents(), agentTemplates: this.defaultDefinitions().map((agent) => this.configuredAgent(agent)), live, communicationMcp: this.communication.getStatus() };
+    return {
+      protocol: "ACP v1",
+      workspace: this.workspace.path,
+      nodeVersion: this.runtime?.version ?? null,
+      harnesses: this.getHarnesses(),
+      agents: this.getAgents(),
+      agentTemplates: this.defaultTemplates().map((agent) => this.configuredAgent(agent)),
+      live,
+      communicationMcp: this.communication.getStatus()
+    };
   }
 
   async getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot> {
-    return this.usage.read(harnessId);
+    const harness = this.harnesses.get(harnessId);
+    if (!harness) throw new Error("找不到该 Harness 配置。");
+    const profile = capabilityProfileOf(harness.capabilityProfile);
+    if (profile !== "codex" && profile !== "deepseek") {
+      return { harnessId, status: "notSupported", checkedAt: Date.now() };
+    }
+    const snapshot = await this.usage.read(profile);
+    return { ...snapshot, harnessId };
   }
 
   hasDeepSeekUsageApiKey(): boolean {
@@ -368,43 +369,55 @@ export class AcpManager {
   }
 
   async getExtensionInventory(): Promise<ExtensionInventory> {
-    const codexSkills = await findSkillNames(path.join(this.codexHomePath, "skills"));
-    const codexPlugins = await findCodexPluginNames(path.join(this.codexHomePath, "plugins", "cache"));
-    const codexMcpServers = await this.readCodexMcpServerNames();
-    const dshHome = process.env.DSH_HOME || path.join(homedir(), ".dsh");
-    let deepseekPlugins: string[] = [];
-    try {
-      const manifest = JSON.parse(await readFile(path.join(dshHome, "profiles", "acp", "package.json"), "utf8")) as {
-        dsh?: { profile?: { bundles?: unknown } };
-      };
-      const bundles = manifest.dsh?.profile?.bundles;
-      if (Array.isArray(bundles)) {
-        deepseekPlugins = [...new Set(bundles.filter((entry): entry is string => typeof entry === "string" && entry.length <= 180))];
-      }
-    } catch { /* An uninitialized DeepSeek profile has no readable bundle inventory yet. */ }
+    const usesCodex = [...this.harnesses.values()].some((harness) => capabilityProfileOf(harness.capabilityProfile) === "codex");
+    const usesDeepSeek = [...this.harnesses.values()].some((harness) => capabilityProfileOf(harness.capabilityProfile) === "deepseek");
+    if (!usesCodex && !usesDeepSeek) return {};
 
-    return {
-      codex: {
-        mcpServers: codexMcpServers,
-        skills: codexSkills,
-        plugins: codexPlugins,
-        notes: {
-          mcpServers: codexMcpServers.length ? "codexMcpSource" : "codexMcpEmpty",
-          skills: codexSkills.length ? "codexSkillsSource" : "codexSkillsEmpty",
-          plugins: codexPlugins.length ? "codexPluginsSource" : "codexPluginsEmpty"
+    const codexSkills = usesCodex ? await findSkillNames(path.join(this.codexHomePath, "skills")) : [];
+    const codexPlugins = usesCodex ? await findCodexPluginNames(path.join(this.codexHomePath, "plugins", "cache")) : [];
+    const codexMcpServers = usesCodex ? await this.readCodexMcpServerNames() : [];
+    let deepseekPlugins: string[] = [];
+    if (usesDeepSeek) {
+      const dshHome = process.env.DSH_HOME || path.join(homedir(), ".dsh");
+      try {
+        const manifest = JSON.parse(await readFile(path.join(dshHome, "profiles", "acp", "package.json"), "utf8")) as {
+          dsh?: { profile?: { bundles?: unknown } };
+        };
+        const bundles = manifest.dsh?.profile?.bundles;
+        if (Array.isArray(bundles)) {
+          deepseekPlugins = [...new Set(bundles.filter((entry): entry is string => typeof entry === "string" && entry.length <= 180))];
         }
-      },
-      deepseek: {
-        mcpServers: [],
-        skills: [],
-        plugins: deepseekPlugins,
-        notes: {
-          mcpServers: "deepseekMcpSource",
-          skills: "deepseekSkillsUnavailable",
-          plugins: deepseekPlugins.length ? "deepseekProfileBundles" : "deepseekPluginsEmpty"
-        }
+      } catch { /* An uninitialized DeepSeek profile has no readable bundle inventory yet. */ }
+    }
+
+    const inventory: ExtensionInventory = {};
+    for (const harness of this.harnesses.values()) {
+      const profile = capabilityProfileOf(harness.capabilityProfile);
+      if (profile === "codex") {
+        inventory[harness.id] = {
+          mcpServers: codexMcpServers,
+          skills: codexSkills,
+          plugins: codexPlugins,
+          notes: {
+            mcpServers: codexMcpServers.length ? "codexMcpSource" : "codexMcpEmpty",
+            skills: codexSkills.length ? "codexSkillsSource" : "codexSkillsEmpty",
+            plugins: codexPlugins.length ? "codexPluginsSource" : "codexPluginsEmpty"
+          }
+        };
+      } else if (profile === "deepseek") {
+        inventory[harness.id] = {
+          mcpServers: [],
+          skills: [],
+          plugins: deepseekPlugins,
+          notes: {
+            mcpServers: "deepseekMcpSource",
+            skills: "deepseekSkillsUnavailable",
+            plugins: deepseekPlugins.length ? "deepseekProfileBundles" : "deepseekPluginsEmpty"
+          }
+        };
       }
-    };
+    }
+    return inventory;
   }
 
   private async readCodexMcpServerNames(): Promise<string[]> {
@@ -441,15 +454,16 @@ export class AcpManager {
   }
 
   async configureAgents(updates: AgentUpdate[]): Promise<AgentConfiguration[]> {
-    const defaults = this.defaultDefinitions();
+    const templates = this.defaultTemplates();
     if (!Array.isArray(updates) || updates.length > 32) throw new Error("Agent 数量须在 0 到 32 个之间。");
     if (new Set(updates.map((update) => update.id)).size !== updates.length) throw new Error("Agent ID 不能重复。");
     if (updates.filter((update) => update.isDefault).length > 1) throw new Error("只能设置一个默认 Agent。");
     for (const update of updates) {
-      if (!isAgentId(update.id) || !isHarnessId(update.harnessId) || typeof update.command !== "string" || update.command.length > 2048) {
-        throw new Error("Agent 命令设置无效。");
-      }
-      if (!HARNESS_IDS.includes(update.harnessId) || typeof update.name !== "string" || !update.name.trim() || update.name.length > 60 || typeof update.role !== "string" || !update.role.trim() || update.role.length > 100 || typeof update.description !== "string" || update.description.length > 1000) throw new Error("Agent 名称、角色或简介格式无效。");
+      if (!isAgentId(update.id) || !isHarnessId(update.harnessId)) throw new Error("Agent ID 或 Harness 关联无效。");
+      const harness = this.harnesses.get(update.harnessId);
+      if (!harness) throw new Error("Agent 关联的 Harness 配置不存在，请先保存 Harness 配置。");
+      const profile = capabilityProfileOf(harness.capabilityProfile);
+      if (typeof update.name !== "string" || !update.name.trim() || update.name.length > 60 || typeof update.role !== "string" || !update.role.trim() || update.role.length > 100 || typeof update.description !== "string" || update.description.length > 1000) throw new Error("Agent 名称、角色或简介格式无效。");
       if (update.instructions !== undefined && (typeof update.instructions !== "string" || update.instructions.length > 20000)) {
         throw new Error("Agent 提示词必须是文本，最多 20000 个字符。");
       }
@@ -457,9 +471,9 @@ export class AcpManager {
       if (typeof update.model !== "string" || update.model.length > 180 || /[\r\n\0]/.test(update.model)) {
         throw new Error("底层模型 ID 必须是单行文本，最多 180 个字符。");
       }
-      if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (update.harnessId === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
+      if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (profile === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
       if (update.capabilities !== undefined) {
-        const allowed = AGENT_CAPABILITY_OPTIONS[update.harnessId];
+        const allowed = AGENT_CAPABILITY_OPTIONS[profile];
         if (!update.capabilities || !["preset", "custom"].includes(update.capabilities.mode)) throw new Error("Agent 能力配置无效。");
         for (const category of ["tools", "mcpServers", "skills", "plugins"] as const) {
           const values = update.capabilities[category];
@@ -478,16 +492,12 @@ export class AcpManager {
           }
         }
       }
-      if (!Array.isArray(update.args) || update.args.length > 40 || update.args.some((arg) => typeof arg !== "string" || arg.length > 4096)) {
-        throw new Error("Agent 参数必须是字符串数组，最多 40 项。");
-      }
     }
     const nextSettings = new Map<AgentId, AgentDefinition>();
     for (const update of updates) {
       const old = this.agentSettings.get(update.id);
-      const base = defaults.find((agent) => agent.id === update.id) ?? defaults.find((agent) => agent.harnessId === update.harnessId)!;
-      const command = update.command.trim();
-      const relocated = this.relocateBuiltInAgent(update.harnessId, command, update.args);
+      const harness = this.harnesses.get(update.harnessId)!;
+      const base = templates.find((agent) => agent.id === update.id) ?? agentTemplateForHarness(harness);
       nextSettings.set(update.id, {
         id: update.id,
         harnessId: update.harnessId,
@@ -499,9 +509,7 @@ export class AcpManager {
         isDefault: Boolean(update.isDefault),
         model: update.model.trim(),
         reasoningEffort: update.reasoningEffort ?? old?.reasoningEffort ?? base.reasoningEffort ?? "",
-        capabilities: normalizeAgentCapabilities(update.capabilities ?? old?.capabilities, update.harnessId),
-        command: relocated.command,
-        args: this.withModelPatch(relocated, update.id)
+        capabilities: capabilitiesForHarness(update.capabilities ?? old?.capabilities, harness)
       });
     }
     for (const [id, current] of this.agentSettings) {
@@ -515,6 +523,36 @@ export class AcpManager {
     return this.getAgents();
   }
 
+  async configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]> {
+    if (!Array.isArray(harnesses) || !harnesses.length) throw new Error("至少需要保留一个 Harness 配置。");
+    if (harnesses.length > 16) throw new Error("Harness 配置数量不能超过 16 个。");
+    const normalized = normalizeHarnessList(harnesses);
+    if (normalized.length !== harnesses.length) throw new Error("Harness 配置格式无效，或存在重复的 ID。");
+    const ids = new Set(normalized.map((harness) => harness.id));
+    for (const agent of this.agentSettings.values()) {
+      if (!ids.has(agent.harnessId)) throw new Error(`Harness 仍被 Agent「${agent.name}」使用。请先删除或迁移该 Agent。`);
+    }
+
+    const changed = new Set<HarnessId>();
+    for (const harness of normalized) {
+      const previous = this.harnesses.get(harness.id);
+      if (!previous || JSON.stringify(previous) !== JSON.stringify(harness)) changed.add(harness.id);
+    }
+    for (const id of this.harnesses.keys()) if (!ids.has(id)) changed.add(id);
+
+    this.harnesses.clear();
+    for (const harness of normalized) this.harnesses.set(harness.id, harness);
+    for (const agent of this.agentSettings.values()) {
+      const harness = this.harnesses.get(agent.harnessId);
+      if (!harness) continue;
+      agent.capabilities = capabilitiesForHarness(agent.capabilities, harness);
+      if (changed.has(agent.harnessId)) this.disposeAgentSessions(agent.id);
+    }
+    await this.writeDeepSeekModelPatches();
+    await this.saveSettings();
+    return this.getHarnesses();
+  }
+
   async listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog> {
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
@@ -525,21 +563,19 @@ export class AcpManager {
       await current.start();
       return current.getModelCatalog();
     }
-    const command = agent.command === "node" ? this.runtime?.path : agent.command;
-    if (!command) throw new Error("未找到兼容的 Node.js 运行时。");
+    const { launch, environment } = this.launchFor(agent);
 
     const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
     const probeAgent = requestedModel === undefined ? agent : { ...agent, model: requestedModel };
     const probe = new AcpConnection(
       probeAgent,
       "model-catalog-" + randomUUID(),
-      command,
-      agent.args,
+      launch,
       workspace,
       this.permissions,
       this.communication,
       () => undefined,
-      this.agentEnvironment(agentId, probeAgent)
+      requestedModel === undefined ? environment : this.agentEnvironment(probeAgent)
     );
     try {
       await probe.start();
@@ -550,28 +586,35 @@ export class AcpManager {
   }
 
   async authenticateAgent(agentId: AgentId): Promise<void> {
-    const agent = this.agentSettings.get(agentId);
+    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error("找不到该 Agent。");
-    if (agent.harnessId !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
-    await this.authentication.authenticate("codex");
+    if (agent.harnessProfile !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
+    // Register per agent so a user-defined Harness with the Codex profile can
+    // authenticate its own agent instead of relying on the seeded "codex" id.
+    this.authentication.register(agentId, new AcpMethodAuthenticationProvider("chat-gpt-device-code", () => this.createAuthenticationConnection(agentId)));
+    await this.authentication.authenticate(agentId);
+  }
+
+  private launchFor(agent: AgentDefinition): { launch: LaunchCommand; environment: NodeJS.ProcessEnv } {
+    const { launch, error } = this.inspectLaunch(agent);
+    if (!launch) throw new Error(error || "Agent 尚未配置。");
+    return { launch, environment: this.agentEnvironment(agent) };
   }
 
   private createAuthenticationConnection(agentId: AgentId): AcpConnection {
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
-    const command = agent.command === "node" ? this.runtime?.path : agent.command;
-    if (!command) throw new Error("未找到兼容的 Node.js 运行时。");
+    const { launch, environment } = this.launchFor(agent);
     const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
     return new AcpConnection(
       agent,
       "auth-" + randomUUID(),
-      command,
-      agent.args,
+      launch,
       workspace,
       this.permissions,
       this.communication,
       (event) => { if (event.type === "auth_url") this.emit(event); },
-      this.agentEnvironment(agentId)
+      environment
     );
   }
 
@@ -837,18 +880,16 @@ export class AcpManager {
 
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
-    const command = agent.command === "node" ? this.runtime?.path : agent.command;
-    if (!command) throw new Error("未找到兼容的 Node.js 运行时。");
+    const { launch, environment } = this.launchFor(agent);
     const connection = new AcpConnection(
       agent,
       roomId,
-      command,
-      agent.args,
+      launch,
       workspace,
       this.permissions,
       this.communication,
       this.emit,
-      this.agentEnvironment(agentId)
+      environment
     );
     this.sessions.set(key, connection);
     try {
@@ -874,18 +915,38 @@ export class AcpManager {
     }
   }
 
-  private agentEnvironment(agentId: AgentId, agentOverride?: AgentDefinition): NodeJS.ProcessEnv {
-    const environment = { ...process.env };
-    const agent = agentOverride ?? this.agentSettings.get(agentId);
-    if (agent?.harnessId === "codex") {
-      environment.CODEX_HOME = this.codexHomePath;
-      environment.TEMP = this.codexTempPath;
-      environment.TMP = this.codexTempPath;
-      environment.TMPDIR = this.codexTempPath;
+  /**
+   * Environment for an Agent process: the Harness configuration supplies base
+   * values and PATH entries, then a capability profile may add the vendor
+   * variables that Harness needs to honor MicroLink's per-agent settings.
+   */
+  private agentEnvironment(agent: AgentDefinition): NodeJS.ProcessEnv {
+    const harness = this.harnesses.get(agent.harnessId);
+    const profile = capabilityProfileOf(harness?.capabilityProfile);
+    const environment = buildLaunchEnvironment(
+      process.env,
+      harness ?? {
+        id: agent.harnessId,
+        name: agent.harnessId,
+        description: "",
+        command: "",
+        args: [],
+        cwd: "",
+        env: {},
+        capabilityProfile: profile,
+        builtIn: false
+      },
+      [path.join(this.appRoot, "node_modules", ".bin"), ...(this.runtime ? [path.dirname(this.runtime.path)] : [])]
+    );
+    if (profile === "codex") {
+      environment.CODEX_HOME = environment.CODEX_HOME || this.codexHomePath;
+      environment.TEMP = environment.TEMP || this.codexTempPath;
+      environment.TMP = environment.TMP || this.codexTempPath;
+      environment.TMPDIR = environment.TMPDIR || this.codexTempPath;
     }
-    const model = agent?.model.trim();
-    const reasoningEffort = agent?.reasoningEffort ?? "";
-    if (agent?.harnessId === "codex" && (model || reasoningEffort || agent.capabilities?.mode === "custom")) {
+    const model = agent.model.trim();
+    const reasoningEffort = agent.reasoningEffort ?? "";
+    if (profile === "codex" && (model || reasoningEffort || agent.capabilities?.mode === "custom")) {
       let codexConfig: Record<string, unknown> = {};
       if (environment.CODEX_CONFIG) {
         try {
@@ -921,7 +982,7 @@ export class AcpManager {
         } : {})
       });
     }
-    if (agent?.harnessId === "deepseek") {
+    if (profile === "deepseek") {
       const capabilities = agent.capabilities;
       const dshMcpResourceTools = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
       const selectedDshMcpTools = capabilities?.mcpServers.includes("microlink_agent_communication") && capabilities.mcpServers.includes("deepseek_mcp_resources")
@@ -940,28 +1001,24 @@ export class AcpManager {
         })
         : "";
     }
-    if (agent?.harnessId === "codex" && !environment.CODEX_PATH) {
-      const bundledCodex = path.join(this.adapterRoot, "node_modules", "@openai", "codex", "bin", "codex.js");
-      if (existsSync(bundledCodex)) {
-        environment.CODEX_PATH = bundledCodex;
-        if (this.runtime) environment.PATH = [path.dirname(this.runtime.path), environment.PATH ?? ""].filter(Boolean).join(path.delimiter);
-      } else {
-        const names = process.platform === "win32" ? ["codex.exe", "codex.cmd", "codex.bat"] : ["codex"];
-        for (const directory of (environment.PATH ?? "").split(path.delimiter)) {
-          const match = names.map((name) => path.join(directory, name)).find((candidate) => existsSync(candidate));
-          if (match) {
-            environment.CODEX_PATH = match;
-            break;
-          }
+    if (profile === "codex" && !environment.CODEX_PATH) {
+      // Codex is resolved from PATH (the adapter normally ships its own copy).
+      // MicroLink no longer points the adapter at a bundled binary.
+      const names = process.platform === "win32" ? ["codex.exe", "codex.cmd", "codex.bat"] : ["codex"];
+      for (const directory of (environment.PATH ?? "").split(path.delimiter)) {
+        const match = names.map((name) => path.join(directory, name)).find((candidate) => existsSync(candidate));
+        if (match) {
+          environment.CODEX_PATH = match;
+          break;
         }
-        if (!environment.CODEX_PATH && process.platform === "win32") {
-          const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
-          const powershell = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-          const query = "$app = Get-AppxPackage -Name 'OpenAI.Codex*' | Sort-Object Version -Descending | Select-Object -First 1; if ($app) { Join-Path $app.InstallLocation 'app\\resources\\codex.exe' }";
-          const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", timeout: 10000, windowsHide: true });
-          const executable = result.stdout?.trim();
-          if (result.status === 0 && executable && existsSync(executable)) environment.CODEX_PATH = executable;
-        }
+      }
+      if (!environment.CODEX_PATH && process.platform === "win32") {
+        const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
+        const powershell = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        const query = "$app = Get-AppxPackage -Name 'OpenAI.Codex*' | Sort-Object Version -Descending | Select-Object -First 1; if ($app) { Join-Path $app.InstallLocation 'app\\resources\\codex.exe' }";
+        const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", timeout: 10000, windowsHide: true });
+        const executable = result.stdout?.trim();
+        if (result.status === 0 && executable && existsSync(executable)) environment.CODEX_PATH = executable;
       }
     }
     return environment;
@@ -986,15 +1043,34 @@ export class AcpManager {
   }
 
   private async saveSettings(): Promise<void> {
-    const agents = [...this.agentSettings.values()];
-    this.database.saveAgentSettings(agents, this.workspace.path);
+    this.database.saveAgentSettings({
+      version: SETTINGS_VERSION,
+      workspace: this.workspace.path,
+      harnesses: this.getHarnesses(),
+      agents: [...this.agentSettings.values()]
+    }, this.workspace.path);
   }
 
   private async writeDeepSeekModelPatches(): Promise<void> {
-    const template = await readFile(this.deepseekPatchTemplatePath, "utf8");
-    if (!/^\s+model:\s*.+$/m.test(template)) throw new Error("DeepSeek Harness 配置模板中没有可覆盖的模型项。");
-    for (const agent of this.agentSettings.values()) {
-      if (agent.harnessId !== "deepseek") continue;
+    const agentIds = [...this.agentSettings.values()]
+      .filter((agent) => {
+        const harness = this.harnesses.get(agent.harnessId);
+        return capabilityProfileOf(harness?.capabilityProfile) === "deepseek" && Boolean(harness?.args.includes("--profile"));
+      })
+      .map((agent) => agent.id);
+    if (!agentIds.length) return;
+    let template: string;
+    try {
+      template = await readFile(this.deepseekPatchTemplatePath, "utf8");
+    } catch {
+      // Without the bundled template the Harness owns its own profile config, and
+      // MicroLink must not invent a patch file it cannot validate.
+      return;
+    }
+    if (!/^\s+model:\s*.+$/m.test(template)) return;
+    for (const id of agentIds) {
+      const agent = this.agentSettings.get(id);
+      if (!agent) continue;
       const requestedModel = agent.model.trim();
       let patch = requestedModel
         ? template.replace(/^(\s+model:\s*).+$/m, (_line, prefix: string) => `${prefix}${JSON.stringify(requestedModel)}`)
@@ -1006,7 +1082,7 @@ export class AcpManager {
           patch += "- id: skill\n  disabled: true\n- id: skill-filesystem\n  disabled: true\n- id: tool-skill\n  disabled: true\n- id: upstream-skills\n  disabled: true\n";
         }
       }
-      await writeFile(this.modelPatchPath(agent.id), patch, "utf8");
+      await writeFile(this.modelPatchPath(id), patch, "utf8");
     }
   }
 

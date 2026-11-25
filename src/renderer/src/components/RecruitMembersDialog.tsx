@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, Pencil, Plus, Trash2, UsersRound, X } from "lucide-react";
-import type { AgentConfiguration, HarnessId } from "@shared/types";
-import { HARNESS_NAME } from "../model";
+import type { AgentConfiguration, HarnessConfiguration, HarnessId } from "@shared/types";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";
@@ -9,6 +8,7 @@ import { useI18n } from "../i18n";
 interface Props {
   open: boolean;
   agents: AgentConfiguration[];
+  harnesses: HarnessConfiguration[];
   ready: boolean;
   onClose: () => void;
   onCreate: (harnessId: HarnessId) => void;
@@ -16,14 +16,13 @@ interface Props {
   onDelete: (agentId: string) => void;
 }
 
-const HARNESS_IDS: HarnessId[] = ["codex", "deepseek"];
-
-export function RecruitMembersDialog({ open, agents, ready, onClose, onCreate, onEdit, onDelete }: Props) {
+export function RecruitMembersDialog({ open, agents, harnesses, ready, onClose, onCreate, onEdit, onDelete }: Props) {
   const { t } = useI18n();
-  const [harnessId, setHarnessId] = useState<HarnessId>("codex");
+  const [requestedHarnessId, setHarnessId] = useState<HarnessId>("");
   if (!open) return null;
 
-  const members = agents.filter((agent) => agent.harnessId === harnessId);
+  const harness = harnesses.find((candidate) => candidate.id === requestedHarnessId) ?? harnesses[0] ?? null;
+  const members = harness ? agents.filter((agent) => agent.harnessId === harness.id) : [];
 
   return (
     <div className="modal-backdrop recruit-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -34,18 +33,18 @@ export function RecruitMembersDialog({ open, agents, ready, onClose, onCreate, o
         </header>
         <div className="recruit-body">
           <div className="recruit-harness-picker" role="group" aria-label={t("chooseHarness")}>
-            {HARNESS_IDS.map((id) => {
-              const count = agents.filter((agent) => agent.harnessId === id).length;
-              return <button key={id} type="button" aria-pressed={harnessId === id} className={`recruit-harness-option${harnessId === id ? " is-selected" : ""}`} onClick={() => setHarnessId(id)}>
-                <span className={`recruit-harness-logo provider-${id}`}><AgentBrandLogo harnessId={id} /></span>
-                <span><b>{HARNESS_NAME[id]}</b><small>{t("agentInstanceCount", { count })}</small></span>
+            {harnesses.map((candidate) => {
+              const count = agents.filter((agent) => agent.harnessId === candidate.id).length;
+              return <button key={candidate.id} type="button" aria-pressed={harness?.id === candidate.id} className={`recruit-harness-option${harness?.id === candidate.id ? " is-selected" : ""}`} onClick={() => setHarnessId(candidate.id)}>
+                <span className={`recruit-harness-logo provider-${candidate.id}`}><AgentBrandLogo harnessId={candidate.id} name={candidate.name} /></span>
+                <span><b>{candidate.name}</b><small>{t("agentInstanceCount", { count })}</small></span>
               </button>;
             })}
           </div>
 
           <div className="recruit-members-heading">
-            <div><span className={`recruit-harness-logo provider-${harnessId}`}><AgentBrandLogo harnessId={harnessId} /></span><span><b>{HARNESS_NAME[harnessId]}</b><small>{t("recruitMemberCount", { count: members.length })}</small></span></div>
-            <button type="button" className="primary-button" disabled={!ready} onClick={() => onCreate(harnessId)}><Plus size={14} />{t("recruitAddMember")}</button>
+            <div><span className={`recruit-harness-logo provider-${harness?.id ?? ""}`}><AgentBrandLogo harnessId={harness?.id ?? ""} name={harness?.name} /></span><span><b>{harness?.name ?? t("chooseHarness")}</b><small>{t("recruitMemberCount", { count: members.length })}</small></span></div>
+            <button type="button" className="primary-button" disabled={!ready || !harness} onClick={() => { if (harness) onCreate(harness.id); }}><Plus size={14} />{t("recruitAddMember")}</button>
           </div>
 
           {!ready ? <div className="recruit-empty"><span className="button-spinner" />{t("loadingAgents")}</div> : members.length ? <div className="recruit-member-list">

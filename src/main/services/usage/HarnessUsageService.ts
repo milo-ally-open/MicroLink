@@ -4,7 +4,7 @@ import { CodexUsageAdapter, defaultCodexEntry } from "./CodexUsageAdapter";
 import { DeepSeekUsageAdapter } from "./DeepSeekUsageAdapter";
 
 export class HarnessUsageService {
-  private readonly adapters: Record<HarnessId, { read: () => Promise<HarnessUsageSnapshot> }>;
+  private readonly adapters: Record<string, { read: () => Promise<HarnessUsageSnapshot> }>;
   private readonly deepSeek: DeepSeekUsageAdapter;
 
   constructor(options: { userDataPath: string; runtime: NodeRuntime | null; adapterRoot: string; codexHomePath: string; codexTempPath: string; appRoot: string }) {
@@ -22,7 +22,10 @@ export class HarnessUsageService {
   }
 
   read(harnessId: HarnessId): Promise<HarnessUsageSnapshot> {
-    return this.adapters[harnessId].read();
+    const adapter = this.adapters[harnessId];
+    // Only capability profiles with a usage adapter report usage; a user-defined
+    // Harness id must never dereference an adapter that does not exist.
+    return adapter ? adapter.read() : Promise.resolve({ harnessId, status: "notSupported", checkedAt: Date.now() });
   }
 
   hasDeepSeekApiKey(): boolean {

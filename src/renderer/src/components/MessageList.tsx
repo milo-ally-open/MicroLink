@@ -7,7 +7,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
-import type { AgentConfiguration, HarnessId } from "@shared/types";
+import type { AgentConfiguration } from "@shared/types";
 import type { Conversation, ChatMessage, UserProfile } from "../model";
 import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreeting } from "../greetings";
@@ -107,12 +107,7 @@ function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMe
 
   const isUser = message.kind === "user";
   const agentId = message.agentId ?? "codex";
-  const agent = agents.find((item) => item.id === agentId) ?? {
-    id: agentId,
-    harnessId: agentId.startsWith("deepseek") ? "deepseek" as const : "codex" as const,
-    name: agentName(agentId),
-    avatar: ""
-  };
+  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "generic", harnessName: "Agent", name: agentName(agentId), avatar: "" };
   return (
     <article className={`message-row ${isUser ? "is-user" : "is-agent"}`}>
       {!isUser && <AgentAvatar agent={agent} className="message-avatar" />}
@@ -245,12 +240,7 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
   const status = working ? t("inProgress") : failed ? t("failed") : cancelled ? t("cancelled") : done ? t("completed") : message.state || t("record");
   const detail = compactToolOutput(message.detail || message.text || t("noToolDetails"));
   const agentId = message.agentId ?? "codex";
-  const agent = agents.find((item) => item.id === agentId) ?? {
-    id: agentId,
-    harnessId: agentId.startsWith("deepseek") ? "deepseek" as const : "codex" as const,
-    name: agentName(agentId),
-    avatar: ""
-  };
+  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "generic", harnessName: "Agent", name: agentName(agentId), avatar: "" };
   return (
     <div className={`activity-card ${expanded ? "is-expanded" : ""}`}>
       <button type="button" className="activity-trigger" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
@@ -265,8 +255,8 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
 }
 
 function VendorMark({ agentId, agents, className = "message-vendor-mark" }: { agentId: string; agents: AgentConfiguration[]; className?: string }) {
-  const harnessId: HarnessId = agents.find((agent) => agent.id === agentId)?.harnessId ?? (agentId.startsWith("deepseek") ? "deepseek" : "codex");
-  return <span className={className} title={harnessId === "codex" ? "OpenAI Codex" : "DeepSeek"}><AgentBrandLogo harnessId={harnessId} /></span>;
+  const agent = agents.find((candidate) => candidate.id === agentId);
+  return <span className={className} title={agent?.harnessName ?? agentId}><AgentBrandLogo harnessId={agent?.harnessId ?? "generic"} name={agent?.harnessName} /></span>;
 }
 
 function CopyButton({ text, onToast, className, idleTitle, copiedTitle, successToast }: {

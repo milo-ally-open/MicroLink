@@ -1,4 +1,4 @@
-import type { AgentConfiguration, AgentId, AgentRuntimeState, AttachmentReference, HarnessId, PermissionRequestEvent, RuntimeStatus } from "@shared/types";
+import type { AgentConfiguration, AgentId, AgentRuntimeState, AttachmentReference, HarnessConfiguration, HarnessId, PermissionRequestEvent, RuntimeStatus } from "@shared/types";
 
 export type MessageKind = "user" | "assistant" | "system" | "activity";
 
@@ -55,10 +55,23 @@ export const AGENT_NAME: Record<string, string> = {
   deepseek: "DeepSeek Harness"
 };
 
-export const HARNESS_NAME: Record<HarnessId, string> = {
+/** Fallback labels for the seeded Harnesses; user-configured names always win. */
+export const FALLBACK_HARNESS_NAME: Record<string, string> = {
   codex: "Codex",
   deepseek: "DeepSeek Harness"
 };
+
+export function harnessName(harnesses: HarnessConfiguration[] | undefined, id: HarnessId): string {
+  return harnesses?.find((harness) => harness.id === id)?.name ?? FALLBACK_HARNESS_NAME[id] ?? id;
+}
+
+/**
+ * Components that only receive agents can still label a Harness because every
+ * AgentConfiguration carries its Harness display name.
+ */
+export function agentHarnessName(agents: AgentConfiguration[], id: HarnessId): string {
+  return agents.find((agent) => agent.harnessId === id)?.harnessName ?? FALLBACK_HARNESS_NAME[id] ?? id;
+}
 
 const STORAGE_KEY = "microlink.electron.conversations.v1";
 const WORKSPACE_STORAGE_KEY = "microlink.electron.workspaces.v1";

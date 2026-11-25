@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
-import type { AgentConfiguration, HarnessId } from "@shared/types";
-import { HARNESS_NAME, type ProjectWorkspace } from "../model";
+import type { AgentConfiguration, HarnessConfiguration } from "@shared/types";
+import type { ProjectWorkspace } from "../model";
 import { useI18n } from "../i18n";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
@@ -10,15 +10,14 @@ interface Props {
   open: boolean;
   workspace: ProjectWorkspace | null;
   agents: AgentConfiguration[];
+  harnesses: HarnessConfiguration[];
   onClose: () => void;
   onChooseFolders: () => Promise<string[] | null>;
   onCreate: (name: string, description: string, folders: string[], memberAgentIds: string[]) => void;
   onSave: (id: string, name: string, description: string, folders: string[], memberAgentIds: string[]) => void;
 }
 
-const HARNESS_IDS: HarnessId[] = ["codex", "deepseek"];
-
-export function WorkspaceDialog({ open, workspace, agents, onClose, onChooseFolders, onCreate, onSave }: Props) {
+export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, onChooseFolders, onCreate, onSave }: Props) {
   const { t } = useI18n();
   const availableAgentIds = agents.map((agent) => agent.id);
   const availableAgentKey = availableAgentIds.join("\0");
@@ -69,11 +68,11 @@ export function WorkspaceDialog({ open, workspace, agents, onClose, onChooseFold
           </div>
           <div className="workspace-members-heading"><div><b>{t("workspaceMembers")}</b><small>{t("workspaceMembersHint")}</small></div><span>{t("workspaceMemberCount", { count: memberAgentIds.length })}</span></div>
           <div className="workspace-members-list">
-            {HARNESS_IDS.map((harnessId) => {
-              const harnessAgents = agents.filter((agent) => agent.harnessId === harnessId);
+            {harnesses.map((harness) => {
+              const harnessAgents = agents.filter((agent) => agent.harnessId === harness.id);
               if (!harnessAgents.length) return null;
-              return <section className="workspace-member-group" key={harnessId}>
-                <div className="workspace-member-harness"><span className={`agent-avatar harness-avatar provider-${harnessId}`}><AgentBrandLogo harnessId={harnessId} /></span><b>{HARNESS_NAME[harnessId]}</b></div>
+              return <section className="workspace-member-group" key={harness.id}>
+                <div className="workspace-member-harness"><span className={`agent-avatar harness-avatar provider-${harness.id}`}><AgentBrandLogo harnessId={harness.id} name={harness.name} /></span><b>{harness.name}</b></div>
                 {harnessAgents.map((agent) => <label className="workspace-member-option" key={agent.id}>
                   <input type="checkbox" checked={memberAgentIds.includes(agent.id)} onChange={(event) => {
                     const checked = event.currentTarget.checked;

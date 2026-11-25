@@ -4,6 +4,7 @@ import { shell } from "electron";
 import type { AcpEvent, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../shared/types";
 import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
+import type { LaunchCommand } from "../../utils/launchCommand";
 import { AgentCommunicationServer, type AgentCommunicationRegistration } from "./AgentCommunicationServer";
 import { resolveAgentPrompt } from "./agentPrompts";
 
@@ -53,8 +54,7 @@ export class AcpConnection {
   constructor(
     private readonly agent: AgentConfiguration,
     roomId: string,
-    private readonly command: string,
-    private readonly args: string[],
+    private readonly launch: LaunchCommand,
     private readonly workspace: WorkspaceService,
     private readonly permissions: PermissionService,
     private readonly communication: AgentCommunicationServer,
@@ -107,10 +107,11 @@ export class AcpConnection {
     this.closed = false;
     this.intentionalClose = false;
     this.emitStatus("connecting");
-    this.child = spawn(this.command, this.args, {
-      cwd: this.workspace.path,
+    this.child = spawn(this.launch.command, this.launch.args, {
+      cwd: this.launch.cwd || this.workspace.path,
       env: this.environment,
       windowsHide: true,
+      windowsVerbatimArguments: this.launch.windowsVerbatimArguments,
       shell: false,
       stdio: ["pipe", "pipe", "pipe"]
     });
@@ -431,13 +432,13 @@ export class AcpConnection {
   }
 
   private async applyInitialConfiguration(): Promise<void> {
-    if (!this.sessionId || this.agent.harnessId !== "deepseek") return;
+    if (!this.sessionId || this.agent.harnessProfile !== "deepseek") return;
     let catalog = this.modelCatalog;
     const requestedModel = this.agent.model.trim();
     if (requestedModel && catalog.optionId && catalog.currentValue !== requestedModel) {
       const requestedOption = catalog.options.find((option) => option.value === requestedModel);
       if (!requestedOption) {
-        throw new Error(`DeepSeek Harness 未公布模型「${requestedModel}」，无法应用该模型。请刷新模型列表并选择服务端提供的选项。`);
+        throw new Error(`${this.agent.harnessName} 未公布模型「${requestedModel}」，无法应用该模型。请刷新模型列表并选择服务端提供的选项。`);
       }
       const result = await this.request("session/set_config_option", {
         sessionId: this.sessionId,
@@ -452,7 +453,7 @@ export class AcpConnection {
     if (!requestedEffort) return;
     const reasoningOption = catalog.reasoningOption;
     if (!reasoningOption?.optionId || !reasoningOption.options.some((option) => option.value === requestedEffort)) {
-      throw new Error(`DeepSeek Harness 当前模型未公布推理档位「${requestedEffort}」，无法应用该设置。请为此模型选择服务端提供的推理档位，或使用服务端默认值。`);
+      throw new Error(`${this.agent.harnessName} 当前模型未公布推理档位「${requestedEffort}」，无法应用该设置。请为此模型选择服务端提供的推理档位，或使用服务端默认值。`);
     }
     const result = await this.request("session/set_config_option", {
       sessionId: this.sessionId,

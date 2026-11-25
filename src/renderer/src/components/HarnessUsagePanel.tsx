@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw, Save, Trash2 } from "lucide-react";
-import type { HarnessId, HarnessUsageSnapshot, HarnessUsageStatus } from "@shared/types";
+import type { HarnessCapabilityProfile, HarnessId, HarnessUsageSnapshot, HarnessUsageStatus } from "@shared/types";
 import { useI18n } from "../i18n";
 
 interface Props {
   harnessId: HarnessId;
+  harnessName: string;
+  profile: HarnessCapabilityProfile;
   active: boolean;
   variant?: "settings" | "summary";
   onConfigure?: (harnessId: HarnessId) => void;
 }
 
-export function HarnessUsagePanel({ harnessId, active, variant = "settings", onConfigure }: Props) {
+export function HarnessUsagePanel({ harnessId, harnessName, profile, active, variant = "settings", onConfigure }: Props) {
   const { t, language } = useI18n();
   const id = useId();
   const [usage, setUsage] = useState<HarnessUsageSnapshot | null>(null);
@@ -38,7 +40,7 @@ export function HarnessUsagePanel({ harnessId, active, variant = "settings", onC
 
   useEffect(() => {
     if (!active) return;
-    if (harnessId === "deepseek") void window.microlink.hasDeepSeekUsageApiKey().then(setKeySaved).catch(() => setKeySaved(false));
+    if (profile === "deepseek") void window.microlink.hasDeepSeekUsageApiKey().then(setKeySaved).catch(() => setKeySaved(false));
     void refresh();
     const timer = window.setInterval(() => {
       if (!document.hidden) void refresh();
@@ -49,7 +51,7 @@ export function HarnessUsagePanel({ harnessId, active, variant = "settings", onC
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [active, harnessId, refresh]);
+  }, [active, harnessId, profile, refresh]);
 
   const saveKey = async (remove = false) => {
     setKeyBusy(true);
@@ -80,7 +82,7 @@ export function HarnessUsagePanel({ harnessId, active, variant = "settings", onC
       </button>
     </header>
 
-    {usage?.status === "ready" && harnessId === "codex" && usage.windows?.length ? <div className="harness-usage-windows">
+    {usage?.status === "ready" && profile === "codex" && usage.windows?.length ? <div className="harness-usage-windows">
       {usage.windows.filter((window) => window.windowDurationMinutes === 300 || window.windowDurationMinutes === 10080).map((window) => {
         const label = window.windowDurationMinutes === 300 ? t("usageFiveHour") : t("usageSevenDay");
         const percent = Math.round(window.usedPercent);
@@ -93,7 +95,7 @@ export function HarnessUsagePanel({ harnessId, active, variant = "settings", onC
       })}
     </div> : null}
 
-    {usage?.status === "ready" && harnessId === "deepseek" ? <div className="harness-usage-balance">
+    {usage?.status === "ready" && profile === "deepseek" ? <div className="harness-usage-balance">
       <b className={usage.balanceAvailable ? "is-available" : "is-unavailable"}>{usage.balanceAvailable ? t("usageBalanceAvailable") : t("usageBalanceUnavailable")}</b>
       {usage.balances?.length ? usage.balances.map((balance) => <div className="harness-usage-currency" key={balance.currency}>
         <strong>{balance.currency} {balance.totalBalance}</strong>
@@ -104,10 +106,10 @@ export function HarnessUsagePanel({ harnessId, active, variant = "settings", onC
 
     {usage && usage.status !== "ready" ? <div className={`harness-usage-state is-${usage.status}`}>
       <span>{statusText}</span>
-      {usage.status === "needsApiKey" && onConfigure && <button className="text-button" type="button" onClick={() => onConfigure(harnessId)}>{t("configureHarness", { name: "DeepSeek Harness" })}</button>}
+      {usage.status === "needsApiKey" && onConfigure && <button className="text-button" type="button" onClick={() => onConfigure(harnessId)}>{t("configureHarness", { name: harnessName })}</button>}
     </div> : null}
 
-    {!summary && harnessId === "deepseek" && <div className="harness-usage-key">
+    {!summary && profile === "deepseek" && <div className="harness-usage-key">
       <label htmlFor={`deepseek-usage-key-${id}`}>{t("usageApiKey")}</label>
       <div className="harness-usage-key-controls">
         <input

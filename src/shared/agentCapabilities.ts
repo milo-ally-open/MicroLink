@@ -1,4 +1,4 @@
-import type { AgentCapabilitySettings, CapabilityKind, HarnessId } from "./types";
+import type { AgentCapabilitySettings, CapabilityKind, HarnessCapabilityProfile } from "./types";
 
 export interface AgentCapabilityOption {
   id: string;
@@ -7,16 +7,29 @@ export interface AgentCapabilityOption {
   tools?: AgentCapabilityOption[];
 }
 
-export const AGENT_CAPABILITY_OPTIONS: Record<HarnessId, Record<CapabilityKind, AgentCapabilityOption[]>> = {
+export const HARNESS_PROFILES: HarnessCapabilityProfile[] = ["codex", "deepseek", "generic"];
+
+export function isHarnessCapabilityProfile(value: unknown): value is HarnessCapabilityProfile {
+  return typeof value === "string" && (HARNESS_PROFILES as readonly string[]).includes(value);
+}
+
+/** Unknown or missing profiles must never silently inherit another Harness's switches. */
+export function capabilityProfileOf(value: unknown): HarnessCapabilityProfile {
+  return isHarnessCapabilityProfile(value) ? value : "generic";
+}
+
+const MICROLINK_COMMUNICATION_SERVER: AgentCapabilityOption = {
+  id: "microlink_agent_communication",
+  label: "MicroLink Agent communication",
+  tools: [{ id: "list_agents", label: "list_agents" }, { id: "send_message", label: "send_message" }]
+};
+
+export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<CapabilityKind, AgentCapabilityOption[]>> = {
   codex: {
     // The ACP adapter does not provide a per-tool switch for Codex's native tools.
     // MicroLink-owned tools are configured under the MCP group below.
     tools: [],
-    mcpServers: [{
-      id: "microlink_agent_communication",
-      label: "MicroLink Agent communication",
-      tools: [{ id: "list_agents", label: "list_agents" }, { id: "send_message", label: "send_message" }]
-    }],
+    mcpServers: [{ ...MICROLINK_COMMUNICATION_SERVER, tools: [...(MICROLINK_COMMUNICATION_SERVER.tools ?? [])] }],
     skills: [{ id: "bundled", label: "Codex bundled Skills" }],
     plugins: [{ id: "installed", label: "Installed Codex Plugins" }]
   },
@@ -36,11 +49,7 @@ export const AGENT_CAPABILITY_OPTIONS: Record<HarnessId, Record<CapabilityKind, 
       { id: "bash", label: "bash", platform: "other" },
       { id: "pwsh", label: "pwsh", platform: "windows" }
     ],
-    mcpServers: [{
-      id: "microlink_agent_communication",
-      label: "MicroLink Agent communication",
-      tools: [{ id: "list_agents", label: "list_agents" }, { id: "send_message", label: "send_message" }]
-    }, {
+    mcpServers: [{ ...MICROLINK_COMMUNICATION_SERVER, tools: [...(MICROLINK_COMMUNICATION_SERVER.tools ?? [])] }, {
       id: "deepseek_mcp_resources",
       label: "DeepSeek Harness MCP resources",
       tools: [
@@ -51,6 +60,15 @@ export const AGENT_CAPABILITY_OPTIONS: Record<HarnessId, Record<CapabilityKind, 
     }],
     skills: [{ id: "skills", label: "DeepSeek Harness Skills" }],
     // ACP profiles load their plugin composition process-wide. No per-extension isolation is advertised yet.
+    plugins: []
+  },
+  // A Harness MicroLink has no vendor knowledge about: only the capabilities the
+  // client itself contributes are controllable. Everything else belongs to the
+  // ACP server and must not be shown as a switch that cannot take effect.
+  generic: {
+    tools: [],
+    mcpServers: [{ ...MICROLINK_COMMUNICATION_SERVER, tools: [...(MICROLINK_COMMUNICATION_SERVER.tools ?? [])] }],
+    skills: [],
     plugins: []
   }
 };
@@ -64,12 +82,17 @@ export const DEFAULT_AGENT_CAPABILITIES: AgentCapabilitySettings = {
   plugins: []
 };
 
-export function normalizeAgentCapabilities(value: unknown, harnessId?: HarnessId): AgentCapabilitySettings {
+export function capabilityOptionsFor(profile: HarnessCapabilityProfile | undefined): Record<CapabilityKind, AgentCapabilityOption[]> {
+  return AGENT_CAPABILITY_OPTIONS[profile ?? "generic"];
+}
+
+export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapabilityProfile): AgentCapabilitySettings {
   if (!value || typeof value !== "object") return { ...DEFAULT_AGENT_CAPABILITIES, tools: [], mcpServers: [], skills: [], plugins: [] };
   const candidate = value as Record<string, unknown>;
   const mode = candidate.mode === "custom" ? "custom" : "preset";
+  const options = capabilityOptionsFor(profile);
   const ids = (key: CapabilityKind): string[] => {
-    const valid = harnessId ? new Set(AGENT_CAPABILITY_OPTIONS[harnessId][key].map(({ id }) => id)) : null;
+    const valid = profile ? new Set(options[key].map(({ id }) => id)) : null;
     return Array.isArray(candidate[key])
       ? [...new Set((candidate[key] as unknown[]).filter((item): item is string => typeof item === "string" && item.length <= 180 && (!valid || valid.has(item))))]
       : [];
@@ -81,8 +104,8 @@ export function normalizeAgentCapabilities(value: unknown, harnessId?: HarnessId
   const selectedServers = ids("mcpServers");
   const legacyCommunicationTools = rawToolSelection.filter((id) => id === "list_agents" || id === "send_message");
   const dshMcpResourceToolIds = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
-  const legacyDshMcpResourceTools = harnessId === "deepseek" ? rawToolSelection.filter((id) => (dshMcpResourceToolIds as readonly string[]).includes(id)) : [];
-  const tools = harnessId === "codex"
+  const legacyDshMcpResourceTools = profile === "deepseek" ? rawToolSelection.filter((id) => (dshMcpResourceToolIds as readonly string[]).includes(id)) : [];
+  const tools = profile === "codex"
     ? selectedTools.filter((id) => !(legacyCommunicationTools as readonly string[]).includes(id))
     : selectedTools;
   const hasMcpToolsSettings = Boolean(candidate.mcpTools && typeof candidate.mcpTools === "object" && !Array.isArray(candidate.mcpTools));
@@ -90,7 +113,7 @@ export function normalizeAgentCapabilities(value: unknown, harnessId?: HarnessId
   const migrateDshMcpResourceTools = legacyDshMcpResourceTools.length > 0 && !Object.prototype.hasOwnProperty.call(storedMcpTools, "deepseek_mcp_resources");
   if (migrateDshMcpResourceTools && !selectedServers.includes("deepseek_mcp_resources")) selectedServers.push("deepseek_mcp_resources");
   const hasLegacyToolsSelection = Array.isArray(candidate.tools);
-  const mcpTools = Object.fromEntries(AGENT_CAPABILITY_OPTIONS[harnessId ?? "codex"].mcpServers.flatMap((server) => {
+  const mcpTools = Object.fromEntries(options.mcpServers.flatMap((server) => {
     const configured = storedMcpTools[server.id];
     const prior = Array.isArray(configured)
       ? configured.filter((id): id is string => typeof id === "string" && server.tools?.some((tool) => tool.id === id) === true)
@@ -103,8 +126,8 @@ export function normalizeAgentCapabilities(value: unknown, harnessId?: HarnessId
   return { mode, tools, mcpServers: selectedServers, mcpTools, skills: ids("skills"), plugins: ids("plugins") };
 }
 
-export function defaultCapabilitiesFor(harnessId: HarnessId): AgentCapabilitySettings {
-  const options = AGENT_CAPABILITY_OPTIONS[harnessId];
+export function defaultCapabilitiesFor(profile: HarnessCapabilityProfile | undefined): AgentCapabilitySettings {
+  const options = capabilityOptionsFor(profile);
   return {
     mode: "preset",
     tools: options.tools.map(({ id }) => id),
