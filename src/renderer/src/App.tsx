@@ -1003,38 +1003,96 @@ function AppContent({ language }: { language: AppLanguage }) {
     }
   }
 
+  async function sendAnswerAsMessage(request: Extract<AcpEvent, { type: "elicitation_request" }>, question: string, answer: string) {
+    const room = conversations.find((item) => item.id === request.roomId);
+    const workspace = workspaces.find((item) => item.id === room?.workspaceId) ?? activeWorkspace;
+    const folders = workspace?.folders ?? [];
+    if (!folders.length) throw new Error(t("formAnswerFollowUpFailed"));
+    await window.microlink.prompt({
+      roomId: request.roomId,
+      agentIds: [request.agentId],
+      text: t("formAnswerFollowUp", { question, answer }),
+      userName: displayProfile.name,
+      workspaceFolders: folders
+    });
+    appendMessage(request.roomId, {
+      id: crypto.randomUUID(),
+      kind: "system",
+      agentId: request.agentId,
+      text: t("formAnswerFollowUpSent"),
+      createdAt: Date.now(),
+      state: "complete"
+    });
+    toast(t("formAnswerFollowUpSent"));
+    if (request.roomId !== activeConversation?.id) selectConversation(request.roomId);
+  }
+
   async function answerElicitation(requestId: string, action: "accept" | "cancel", content?: Record<string, unknown>) {
     const request = elicitations.find((item) => item.requestId === requestId);
+    if (!request) {
+      toast(t("formAnswerFollowUpFailed"));
+      return;
+    }
+    const properties = (request.requestedSchema?.properties ?? {}) as Record<string, { title?: string; _meta?: { codex?: { role?: string } } }>;
+    const describe = () => Object.entries(content ?? {})
+      .filter(([, value]) => value !== "" && value !== undefined && value !== "None of the above")
+      .map(([, value]) => String(value))
+      .join(" · ");
+    const questionTitle = () => {
+      const entry = Object.entries(properties).find(([key, field]) => !key.endsWith("_note") && field?._meta?.codex?.role !== "user_note");
+      const title = entry?.[1]?.title?.trim();
+      return title || request.message || requestId;
+    };
+    setElicitations((current) => current.filter((item) => item.requestId !== requestId));
+
+    if (action === "cancel") {
+      try { await window.microlink.respondElicitation(requestId, "cancel"); } catch { /* already gone */ }
+      toast(t("formAnswerCancelled"));
+      return;
+    }
+
+    const summary = describe();
+    let wasBusy = true;
     try {
-      await window.microlink.respondElicitation(requestId, action, content);
-      setElicitations((current) => current.filter((item) => item.requestId !== requestId));
-      if (!request) return;
-      if (action === "cancel") {
-        toast(t("formAnswerCancelled"));
+      const live = (await window.microlink.getStatus()).live?.[request.agentId];
+      wasBusy = live?.state === "busy";
+    } catch { /* keep the default */ }
+
+    // Codex questions are asynchronous, so the turn may already be over. Only a
+    // running turn can be steered; otherwise the answer goes back as the next
+    // message so the same Agent continues instead of silently dropping it.
+    if (wasBusy) {
+      try {
+        await window.microlink.respondElicitation(requestId, "accept", content);
+        appendMessage(request.roomId, {
+          id: crypto.randomUUID(),
+          kind: "system",
+          agentId: request.agentId,
+          text: summary ? t("formAnswerSubmitted", { summary }) : t("formAnswerSubmittedToast"),
+          createdAt: Date.now(),
+          state: "complete"
+        });
+        toast(t("formAnswerSubmittedToast"));
+        if (request.roomId !== activeConversation?.id) selectConversation(request.roomId);
         return;
+      } catch (error) {
+        const failure = error instanceof Error ? error.message : String(error);
+        if (!/过期|关闭/.test(failure)) {
+          toast(failure);
+          return;
+        }
       }
-      const properties = (request.requestedSchema?.properties ?? {}) as Record<string, { title?: string }>;
-      const summary = Object.entries(content ?? {})
-        .map(([key, value]) => {
-          const title = properties[key]?.title;
-          return `${title && title.trim() ? title : key}: ${String(value)}`;
-        })
-        .join(" · ");
-      appendMessage(request.roomId, {
-        id: crypto.randomUUID(),
-        kind: "system",
-        agentId: request.agentId,
-        text: summary ? t("formAnswerSubmitted", { summary }) : t("formAnswerSubmittedToast"),
-        createdAt: Date.now(),
-        state: "complete"
-      });
-      toast(t("formAnswerSubmittedToast"));
-      if (request.roomId !== activeConversation?.id) selectConversation(request.roomId);
+    } else {
+      // Close the stale question before starting a fresh turn with its answer.
+      try { await window.microlink.respondElicitation(requestId, "cancel"); } catch { /* already gone */ }
+    }
+
+    try {
+      await sendAnswerAsMessage(request, questionTitle(), summary || t("formAnswerCancelled"));
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error));
     }
   }
-
   if (!activeConversation) return null;
   const readyAgents = status?.agents.filter((agent) => agent.configured).length ?? 0;
   const activeElicitations = elicitations.filter((item) => item.roomId === activeConversation.id);

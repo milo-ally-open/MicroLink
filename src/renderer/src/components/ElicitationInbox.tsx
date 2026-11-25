@@ -34,12 +34,20 @@ function isNoteField(key: string, field: Field): boolean {
   return field._meta?.codex?.role === "user_note" || key.endsWith("_note");
 }
 
+/** Codex appends a synthetic "None of the above" choice; the note field replaces it. */
+const OTHER_CHOICE = "None of the above";
+
 /** Options arrive either as `enum` or as `oneOf`/`anyOf` entries with a title. */
-function choicesOf(field: Field): Choice[] | null {
+function rawChoicesOf(field: Field): Choice[] | null {
   if (Array.isArray(field.oneOf)) return field.oneOf;
   if (Array.isArray(field.anyOf)) return field.anyOf;
   if (Array.isArray(field.enum)) return field.enum.map((value) => ({ const: value, title: value }));
   return null;
+}
+
+function choicesOf(field: Field): Choice[] | null {
+  const choices = rawChoicesOf(field);
+  return choices ? choices.filter((choice) => String(choice.const) !== OTHER_CHOICE) : null;
 }
 
 /**
@@ -102,6 +110,16 @@ export function ElicitationInbox({ requests, agents, onAnswer }: Props) {
     const content = Object.fromEntries(Object.entries(answer)
       .filter(([, value]) => value !== "" && value !== undefined)
       .map(([key, value]) => [key, properties[key]?.type === "number" || properties[key]?.type === "integer" ? Number(value) : value]));
+    // A custom answer without a chosen option must still name the question: Codex
+    // expects the "None of the above" choice together with the note.
+    for (const [key, field] of questionFields) {
+      if (content[key] !== undefined) continue;
+      const noteKey = noteFields.find(([noteId, noteField]) =>
+        noteField._meta?.codex?.questionId === key || noteId === `${key}_note`)?.[0];
+      if (!noteKey || !String(answer[noteKey] ?? "").trim()) continue;
+      const other = rawChoicesOf(field)?.find((choice) => String(choice.const) === OTHER_CHOICE);
+      if (other) content[key] = OTHER_CHOICE;
+    }
     onAnswer(request.requestId, "accept", content);
     setValues((old) => {
       const next = { ...old };
@@ -116,7 +134,7 @@ export function ElicitationInbox({ requests, agents, onAnswer }: Props) {
       <button type="button" className="question-close" aria-label={t("cancel")} title={t("cancel")} onClick={() => onAnswer(request.requestId, "cancel")}><X size={13} /></button>
     </header>
     <div className="question-body">
-      {request.message && request.message !== "Codex needs your input to continue." && <p className="question-desc">{request.message}</p>}
+      {request.message && !request.message.startsWith("Codex needs your input") && !request.message.startsWith("Codex keeps working") && <p className="question-desc">{request.message}</p>}
       {questionFields.map(([key, field]) => {
         const label = typeof field.title === "string" && field.title.trim() ? field.title : key;
         const value = answer[key];
