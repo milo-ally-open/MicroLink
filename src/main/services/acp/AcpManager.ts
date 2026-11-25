@@ -754,13 +754,35 @@ export class AcpManager {
   }
 
   async authenticateAgent(agentId: AgentId): Promise<void> {
+    const definition = this.agentSettings.get(agentId);
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
-    if (!agent) throw new Error("找不到该 Agent。");
+    if (!definition || !agent) throw new Error("找不到该 Agent。");
     if (agent.harnessProfile !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
-    // Register per agent so a user-defined Harness with the Codex profile can
-    // authenticate its own agent instead of relying on the seeded "codex" id.
-    this.authentication.register(agentId, new AcpMethodAuthenticationProvider("chat-gpt-device-code", () => this.createAuthenticationConnection(agentId)));
-    await this.authentication.authenticate(agentId);
+    await this.authenticateDefinition(definition, agent, agent.harnessId);
+  }
+
+  /**
+   * Codex sign-in state lives in the Harness's own CODEX_HOME, so the Harness can
+   * start the same device-code flow without borrowing an Agent. The temporary
+   * Agent is never persisted; only the shared Harness home changes.
+   */
+  async authenticateHarness(harnessId: HarnessId): Promise<void> {
+    const harness = this.harnesses.get(harnessId);
+    if (!harness) throw new Error("找不到该 Harness 配置。");
+    if (capabilityProfileOf(harness.capabilityProfile) !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
+    const definition = this.definitionFromTemplate(agentTemplateForHarness(harness));
+    await this.authenticateDefinition(definition, this.configuredAgent(definition), harness.id);
+  }
+
+  private async authenticateDefinition(definition: AgentDefinition, agent: AgentConfiguration, harnessId: HarnessId): Promise<void> {
+    if (!agent.configured) throw new Error(agent.setupHint || "Harness 尚未配置。");
+    const { launch, environment } = this.launchFor(definition);
+    // Register per action so a user-defined Harness with the Codex profile can
+    // authenticate with its own launch configuration.
+    const key = "auth-" + definition.id;
+    this.authentication.register(key, new AcpMethodAuthenticationProvider("chat-gpt-device-code", () =>
+      this.createAuthenticationConnection(agent, launch, environment, harnessId)));
+    await this.authentication.authenticate(key);
   }
 
   private launchFor(agent: AgentDefinition, session?: { roomId: string; workspace: WorkspaceService }): { launch: LaunchCommand; environment: NodeJS.ProcessEnv } {
@@ -769,10 +791,7 @@ export class AcpManager {
     return { launch, environment: this.agentEnvironment(agent) };
   }
 
-  private createAuthenticationConnection(agentId: AgentId): AcpConnection {
-    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
-    if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
-    const { launch, environment } = this.launchFor(agent);
+  private createAuthenticationConnection(agent: AgentConfiguration, launch: LaunchCommand, environment: NodeJS.ProcessEnv, harnessId?: HarnessId): AcpConnection {
     const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
     return new AcpConnection(
       agent,
@@ -781,7 +800,10 @@ export class AcpManager {
       workspace,
       this.permissions,
       this.communication,
-      (event) => { if (event.type === "auth_url") this.emit(event); },
+      (event) => {
+        // The renderer shows the sign-in URL under the Harness that owns it.
+        if (event.type === "auth_url") this.emit(harnessId ? { ...event, harnessId } : event);
+      },
       environment
     );
   }

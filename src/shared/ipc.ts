@@ -13,6 +13,7 @@ export const IPC = {
   listAgentModels: "settings:agent-models",
   agentCapabilities: "settings:agent-capabilities",
   authenticateAgent: "settings:agent-authenticate",
+  authenticateHarness: "settings:harness-authenticate",
   harnessUsage: "settings:harness-usage",
   deepSeekUsageApiKeyStatus: "settings:deepseek-usage-api-key-status",
   saveDeepSeekUsageApiKey: "settings:deepseek-usage-api-key",

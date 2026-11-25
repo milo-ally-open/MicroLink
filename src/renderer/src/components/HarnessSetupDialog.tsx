@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, PlugZap, X } from "lucide-react";
 import type { HarnessConfiguration, HarnessId, HarnessProbeReport } from "@shared/types";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
+import { readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 
 interface Props {
@@ -59,7 +60,7 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
       const report = await window.microlink.testHarnessConfiguration(harness);
       setReports((current) => ({ ...current, [harness.id]: report }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(readableIpcError(reason));
     } finally {
       setTestingId(null);
     }
@@ -71,7 +72,7 @@ export function HarnessSetupDialog({ open, harnesses, onClose, onSave }: Props) 
     try {
       await onSave(drafts);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
+      setError(readableIpcError(reason));
       setSaving(false);
     }
   };

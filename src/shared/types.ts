@@ -278,7 +278,7 @@ export type AcpEvent =
   | { type: "permission_result"; roomId: string; agentId: AgentId; approvalId: string; source: PermissionSource; scope: "once" | "session"; decision: "allow" | "session" | "deny" | "cancelled"; title: string; target: string; at: number }
   | SessionUpdateEvent
   | AgentStatusEvent
-  | { type: "auth_url"; roomId: string; agentId: AgentId; url: string; message: string; browserError?: string }
+  | { type: "auth_url"; roomId: string; agentId: AgentId; harnessId?: HarnessId; url: string; message: string; browserError?: string }
   | { type: "turn_complete"; roomId: string; agentId: AgentId }
   | { type: "agent_error"; roomId: string; agentId: AgentId; message: string }
   | { type: "file_written"; roomId: string; agentId: AgentId; path: string };
@@ -314,6 +314,8 @@ export interface DesktopApi {
   listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
   getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport>;
   authenticateAgent(agentId: AgentId): Promise<void>;
+  /** Starts the Harness-level sign-in; OAuth state belongs to the Harness home. */
+  authenticateHarness(harnessId: HarnessId): Promise<void>;
   getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot>;
   hasDeepSeekUsageApiKey(): Promise<boolean>;
   saveDeepSeekUsageApiKey(apiKey: string): Promise<void>;

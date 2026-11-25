@@ -183,6 +183,12 @@ function readMigratedStorage(key: string, legacyKey: string): string | null {
   return legacy;
 }
 
+/** Electron prefixes IPC rejections; dialogs should show the real reason. */
+export function readableIpcError(reason: unknown): string {
+  const message = reason instanceof Error ? reason.message : String(reason);
+  return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "").trim() || message;
+}
+
 export function readableContent(content: any): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) return content.map(readableContent).join("");

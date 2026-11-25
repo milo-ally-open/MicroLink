@@ -42,6 +42,10 @@ export function registerIpcHandlers(manager: AcpManager): void {
     if (typeof agentId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(agentId)) throw new Error("无效的 Agent 认证请求。");
     return manager.authenticateAgent(agentId);
   });
+  ipcMain.handle(IPC.authenticateHarness, (_event, harnessId: HarnessId) => {
+    if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("无效的 Harness 认证请求。");
+    return manager.authenticateHarness(harnessId);
+  });
   ipcMain.handle(IPC.harnessUsage, (_event, harnessId: HarnessId) => {
     if (typeof harnessId !== "string" || !/^[a-zA-Z0-9_-]{1,40}$/.test(harnessId)) throw new Error("Invalid Harness usage request.");
     return manager.getHarnessUsage(harnessId);

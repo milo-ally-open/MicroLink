@@ -17,6 +17,7 @@ const api: DesktopApi = {
   listAgentModels: (agentId: AgentId, modelOverride?: string) => ipcRenderer.invoke(IPC.listAgentModels, agentId, modelOverride),
   getAgentCapabilities: (agentId: AgentId) => ipcRenderer.invoke(IPC.agentCapabilities, agentId),
   authenticateAgent: (agentId: AgentId) => ipcRenderer.invoke(IPC.authenticateAgent, agentId),
+  authenticateHarness: (harnessId: HarnessId) => ipcRenderer.invoke(IPC.authenticateHarness, harnessId),
   getHarnessUsage: (harnessId: HarnessId) => ipcRenderer.invoke(IPC.harnessUsage, harnessId),
   hasDeepSeekUsageApiKey: () => ipcRenderer.invoke(IPC.deepSeekUsageApiKeyStatus),
   saveDeepSeekUsageApiKey: (apiKey: string) => ipcRenderer.invoke(IPC.saveDeepSeekUsageApiKey, apiKey),

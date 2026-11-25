@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, LoaderCircle, PlugZap, Trash2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, LoaderCircle, LogIn, PlugZap, Trash2 } from "lucide-react";
 import type { HarnessCapabilityProfile, HarnessConfiguration, HarnessProbeReport } from "@shared/types";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";
@@ -16,6 +16,13 @@ interface Props {
   defaultOpen?: boolean;
   /** Nested under a Harness heading: the summary only names the section. */
   compactSummary?: boolean;
+  /** Present only where sign-in can be started, i.e. the Harness settings. */
+  onAuthenticate?: () => void;
+  authenticating?: boolean;
+  authenticationUrl?: { url: string; message: string } | null;
+  authenticationBrowserError?: string;
+  authenticationError?: string;
+  onBrowserError?: (message: string) => void;
 }
 
 const PROFILES: HarnessCapabilityProfile[] = ["codex", "deepseek", "generic"];
@@ -46,7 +53,7 @@ function formatList(values: string[] | undefined, empty: string, visible = 6): s
   return `${values.slice(0, visible).join(" · ")} +${values.length - visible}`;
 }
 
-export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, removeHint, testing, report, defaultOpen = false, compactSummary = false }: Props) {
+export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, removeHint, testing, report, defaultOpen = false, compactSummary = false, onAuthenticate, authenticating = false, authenticationUrl = null, authenticationBrowserError = "", authenticationError = "", onBrowserError }: Props) {
   const { t, language } = useI18n();
   const [argsText, setArgsText] = useState(harness.args.join("\n"));
   const [envText, setEnvText] = useState(formatEnvText(harness.env));
@@ -148,15 +155,31 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, onRemove, r
         <p className="harness-connection-note">{t("harnessTestReadOnly")}</p>
 
         <div className="harness-connection-actions">
-          <button className="primary-button" type="button" onClick={onTest} disabled={testing}>
+          <button className="primary-button" type="button" onClick={onTest} disabled={testing || authenticating}>
             {testing ? <LoaderCircle size={14} className="spin" /> : <PlugZap size={14} />}
             {testing ? t("harnessTesting") : t("harnessTestConnection")}
           </button>
+          {onAuthenticate && harness.capabilityProfile === "codex" && <button className="secondary-button" type="button" onClick={onAuthenticate} disabled={authenticating || testing}>
+            {authenticating ? <LoaderCircle size={14} className="spin" /> : <LogIn size={14} />}
+            {authenticating ? t("waitingForDeviceLogin") : t("loginCodex")}
+          </button>}
           {onRemove && <button className="secondary-button harness-connection-remove" type="button" onClick={onRemove} disabled={Boolean(removeHint)} title={removeHint || t("harnessRemove")}>
             <Trash2 size={13} />{t("harnessRemove")}
           </button>}
           {removeHint && <small className="harness-connection-remove-hint">{removeHint}</small>}
         </div>
+
+        {onAuthenticate && harness.capabilityProfile === "codex" && <p className="harness-connection-note">{t("harnessCodexLoginHint")}</p>}
+        {authenticationError && <p className="model-list-note has-error">{authenticationError}</p>}
+
+        {authenticationUrl && <div className="auth-url-card">
+          <div><b>{t("authBrowserHeading")}</b><p>{authenticationUrl.message}</p><code>{authenticationUrl.url}</code></div>
+          {authenticationBrowserError && <p className="model-list-note has-error">{t("browserLaunchError", { error: authenticationBrowserError })}</p>}
+          <button className="secondary-button" type="button" onClick={() => {
+            onBrowserError?.("");
+            void window.microlink.openExternal(authenticationUrl.url).catch((reason: unknown) => onBrowserError?.(reason instanceof Error ? reason.message : String(reason)));
+          }}>{t("openSystemBrowser")}</button>
+        </div>}
 
         {testing && <div className="harness-test-pending"><LoaderCircle size={13} className="spin" />{t("harnessTestPending")}</div>}
 
