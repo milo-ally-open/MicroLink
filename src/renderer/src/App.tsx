@@ -11,6 +11,7 @@ import { ChatHeader } from "./components/ChatHeader";
 import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
 import { MessageList } from "./components/MessageList";
 import { PermissionInbox } from "./components/PermissionInbox";
+import { ElicitationInbox } from "./components/ElicitationInbox";
 import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { HarnessSetupDialog } from "./components/HarnessSetupDialog";
@@ -83,6 +84,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const inspectorWidthLive = useRef<number | null>(null);
   const [toastMessage, setToastMessage] = useState("");
   const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
+  const [elicitations, setElicitations] = useState<Extract<AcpEvent, { type: "elicitation_request" }>[]>([]);
   const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
   const [runtimeError, setRuntimeError] = useState("");
   const [dataHydrated, setDataHydrated] = useState(false);
@@ -324,6 +326,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   function handleRuntimeEvent(event: AcpEvent) {
     if (event.type === "auth_url") return;
+    if (event.type === "elicitation_request") { setElicitations((current) => [...current, event]); return; }
     if (event.type === "permission_request") {
       setPermissions((current) => [...current, event]);
       return;
@@ -1000,6 +1003,38 @@ function AppContent({ language }: { language: AppLanguage }) {
     }
   }
 
+  async function answerElicitation(requestId: string, action: "accept" | "cancel", content?: Record<string, unknown>) {
+    const request = elicitations.find((item) => item.requestId === requestId);
+    try {
+      await window.microlink.respondElicitation(requestId, action, content);
+      setElicitations((current) => current.filter((item) => item.requestId !== requestId));
+      if (!request) return;
+      if (action === "cancel") {
+        toast(t("formAnswerCancelled"));
+        return;
+      }
+      const properties = (request.requestedSchema?.properties ?? {}) as Record<string, { title?: string }>;
+      const summary = Object.entries(content ?? {})
+        .map(([key, value]) => {
+          const title = properties[key]?.title;
+          return `${title && title.trim() ? title : key}: ${String(value)}`;
+        })
+        .join(" · ");
+      appendMessage(request.roomId, {
+        id: crypto.randomUUID(),
+        kind: "system",
+        agentId: request.agentId,
+        text: summary ? t("formAnswerSubmitted", { summary }) : t("formAnswerSubmittedToast"),
+        createdAt: Date.now(),
+        state: "complete"
+      });
+      toast(t("formAnswerSubmittedToast"));
+      if (request.roomId !== activeConversation?.id) selectConversation(request.roomId);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   if (!activeConversation) return null;
   const readyAgents = status?.agents.filter((agent) => agent.configured).length ?? 0;
 
@@ -1057,6 +1092,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
+      <ElicitationInbox requests={elicitations} agents={status?.agents ?? []} onAnswer={(...args) => void answerElicitation(...args)} />
       <Toast message={toastMessage} />
     </div>
   );

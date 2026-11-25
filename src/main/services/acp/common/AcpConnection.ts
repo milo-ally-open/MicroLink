@@ -60,6 +60,7 @@ export class AcpConnection {
   private modelCatalog: AgentModelCatalog;
   /** Directories the user allowed for the rest of this room/agent session. */
   private readonly sessionWriteGrants = new Set<string>();
+  private readonly pendingElicitations = new Map<string, (response: { action: "accept" | "decline" | "cancel"; content?: Record<string, unknown> }) => void>();
   private suppressFailureEvents = false;
   private suppressedFailure: Error | null = null;
   private retriedTransientFailure = false;
@@ -241,7 +242,7 @@ export class AcpConnection {
           fs: { readTextFile: true, writeTextFile: true },
           plan: {},
           session: { configOptions: {} },
-          elicitation: { url: {} }
+          elicitation: { form: {}, url: {} }
         }
       }, 60000);
       if (initialized.protocolVersion !== 1) {
@@ -400,6 +401,16 @@ export class AcpConnection {
   private async handleClientRequest(message: JsonRpcMessage): Promise<void> {
     const params = message.params || {};
     if (message.method === "elicitation/create") {
+      if (params.mode === "form" && params.requestedSchema && typeof params.requestedSchema === "object" && typeof params.message === "string") {
+        const requestId = randomUUID();
+        const response = await new Promise<{ action: "accept" | "decline" | "cancel"; content?: Record<string, unknown> }>((resolve) => {
+          const timer = setTimeout(() => { this.pendingElicitations.delete(requestId); resolve({ action: "cancel" }); }, 10 * 60 * 1000);
+          this.pendingElicitations.set(requestId, (answer) => { clearTimeout(timer); resolve(answer); });
+          this.emit({ type: "elicitation_request", requestId, roomId: this.roomId, agentId: this.agentId, message: params.message, requestedSchema: params.requestedSchema });
+        });
+        this.respond(message.id!, response);
+        return;
+      }
       if (params.mode !== "url" || typeof params.url !== "string" || typeof params.message !== "string") {
         this.respond(message.id!, { action: "decline" });
         return;
@@ -517,6 +528,15 @@ export class AcpConnection {
     this.respondError(message.id!, -32601, "MicroLink客户端未实现 " + message.method + "。");
   }
 
+  answerElicitation(requestId: string, action: "accept" | "decline" | "cancel", content?: Record<string, unknown>): void {
+    const resolve = this.pendingElicitations.get(requestId);
+    if (!resolve) throw new Error("提问已过期或已处理。");
+    this.pendingElicitations.delete(requestId);
+    resolve({ action, ...(action === "accept" && content ? { content } : {}) });
+  }
+
+  hasElicitation(requestId: string): boolean { return this.pendingElicitations.has(requestId); }
+
   async prompt(text: string, userName = "本机用户"): Promise<void> {
     if (!this.sessionId) await this.start();
     if (this.busy) throw new Error(this.agent.name + " 正在处理上一条消息。");
@@ -564,6 +584,10 @@ export class AcpConnection {
   dispose(): void {
     this.intentionalClose = true;
     this.closed = true;
+    for (const [id, resolve] of this.pendingElicitations) {
+      this.pendingElicitations.delete(id);
+      resolve({ action: "cancel" });
+    }
     this.releaseCommunicationRegistration();
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);
@@ -579,6 +603,7 @@ export class AcpConnection {
   private fail(error: Error): void {
     if (this.closed) return;
     this.closed = true;
+    for (const [id, resolve] of this.pendingElicitations) { this.pendingElicitations.delete(id); resolve({ action: "cancel" }); }
     this.releaseCommunicationRegistration();
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer);

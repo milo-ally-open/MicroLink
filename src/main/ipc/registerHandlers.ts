@@ -74,4 +74,9 @@ export function registerIpcHandlers(manager: AcpManager): void {
   ipcMain.handle(IPC.respondPermission, (_event, approvalId, optionId) => {
     manager.answerPermission(requireText(approvalId, "权限回复格式无效。"), requireText(optionId, "权限回复格式无效。"));
   });
+  ipcMain.handle(IPC.respondElicitation, (_event, requestId, action, content) => {
+    if (!["accept", "decline", "cancel"].includes(action)) throw new Error("无效的表单回复。");
+    if (content !== undefined && (!content || typeof content !== "object" || Array.isArray(content))) throw new Error("无效的表单答案。");
+    manager.answerElicitation(requireText(requestId, "无效的表单请求 ID。"), action, content);
+  });
 }

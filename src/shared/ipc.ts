@@ -37,6 +37,7 @@ export const IPC = {
   startCommunication: "runtime:start-communication",
   chooseWorkspaceFolders: "workspace:choose-folders",
   respondPermission: "permission:respond",
+  respondElicitation: "elicitation:respond",
   setTheme: "window:set-theme",
   downloadsList: "downloads:list",
   downloadsCancel: "downloads:cancel",

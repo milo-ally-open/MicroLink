@@ -836,6 +836,12 @@ export class AcpManager {
     this.permissions.answer(approvalId, optionId);
   }
 
+  answerElicitation(requestId: string, action: "accept" | "decline" | "cancel", content?: Record<string, unknown>): void {
+    const connection = [...this.sessions.values()].find((candidate) => candidate.hasElicitation(requestId));
+    if (!connection) throw new Error("提问已过期或会话已关闭。");
+    connection.answerElicitation(requestId, action, content);
+  }
+
   dispose(): void {
     this.images.dispose();
     this.uploads.dispose();

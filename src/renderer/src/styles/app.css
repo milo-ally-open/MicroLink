@@ -1270,3 +1270,28 @@ body.is-panel-resizing .app-shell { transition: none; }
 .image-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 20px 60px #00000066; cursor: default; }
 .image-lightbox-close { position: absolute; top: 18px; right: 20px; display: grid; place-items: center; width: 30px; height: 30px; color: #f2f2ef; background: #ffffff1f; border: 1px solid #ffffff33; border-radius: 8px; cursor: pointer; }
 .image-lightbox-close:hover { background: #ffffff33; }
+/* ACP elicitation form: a structured question from a Harness. */
+.elicitation-backdrop { align-items: center; justify-content: center; }
+.elicitation-panel { display: flex; flex-direction: column; width: min(100%, 520px); max-height: min(80vh, 680px); overflow: hidden; background: #fff; border: 1px solid #e3e3df; border-radius: 12px; box-shadow: 0 24px 60px #00000038; }
+.elicitation-panel .modal-header { flex: none; padding: 16px 18px 6px; }
+.elicitation-panel .eyebrow { color: #8a8a85; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+.elicitation-panel h2 { margin: 4px 0 6px; color: #20201f; font-size: 14px; font-weight: 600; }
+.elicitation-panel .modal-header p { margin: 0; color: #6f6f69; font-size: 10px; line-height: 1.6; }
+.elicitation-fields { display: flex; flex-direction: column; gap: 12px; padding: 10px 18px 14px; overflow: auto; }
+.elicitation-field { display: flex; flex-direction: column; gap: 5px; }
+.elicitation-label { color: #333330; font-size: 10px; font-weight: 600; }
+.elicitation-label b { color: #e5484d; font-weight: 600; }
+.elicitation-field small { color: #8a8a85; font-size: 9px; line-height: 1.5; }
+.elicitation-field input[type="text"],
+.elicitation-field input[type="number"],
+.elicitation-field input[type="date"],
+.elicitation-field select { width: 100%; min-height: 30px; padding: 5px 8px; color: #333330; background: #fff; border: 1px solid #dcdcd7; border-radius: 7px; outline: 0; font: 10px "Cascadia Mono", Consolas, monospace; }
+.elicitation-field input[type="text"]:focus,
+.elicitation-field input[type="number"]:focus,
+.elicitation-field input[type="date"]:focus,
+.elicitation-field select:focus { border-color: #a5a5a0; }
+.elicitation-field input[type="checkbox"] { width: 14px; height: 14px; margin: 2px 0; }
+.elicitation-error { margin: 0; color: #b4453f; font-size: 9px; }
+.elicitation-footer { display: flex; flex: none; justify-content: flex-end; gap: 8px; padding: 12px 18px 16px; border-top: 1px solid #ecece9; }
+.elicitation-pending { margin: 0; padding: 0 18px 12px; color: #8a8a85; font-size: 9px; }
+
