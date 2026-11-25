@@ -264,8 +264,7 @@ export class AcpConnection {
         this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.agentId, tools);
       }
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
-      const allowAdditionalDirectories = Boolean(session.additionalDirectories) && this.agent.permission?.scope !== "primary-only";
-      this.declaredScope = declareSessionScope(this.workspace.paths, allowAdditionalDirectories);
+      this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
       const created = await this.request("session/new", {
         cwd: this.declaredScope.cwd,
         ...(this.declaredScope.additionalDirectories.length
@@ -339,11 +338,10 @@ export class AcpConnection {
   private clientWriteDenial(target: string): string {
     const permission = this.agent.permission;
     if (!permission) return "";
+    const mode = permission.mode ?? "workspace-write";
+    if (mode === "read-only") return "该 Agent 处于「仅可查看」模式，MicroLink 不会代理文件写入。";
+    if (mode === "danger-full-access") return "";
     const resolved = path.resolve(target);
-    if (permission.scope === "primary-only") {
-      const relative = path.relative(path.resolve(this.workspace.path), resolved);
-      if (relative.startsWith("..") || path.isAbsolute(relative)) return "该 Agent 的权限只允许写入主工作目录。";
-    }
     for (const folder of permission.readOnlyFolders) {
       const relative = path.relative(path.resolve(folder), resolved);
       if (relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))) {

@@ -189,7 +189,7 @@ function createConnection(script, events, options = {}) {
       model: "",
       reasoningEffort: "",
       capabilities: { mode: "custom", tools: [], mcpServers: [], mcpTools: {}, skills: [], plugins: [] },
-      permission: options.permission ?? { scope: "all-folders", readOnlyFolders: [] },
+      permission: options.permission ?? { mode: "workspace-write", readOnlyFolders: [] },
       configured: true,
       setupHint: ""
     },
@@ -349,7 +349,7 @@ check("a session grant covers later client writes in the same folder", async () 
   }
 });
 
-check("primary-only scope suppresses extra folders even when the capability exists", async () => {
+check("a read-only permission mode still declares extra folders for reading", async () => {
   const logFile = path.join(workDir, "scope-primary.jsonl");
   rmSync(logFile, { force: true });
   process.env.SCOPE_LOG = logFile;
@@ -359,7 +359,7 @@ check("primary-only scope suppresses extra folders even when the capability exis
   const { connection, communication } = createConnection("scope-acp.cjs", events, {
     workspace: new WorkspaceService([root, secondary]),
     instructions: "Scope:\n{{workspace_folders}}",
-    permission: { scope: "primary-only", readOnlyFolders: [] }
+    permission: { mode: "read-only", readOnlyFolders: [] }
   });
   try {
     await connection.start();
@@ -367,9 +367,9 @@ check("primary-only scope suppresses extra folders even when the capability exis
     await connection.prompt("hello");
     const log = readFileSync(logFile, "utf8").trim().split("\n").map((line) => JSON.parse(line));
     const created = log.find((entry) => entry.method === "session/new");
-    assert.equal(created.params.additionalDirectories, undefined, "the Agent policy must win over the capability");
+    assert.deepEqual(created.params.additionalDirectories, [secondary], "read-only mode still grants read scope");
     const prompted = log.find((entry) => entry.method === "session/prompt");
-    assert.match(prompted.params.prompt[0].text, /没有通过 ACP 声明/, "extra folders stay undeclared for primary-only Agents");
+    assert.match(prompted.params.prompt[0].text, /已通过 ACP 声明/, "the declared folders remain declared");
   } finally {
     delete process.env.SCOPE_MODE;
     connection.dispose();
@@ -377,7 +377,7 @@ check("primary-only scope suppresses extra folders even when the capability exis
   }
 });
 
-check("read-only folders are refused before the user is asked", async () => {
+check("read-only mode still declares extra folders but refuses client writes", async () => {
   const logFile = path.join(workDir, "write-readonly.jsonl");
   const targetDir = path.join(workDir, "readonly-target");
   rmSync(logFile, { force: true });
@@ -388,7 +388,7 @@ check("read-only folders are refused before the user is asked", async () => {
   const events = [];
   const { connection, communication } = createConnection("write-acp.cjs", events, {
     workspace: new WorkspaceService(targetDir),
-    permission: { scope: "all-folders", readOnlyFolders: [targetDir] }
+    permission: { mode: "read-only", readOnlyFolders: [] }
   });
   try {
     await connection.start();
@@ -398,7 +398,7 @@ check("read-only folders are refused before the user is asked", async () => {
       if (log.includes('"done":true')) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    assert.equal(events.filter((event) => event.type === "permission_request").length, 0, "a policy denial must not become a prompt");
+    assert.equal(events.filter((event) => event.type === "permission_request").length, 0, "read-only mode must not ask the user");
     const denials = events.filter((event) => event.type === "permission_result" && event.decision === "deny");
     assert.ok(denials.length >= 1, "the policy denial should be recorded");
     for (const file of ["one.txt", "two.txt", "three.txt"]) {

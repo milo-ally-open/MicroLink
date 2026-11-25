@@ -1061,3 +1061,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .permission-readonly-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .permission-harness-note { display: block; color: #8d8d87; font-size: 8px; line-height: 1.6; }
 .slash-permission-note { margin: 6px 0 0; color: #8d8d87; font-size: 8px; line-height: 1.6; }
+
+/* Three dsh permission presets inside /permission. */
+.permission-mode-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.permission-mode-row button { padding: 5px 9px; color: #5d5d58; background: #fafaf8; border: 1px solid #e3e3df; border-radius: 6px; font-size: 8px; cursor: pointer; }
+.permission-mode-row button.selected { color: #1f1f1e; background: #efefe9; border-color: #c9c9c2; font-weight: 600; }

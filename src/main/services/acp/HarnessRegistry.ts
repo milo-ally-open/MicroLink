@@ -32,16 +32,21 @@ export function isCodexReasoningEffort(value: string): boolean {
   return value === "" || value === "low" || value === "medium" || value === "high" || value === "xhigh";
 }
 
-export const DEFAULT_AGENT_PERMISSION: AgentPermissionProfile = { scope: "all-folders", readOnlyFolders: [] };
+export const DEFAULT_AGENT_PERMISSION: AgentPermissionProfile = { mode: "workspace-write", readOnlyFolders: [] };
+
+const PERMISSION_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
 
 export function normalizeAgentPermission(value: unknown): AgentPermissionProfile {
   if (!value || typeof value !== "object") return { ...DEFAULT_AGENT_PERMISSION, readOnlyFolders: [] };
   const candidate = value as Record<string, unknown>;
-  const scope = candidate.scope === "primary-only" ? "primary-only" : "all-folders";
+  // Legacy rows stored a coarse `scope`; both values map to the dsh default mode.
+  const mode = (PERMISSION_MODES as readonly string[]).includes(String(candidate.mode))
+    ? candidate.mode as AgentPermissionProfile["mode"]
+    : "workspace-write";
   const readOnlyFolders = Array.isArray(candidate.readOnlyFolders)
     ? [...new Set(candidate.readOnlyFolders.filter((entry): entry is string => typeof entry === "string" && entry.length > 0 && entry.length <= 4096))].slice(0, 32)
     : [];
-  return { scope, readOnlyFolders };
+  return { mode, readOnlyFolders };
 }
 
 /** Built-in Harnesses ship as configuration only; their CLIs are installed separately. */

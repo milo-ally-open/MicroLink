@@ -1,5 +1,5 @@
 import { app, ClipboardItem, clipboard } from "electron";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, stat, writeFile, copyFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -292,11 +292,11 @@ export class AcpManager {
    * Applies the optional vendor launch customization advertised by a capability
    * profile. Everything else comes from the Harness configuration itself.
    */
-  private effectiveArgs(agent: AgentDefinition, harness: HarnessConfiguration): string[] {
+  private effectiveArgs(agent: AgentDefinition, harness: HarnessConfiguration, session?: { roomId: string; workspace: WorkspaceService }): string[] {
     const args = [...harness.args];
     if (capabilityProfileOf(harness.capabilityProfile) !== "deepseek") return args;
     if (!args.includes("--profile")) return args;
-    const patchPath = this.modelPatchPath(agent.id);
+    const patchPath = session ? this.writeDeepSeekSessionPatch(agent, session.workspace, session.roomId) : this.modelPatchPath(agent.id);
     // Only reference a patch file MicroLink actually generated for this agent.
     // A user-provided --patch value stays untouched.
     if (!existsSync(patchPath)) return args;
@@ -304,6 +304,28 @@ export class AcpManager {
     if (index >= 0 && index + 1 < args.length) args[index + 1] = patchPath;
     else args.push("--patch", patchPath);
     return args;
+  }
+
+  /**
+   * dsh's own `workspace-write` grants the session cwd plus
+   * `sandbox-policy.additionalWritableRoots`. Writing that list per session is
+   * what turns "workspace folders" into per-directory write permissions.
+   */
+  private writeDeepSeekSessionPatch(agent: AgentDefinition, workspace: WorkspaceService, roomId: string): string {
+    const basePath = this.modelPatchPath(agent.id);
+    if (!existsSync(basePath)) return basePath;
+    const permission = agent.permission ?? { mode: "workspace-write" as const, readOnlyFolders: [] };
+    const primary = path.resolve(workspace.path);
+    const readOnly = new Set(permission.readOnlyFolders.map((folder) => path.resolve(folder)));
+    const extraRoots = workspace.paths
+      .map((folder) => path.resolve(folder))
+      .filter((folder) => folder !== primary && !readOnly.has(folder));
+    if (permission.mode !== "workspace-write" || !extraRoots.length) return basePath;
+    const patch = readFileSync(basePath, "utf8").trimEnd() +
+      `\n- id: sandbox-policy\n  config:\n    additionalWritableRoots:\n${extraRoots.map((folder) => `      - ${JSON.stringify(folder)}`).join("\n")}\n`;
+    const sessionPath = path.join(this.userDataPath, `dsh-acp-${agent.id}-${roomId}.user.patch.yml`);
+    writeFileSync(sessionPath, patch, "utf8");
+    return sessionPath;
   }
 
   private harnessSearchPaths(): string[] {
@@ -314,7 +336,7 @@ export class AcpManager {
   }
 
   /** Resolves an agent's Harness into a spawn invocation without side effects. */
-  private inspectLaunch(agent: AgentDefinition): { launch: LaunchCommand | null; executablePath: string | null; error: string; harness: HarnessConfiguration | null } {
+  private inspectLaunch(agent: AgentDefinition, session?: { roomId: string; workspace: WorkspaceService }): { launch: LaunchCommand | null; executablePath: string | null; error: string; harness: HarnessConfiguration | null } {
     const harness = this.harnesses.get(agent.harnessId);
     if (!harness) {
       return { launch: null, executablePath: null, harness: null, error: `找不到 Agent「${agent.name}」所属的 Harness 配置。请重新创建 Harness，或删除这个 Agent。` };
@@ -332,7 +354,7 @@ export class AcpManager {
       }
     }
     const resolution = buildLaunchCommand(
-      { ...harness, args: this.effectiveArgs(agent, harness) },
+      { ...harness, args: this.effectiveArgs(agent, harness, session) },
       {
         searchDirectories: this.harnessSearchPaths(),
         baseDirectory: harness.cwd || this.appRoot,
@@ -516,7 +538,7 @@ export class AcpManager {
       if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (profile === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
       if (update.permission !== undefined) {
         const permission = update.permission;
-        if (!permission || (permission.scope !== "primary-only" && permission.scope !== "all-folders")) throw new Error("Agent 文件权限范围无效。");
+        if (!permission || !["read-only", "workspace-write", "danger-full-access"].includes(permission.mode)) throw new Error("Agent 权限模式无效。");
         if (!Array.isArray(permission.readOnlyFolders) || permission.readOnlyFolders.length > 32 ||
           permission.readOnlyFolders.some((folder) => typeof folder !== "string" || !folder.trim() || folder.length > 4096)) {
           throw new Error("Agent 只读目录配置无效。");
@@ -676,8 +698,8 @@ export class AcpManager {
     await this.authentication.authenticate(agentId);
   }
 
-  private launchFor(agent: AgentDefinition): { launch: LaunchCommand; environment: NodeJS.ProcessEnv } {
-    const { launch, error } = this.inspectLaunch(agent);
+  private launchFor(agent: AgentDefinition, session?: { roomId: string; workspace: WorkspaceService }): { launch: LaunchCommand; environment: NodeJS.ProcessEnv } {
+    const { launch, error } = this.inspectLaunch(agent, session);
     if (!launch) throw new Error(error || "Agent 尚未配置。");
     return { launch, environment: this.agentEnvironment(agent) };
   }
@@ -961,7 +983,7 @@ export class AcpManager {
 
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
-    const { launch, environment } = this.launchFor(agent);
+    const { launch, environment } = this.launchFor(agent, { roomId, workspace });
     const connection = new AcpConnection(
       agent,
       roomId,
@@ -1030,6 +1052,8 @@ export class AcpManager {
       // it never writes into the user's shared ~/.dsh while running under MicroLink.
       const configured = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === "DSH_HOME")?.[1]?.trim();
       environment.DSH_HOME = configured || this.defaultDshHomePath;
+      // dsh's own permission preset: read-only / workspace-write / danger-full-access.
+      environment.DSH_PERMISSION_MODE = agent.permission?.mode ?? "workspace-write";
     }
     const model = agent.model.trim();
     const reasoningEffort = agent.reasoningEffort ?? "";

@@ -696,7 +696,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         agents: freshStatus.agents.map((agent) => ({
           id: agent.id,
           name: agent.name,
-          scope: agent.permission.scope,
+          mode: agent.permission.mode,
           readOnlyFolders: [...agent.permission.readOnlyFolders]
         }))
       };
@@ -745,7 +745,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     toast(successMessage);
   }
 
-  async function setAgentPermission(agentId: AgentId, scope: "primary-only" | "all-folders") {
+  async function setAgentPermission(agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") {
     if (!status) return;
     const updates: AgentUpdate[] = status.agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission }) => ({
       id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort, capabilities, permission
@@ -753,7 +753,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     const target = updates.find((update) => update.id === agentId);
     if (!target) return;
     target.permission = {
-      scope,
+      mode,
       readOnlyFolders: [...(status.agents.find((agent) => agent.id === agentId)?.permission.readOnlyFolders ?? [])]
     };
     await saveAgents(updates);

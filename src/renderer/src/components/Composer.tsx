@@ -20,7 +20,7 @@ interface Props {
   onEditAgent: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
   onStartCommunication: () => Promise<Extract<SlashCommandResult, { command: "communicate" }>>;
-  onSetAgentPermission: (agentId: AgentId, scope: "primary-only" | "all-folders") => Promise<void>;
+  onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") => Promise<void>;
 }
 
 const MAX_ATTACHMENTS = 10;
@@ -38,7 +38,7 @@ export type SlashHarnessAgent = Pick<AgentConfiguration, "id" | "harnessId" | "n
 export type SlashCommandResult =
   | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
-  | { command: "permission"; agents: Array<{ id: AgentId; name: string; scope: "primary-only" | "all-folders"; readOnlyFolders: string[] }> }
+  | { command: "permission"; agents: Array<{ id: AgentId; name: string; mode: "read-only" | "workspace-write" | "danger-full-access"; readOnlyFolders: string[] }> }
   | { command: "communicate"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
 interface SlashCommandPanelState {
   command: SlashCommandName;
@@ -46,6 +46,13 @@ interface SlashCommandPanelState {
   result?: SlashCommandResult;
   error?: string;
 }
+
+const PERMISSION_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
+const PERMISSION_MODE_KEYS: Record<(typeof PERMISSION_MODES)[number], string> = {
+  "read-only": "permissionModeReadOnly",
+  "workspace-write": "permissionModeWorkspace",
+  "danger-full-access": "permissionModeFull"
+};
 
 const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; icon: typeof Server }> = [
   { name: "harness", descriptionKey: "slashHarnessDescription", icon: Server },
@@ -415,7 +422,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
   onAgentClick: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
   onStartCommunication: () => void;
-  onSetAgentPermission: (agentId: AgentId, scope: "primary-only" | "all-folders") => Promise<void>;
+  onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") => Promise<void>;
 }) {
   const { t } = useI18n();
   const title = panel.command === "harness" ? t("slashHarnessTitle") : panel.command === "agents" ? t("slashAgentsTitle") : panel.command === "permission" ? t("slashPermissionTitle") : t("communication");
@@ -450,9 +457,11 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
         <div className="slash-harness-groups">
           {result.agents.map((agent) => <section className="slash-harness-group" key={agent.id}>
             <header>
-              <span className="slash-harness-title"><b>{agent.name}</b><small>{agent.scope === "primary-only" ? t("permissionScopePrimary") : t("permissionScopeAll")} · {t("permissionReadOnlyCount", { count: agent.readOnlyFolders.length })}</small></span>
+              <span className="slash-harness-title"><b>{agent.name}</b><small>{t("permissionReadOnlyCount", { count: agent.readOnlyFolders.length })}</small></span>
             </header>
-            <button type="button" className="secondary-button" onClick={() => void onSetAgentPermission(agent.id, agent.scope === "primary-only" ? "all-folders" : "primary-only")}>{agent.scope === "primary-only" ? t("permissionScopeAll") : t("permissionScopePrimary")}</button>
+            <div className="permission-mode-row">
+              {PERMISSION_MODES.map((mode) => <button key={mode} type="button" className={agent.mode === mode ? "selected" : ""} onClick={() => void onSetAgentPermission(agent.id, mode)}>{t(PERMISSION_MODE_KEYS[mode])}</button>)}
+            </div>
           </section>)}
           <p className="slash-permission-note">{t("permissionHarnessNote")}</p>
         </div>

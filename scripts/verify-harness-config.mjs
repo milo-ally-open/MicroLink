@@ -164,10 +164,11 @@ check("the user's dsh home still honors DSH_HOME", () => {
   assert.equal(dshHome.resolveUserDshHome({}), path.join(homedir(), ".dsh"));
 });
 
-check("agent permissions default to all folders and reject invalid scopes", () => {
-  assert.deepEqual(registry.normalizeAgentPermission(undefined), { scope: "all-folders", readOnlyFolders: [] });
-  assert.deepEqual(registry.normalizeAgentPermission({ scope: "weird", readOnlyFolders: ["C:\\a", "C:\\a", "", 5] }), { scope: "all-folders", readOnlyFolders: ["C:\\a"] });
-  assert.equal(registry.normalizeAgentPermission({ scope: "primary-only" }).scope, "primary-only");
+check("agent permissions use the three dsh modes and reject unknown values", () => {
+  assert.deepEqual(registry.normalizeAgentPermission(undefined), { mode: "workspace-write", readOnlyFolders: [] });
+  assert.deepEqual(registry.normalizeAgentPermission({ mode: "read-only", readOnlyFolders: ["C:\\a", "C:\\a", "", 5] }), { mode: "read-only", readOnlyFolders: ["C:\\a"] });
+  assert.equal(registry.normalizeAgentPermission({ mode: "weird" }).mode, "workspace-write");
+  assert.equal(registry.normalizeAgentPermission({ scope: "primary-only" }).mode, "workspace-write", "legacy scope rows fall back to the dsh default");
 });
 
 // --- Session scope declaration ----------------------------------------------

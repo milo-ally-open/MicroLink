@@ -8,14 +8,20 @@
 | --- | --- | --- |
 | P1 能力捕获与作用域诚实化 | 已完成 | `initialize` 能力已保存并经 `getAgentCapabilities` 暴露；`session/new` 按能力门控 `additionalDirectories`；提示词只描述真实声明的范围；工作区对话框增加作用域说明 |
 | P2 审批语义与审计 | 已完成 | `source` / `scope` 已加；客户端文件写入支持「本会话允许」（内存授权）；审批结果作为活动记录写入会话，可区分来源与拒绝方 |
-| P3 工作区权限策略 | 已完成 | 策略挂在 Agent 上（`AgentPermissionProfile`），因此不需要数据库 schema 迁移；`/permission` 与 Agent 配置对话框读写同一份数据 |
+| P3 工作区权限策略 | 已完成 | 权限挂在 Agent 上：三档 `mode` 对应 dsh 原生预设，逐目录 `readOnlyFolders` 编译成 `sandbox-policy.additionalWritableRoots` |
 
 实现说明（与初版计划的差异）：
 
 - 策略存储在 `AgentConfiguration.permission`，而不是工作区表。这样「智能体配置里的权限管理」与 `/permission` 命令天然同步，也避免一次 DB 迁移。
-- `readOnlyFolders` 是从当前工作区文件夹里勾选的绝对路径；只对 MicroLink 自己代理的写入生效。
-- 作用域声明同时受能力与策略约束：只有 Harness 公布 `additionalDirectories` **且** Agent 策略是「全部目录」时才会声明附加目录。
+- 三档模式直接映射 dsh 的 `DSH_PERMISSION_MODE`（`read-only` / `workspace-write` / `danger-full-access`），由 dsh 的 sandbox 和 approval 执行；approval 策略由 dsh 的 profile 按 mode 推导。
+- 逐目录写权限编译进 `sandbox-policy.additionalWritableRoots`：可写目录 = 会话工作区目录 − `readOnlyFolders` − 主目录（主目录本身是 `workspace-write` 的边界）。patch 按 room 生成，避免多会话互相覆盖。
+- 作用域声明仍只受 ACP 能力约束：dsh 未公布 `additionalDirectories`，因此仍只声明主目录；只读目录在 dsh 侧由 writable roots 控制，在 MicroLink 侧由策略拒绝。
 - 客户端写入的拒绝会先走策略判断，再走用户审批；策略拒绝会记一条 `deny` 审计记录，不弹窗。
+
+已知边界（dsh 自身语义）：
+
+- `dsh-sandbox-policy` 的类型注释明确：Windows 上进程级 confinement 会忽略 `additionalWritableRoots`，只有 harness 的文件工具遵守。因此逐目录粒度对 dsh 的 fs 工具有效，对 shell 命令主要靠三档 mode 约束。
+- `danger-full-access` 下 dsh 不再询问审批；MicroLink 的客户端桥仍保持工作区边界。
 
 ## 1. 背景
 
@@ -101,12 +107,13 @@ MicroLink 作为 ACP 客户端，工作区可能包含多个本地文件夹。�
    - 同一次会话内重复写入同一白名单目录不再反复弹窗；
    - 会话记录能区分「MicroLink 拒绝」与「Harness 拒绝」。
 
-### P3 工作区权限策略（已完成）
+### P3 权限模式与逐目录读写（已完成）
 
-1. Agent 增加 `permission: { scope: "primary-only" | "all-folders"; readOnlyFolders: string[] }`。
-2. `scope` 同时决定会话声明（是否发送 `additionalDirectories`）与客户端写入范围；`readOnlyFolders` 由 Agent 配置对话框从当前工作区文件夹中勾选。
-3. `/permission` 列出所有 Agent 的当前策略，可一键切换 scope；与 Agent 配置对话框共用同一份数据。
-4. 存储复用 `acp_agent_settings` 的 `agents` 数组，无需 schema 迁移；旧数据在读取时归一化为默认策略。
+1. Agent 增加 `permission: { mode: "read-only" | "workspace-write" | "danger-full-access"; readOnlyFolders: string[] }`。
+2. `mode` 通过进程环境 `DSH_PERMISSION_MODE` 交给 dsh，对应它自己的 `permission` 预设；approval 策略由 dsh profile 按 mode 推导。
+3. `readOnlyFolders` 在会话启动时编译为 `sandbox-policy.additionalWritableRoots`（可写目录 = 工作区目录 − 只读目录 − 主目录），按 room 生成 patch 文件。
+4. `/permission` 与 Agent 配置对话框都提供三档选择与逐目录只读勾选，读写同一份 `AgentConfiguration.permission`。
+5. 存储复用 `acp_agent_settings` 的 `agents` 数组，无需 schema 迁移；旧的 `scope` 字段在读取时归一到 `workspace-write`。
 
 ## 6. 数据结构变更
 

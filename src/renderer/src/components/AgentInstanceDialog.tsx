@@ -30,7 +30,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   const [instructions, setInstructions] = useState("");
   const [avatar, setAvatar] = useState("");
   const [capabilities, setCapabilities] = useState<AgentCapabilitySettings>(() => defaultCapabilitiesFor("generic"));
-  const [permission, setPermission] = useState<AgentPermissionProfile>(() => ({ scope: "all-folders", readOnlyFolders: [] }));
+  const [permission, setPermission] = useState<AgentPermissionProfile>(() => ({ mode: "workspace-write", readOnlyFolders: [] }));
   const [extensionInventory, setExtensionInventory] = useState<HarnessExtensionInventory | null>(null);
   const [avatarError, setAvatarError] = useState("");
   const [error, setError] = useState("");
@@ -88,7 +88,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     setInstructions(sourceAgent.instructions);
     setAvatar(mode === "edit" ? sourceAgent.avatar ?? "" : "");
     setCapabilities(sourceAgent.capabilities ?? defaultCapabilitiesFor(sourceAgent.harnessProfile));
-    setPermission(sourceAgent.permission ?? { scope: "all-folders", readOnlyFolders: [] });
+    setPermission(sourceAgent.permission ?? { mode: "workspace-write", readOnlyFolders: [] });
     setAvatarError("");
     setError("");
     modelCatalogRequest.current += 1;
@@ -179,16 +179,15 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
           <label className="instance-prompt-field"><span>{t("instructions")} <small>{t("variables")}</small></span><textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} rows={8} maxLength={20000} spellCheck={false} /></label>
           <section className="agent-settings-section permission-settings-section" aria-labelledby={`permission-section-${sourceAgent.id}`}>
             <div className="agent-settings-section-heading">
-              <div><span className="section-eyebrow">{t("permissionHeading")}</span><h3 id={`permission-section-${sourceAgent.id}`}>{t("permissionHeading")}</h3><p>{t("permissionReadOnlyHelp")}</p></div>
+              <div><span className="section-eyebrow">{t("permissionHeading")}</span><h3 id={`permission-section-${sourceAgent.id}`}>{t("permissionHeading")}</h3><p>{t("permissionModeHelp")}</p></div>
             </div>
             <div className="permission-scope-picker" role="group" aria-label={t("permissionScopeLabel")}>
-              <button type="button" className={permission.scope === "all-folders" ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, scope: "all-folders" }))}>{t("permissionScopeAll")}</button>
-              <button type="button" className={permission.scope === "primary-only" ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, scope: "primary-only" }))}>{t("permissionScopePrimary")}</button>
+              {(["read-only", "workspace-write", "danger-full-access"] as const).map((mode) => <button key={mode} type="button" className={permission.mode === mode ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, mode }))}>{t(mode === "read-only" ? "permissionModeReadOnly" : mode === "workspace-write" ? "permissionModeWorkspace" : "permissionModeFull")}</button>)}
             </div>
             {workspaceFolders.length > 1 && <div className="permission-readonly-list">
               <small>{t("permissionReadOnlyLabel")}</small>
               {workspaceFolders.map((folder) => <label key={folder} className="permission-readonly-option">
-                <input type="checkbox" checked={permission.readOnlyFolders.includes(folder)} onChange={(event) => {
+                <input type="checkbox" checked={permission.readOnlyFolders.includes(folder)} disabled={permission.mode !== "workspace-write"} onChange={(event) => {
                   const checked = event.currentTarget.checked;
                   setPermission((current) => ({
                     ...current,

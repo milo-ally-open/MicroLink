@@ -70,11 +70,11 @@ export interface AgentCapabilitySettings {
 
 export type AgentConnectionState = "offline" | "connecting" | "online" | "busy" | "error";
 
-/** Per-Agent file permissions. Enforced by MicroLink only for its own file bridge. */
+/** Per-Agent file permissions, mapped onto the DeepSeek Harness's own presets. */
 export interface AgentPermissionProfile {
-  /** Declare only the primary workspace folder, or every workspace folder. */
-  scope: "primary-only" | "all-folders";
-  /** Folders where MicroLink refuses its own write requests. */
+  /** Mirrors dsh's `DSH_PERMISSION_MODE`: read-only, workspace-write, danger-full-access. */
+  mode: "read-only" | "workspace-write" | "danger-full-access";
+  /** Workspace folders excluded from dsh's writable roots and from MicroLink's own writes. */
   readOnlyFolders: string[];
 }
 
