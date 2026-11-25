@@ -178,6 +178,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .streaming-label { display: inline-flex; align-items: center; gap: 4px; color: #777773; font-size: 8px; }
 .streaming-label i { width: 5px; height: 5px; background: #474744; border-radius: 50%; animation: led-pulse 1.3s ease-in-out infinite; }
 .message-bubble { position: relative; min-width: 34px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 3px 11px 11px 11px; box-shadow: 0 1px 1px #00000004; }
+/* Column flex children are content-sized (align-items: flex-start), so long code
+   lines would otherwise widen the bubble past the viewport and get clipped. */
+.message-bubble, .markdown-body { max-width: 100%; min-width: 0; }
 .agent-bubble { color: #242422; background: #fff; }
 .user-bubble { color: #f4f4f1; background: #272726; border-color: #272726; border-radius: 11px 3px 11px 11px; }
 .message-copy { display: grid; place-items: center; flex: none; width: 18px; height: 18px; padding: 0; opacity: 0; color: #777773; background: transparent; border: 0; border-radius: 4px; cursor: pointer; transition: opacity .15s ease, color .15s ease, background .15s ease; }
