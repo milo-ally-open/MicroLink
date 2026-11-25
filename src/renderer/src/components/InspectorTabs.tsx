@@ -13,10 +13,12 @@ interface Props {
   tabs: InspectorTab[];
   onSelect: (id: string) => void;
   onNewTab: () => void;
+  /** Pending counts per tab id; rendered as a red bubble like the agent avatar. */
+  badges?: Record<string, number>;
 }
 
 /** The right inspector's tab strip: one full-height panel per tab. */
-export function InspectorTabs({ active, tabs, onSelect, onNewTab }: Props) {
+export function InspectorTabs({ active, tabs, onSelect, onNewTab, badges = {} }: Props) {
   const { t } = useI18n();
   return (
     <div className="inspector-tabs" role="tablist">
@@ -33,6 +35,9 @@ export function InspectorTabs({ active, tabs, onSelect, onNewTab }: Props) {
           className="inspector-tab-label"
           onClick={() => onSelect(tab.id)}
         >{tab.label}</button>
+        {(badges[tab.id] ?? 0) > 0 && <span className="inspector-tab-badge" title={t("permissionBadge", { count: badges[tab.id] })}>
+          {badges[tab.id] > 99 ? "99+" : badges[tab.id]}
+        </span>}
         {tab.onClose && <button
           type="button"
           className="inspector-tab-close"

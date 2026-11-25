@@ -98,6 +98,17 @@ function AppContent({ language }: { language: AppLanguage }) {
     for (const request of permissions) counts[request.agentId] = (counts[request.agentId] ?? 0) + 1;
     return counts;
   }, [permissions]);
+  const pendingPermissionTotal = permissions.length;
+  const agentsTabId = inspectorTabs.find((tab) => tab.kind === "agents")?.id ?? "";
+
+  // A pending approval must never be invisible: make sure the agent tab exists
+  // so its badge can show, even when the inspector is on the start or browser tab.
+  useEffect(() => {
+    if (!pendingPermissionTotal) return;
+    setInspectorTabs((current) => current.some((tab) => tab.kind === "agents")
+      ? current
+      : [...current, { id: newInspectorTabId("agents"), kind: "agents" }]);
+  }, [pendingPermissionTotal, inspectorTabs]);
 
   // Close the inbox once its queue is empty.
   useEffect(() => {
@@ -929,6 +940,14 @@ function AppContent({ language }: { language: AppLanguage }) {
     } catch { /* already finished */ }
   }
 
+  function toggleInspector() {
+    if (!inspectorOpen && pendingPermissionTotal) {
+      const agentsTab = inspectorTabs.find((tab) => tab.kind === "agents");
+      if (agentsTab) setActiveInspectorTab(agentsTab.id);
+    }
+    setInspectorOpen((open) => !open);
+  }
+
   function dismissHarnessSetup() {
     localStorage.setItem(HARNESS_SETUP_SEEN_KEY, "1");
     setHarnessSetupOpen(false);
@@ -990,7 +1009,7 @@ function AppContent({ language }: { language: AppLanguage }) {
           <button className="window-sidebar-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? t("hideSidebar") : t("showSidebar")}>{sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</button>
           {runtimeError && <span className="runtime-alert"><AlertCircle size={13} />{runtimeError}</span>}
         </div>
-        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} onToggleInspector={() => setInspectorOpen((open) => !open)} />
+        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingPermissionTotal} onToggleInspector={toggleInspector} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList conversation={activeConversation} agents={status?.agents ?? []} userProfile={displayProfile} onToast={toast} />
           <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
@@ -1003,6 +1022,7 @@ function AppContent({ language }: { language: AppLanguage }) {
           active={activeInspectorTab}
           onSelect={setActiveInspectorTab}
           onNewTab={openStartTab}
+          badges={agentsTabId ? { [agentsTabId]: pendingPermissionTotal } : {}}
           tabs={inspectorTabs.map((tab) => ({
             id: tab.id,
             kind: tab.kind,
