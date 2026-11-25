@@ -43,7 +43,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .app-shell.sidebar-open.inspector-closed { grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 0 0; }
 .app-shell.sidebar-closed.inspector-open { grid-template-columns: 0 0 minmax(360px, 1fr) 6px var(--inspector-width); }
 .app-shell.sidebar-closed.inspector-closed { grid-template-columns: 0 0 minmax(360px, 1fr) 0 0; }
-.app-shell:has(.panel-resizer:active) { transition: filter .26s var(--ease); }
+/* Dragging a divider repaints on every frame; kill the layout animation (it
+   would make the panel chase the cursor) and stop text selection. */
+body.is-panel-resizing { cursor: col-resize; user-select: none; }
+body.is-panel-resizing .app-shell { transition: none; }
 .panel-resizer { position: relative; z-index: 4; min-width: 0; cursor: col-resize; touch-action: none; user-select: none; }
 .panel-resizer::after { position: absolute; inset: 0 auto 0 2px; width: 2px; background: transparent; content: ""; transition: background .15s ease; }
 .panel-resizer:hover::after, .panel-resizer:focus-visible::after, .panel-resizer:active::after { background: #9b9b95; }

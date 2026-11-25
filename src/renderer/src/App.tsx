@@ -77,6 +77,10 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() => loadPanelWidth("microlink.sidebar-width", "tongpin.sidebar-width", 248, 200, 420));
   const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("microlink.inspector-width", "tongpin.inspector-width", 286, 240, 1200));
+  // While a divider is dragged the width lives here and in the shell's CSS
+  // variable, so pointer moves never re-render the whole app.
+  const sidebarWidthLive = useRef<number | null>(null);
+  const inspectorWidthLive = useRef<number | null>(null);
   const [toastMessage, setToastMessage] = useState("");
   const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
   const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
@@ -1000,10 +1004,10 @@ function AppContent({ language }: { language: AppLanguage }) {
   const readyAgents = status?.agents.filter((agent) => agent.configured).length ?? 0;
 
   return (
-    <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidth}px`, "--inspector-width": `${inspectorWidth}px` } as CSSProperties}>
+    <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidthLive.current ?? sidebarWidth}px`, "--inspector-width": `${inspectorWidthLive.current ?? inspectorWidth}px` } as CSSProperties}>
       <StartupSplash ready={dataHydrated} />
       <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} connectedAgents={readyAgents} profile={displayProfile} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => setProfileOpen(true)} onRecruitMembers={() => setRecruitMembersOpen(true)} />
-      <PanelResizer side="left" value={sidebarWidth} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
+      <PanelResizer side="left" variable="--sidebar-width" value={sidebarWidth} liveRef={sidebarWidthLive} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
 
       <main className="conversation-main">
         <div className="window-controls-row">
@@ -1017,7 +1021,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         </div>
       </main>
 
-      <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
+      <PanelResizer side="right" variable="--inspector-width" value={inspectorWidth} liveRef={inspectorWidthLive} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
       {inspectorOpen && <div className="inspector-panel">
         <InspectorTabs
           active={activeInspectorTab}
@@ -1090,18 +1094,70 @@ function loadZoomLevel(): number {
   return Number.isFinite(saved) ? Math.max(-4, Math.min(4, saved)) : 0;
 }
 
-function PanelResizer({ side, value, disabled, onResize, availableWidth }: {
+function PanelResizer({ side, variable, value, liveRef, disabled, onResize, availableWidth }: {
   side: "left" | "right";
+  variable: "--sidebar-width" | "--inspector-width";
   value: number;
+  liveRef: { current: number | null };
   disabled: boolean;
   onResize: (next: number) => void;
   availableWidth: () => number;
 }) {
   const { t } = useI18n();
   const dragStart = useRef<{ x: number; width: number } | null>(null);
+  const frame = useRef<number | null>(null);
+  const pendingWidth = useRef<number | null>(null);
+  const shell = useRef<HTMLElement | null>(null);
+  const windowListeners = useRef<{ move: (event: PointerEvent) => void; up: () => void; cancel: () => void } | null>(null);
   const min = side === "left" ? 200 : 240;
   const max = side === "left" ? 420 : Math.max(min, availableWidth());
   const clamp = (width: number) => Math.min(max, Math.max(min, Math.min(availableWidth(), width)));
+
+  const stopWindowListeners = () => {
+    const listeners = windowListeners.current;
+    if (!listeners) return;
+    windowListeners.current = null;
+    window.removeEventListener("pointermove", listeners.move, true);
+    window.removeEventListener("pointerup", listeners.up, true);
+    window.removeEventListener("pointercancel", listeners.cancel, true);
+    window.removeEventListener("blur", listeners.cancel);
+  };
+
+  useEffect(() => () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    stopWindowListeners();
+    document.body.classList.remove("is-panel-resizing");
+  }, []);
+
+  // Paint at most once per frame: the width goes straight to the shell's CSS
+  // variable, so dragging never re-renders the app tree.
+  const paint = () => {
+    frame.current = null;
+    const next = pendingWidth.current;
+    if (next === null || !shell.current) return;
+    liveRef.current = next;
+    shell.current.style.setProperty(variable, `${next}px`);
+  };
+
+  const finishDrag = (commit: boolean) => {
+    if (frame.current !== null) { cancelAnimationFrame(frame.current); frame.current = null; }
+    stopWindowListeners();
+    const dragging = dragStart.current !== null;
+    const next = pendingWidth.current;
+    dragStart.current = null;
+    pendingWidth.current = null;
+    document.body.classList.remove("is-panel-resizing");
+    if (!dragging) return;
+    const element = shell.current;
+    shell.current = null;
+    if (commit && next !== null) {
+      liveRef.current = null;
+      onResize(next);
+    } else {
+      liveRef.current = null;
+      element?.style.setProperty(variable, `${value}px`);
+    }
+  };
 
   return <div
     className={`panel-resizer ${side}-panel-resizer${disabled ? " is-disabled" : ""}`}
@@ -1116,15 +1172,29 @@ function PanelResizer({ side, value, disabled, onResize, availableWidth }: {
       if (disabled) return;
       event.preventDefault();
       dragStart.current = { x: event.clientX, width: value };
+      pendingWidth.current = value;
+      shell.current = event.currentTarget.closest(".app-shell") as HTMLElement | null;
+      document.body.classList.add("is-panel-resizing");
       event.currentTarget.setPointerCapture(event.pointerId);
+      // Pointer capture can be dropped (window blur, a release the element
+      // never sees), so the drag is tracked on the window instead.
+      const track = (event: PointerEvent) => {
+        if (!dragStart.current || disabled) return;
+        const direction = side === "left" ? 1 : -1;
+        pendingWidth.current = clamp(dragStart.current.width + (event.clientX - dragStart.current.x) * direction);
+        if (frame.current === null) frame.current = requestAnimationFrame(paint);
+      };
+      const up = () => finishDrag(true);
+      const cancel = () => finishDrag(false);
+      windowListeners.current = { move: track, up, cancel };
+      window.addEventListener("pointermove", track, true);
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("pointercancel", cancel, true);
+      window.addEventListener("blur", cancel);
     }}
-    onPointerMove={(event) => {
-      if (!dragStart.current || disabled) return;
-      const direction = side === "left" ? 1 : -1;
-      onResize(clamp(dragStart.current.width + (event.clientX - dragStart.current.x) * direction));
-    }}
-    onPointerUp={() => { dragStart.current = null; }}
-    onPointerCancel={() => { dragStart.current = null; }}
+    onPointerUp={() => finishDrag(true)}
+    onPointerCancel={() => finishDrag(false)}
+    onLostPointerCapture={() => finishDrag(true)}
     onKeyDown={(event) => {
       if (disabled || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
       event.preventDefault();
