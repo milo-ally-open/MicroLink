@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "check:harness": "node scripts/verify-harness-config.mjs",
+    "check:acp": "node scripts/verify-acp-retry.mjs",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
     "package:win": "powershell -ExecutionPolicy Bypass -File scripts/package-win.ps1"

@@ -195,8 +195,12 @@ export function buildLaunchEnvironment(
     environment[key] = value;
   }
   if (searchPath) {
+    // Keep exactly one PATH entry: duplicate case-variant keys (`Path` and
+    // `PATH`) break consumers that build a case-sensitive environment map.
+    for (const key of Object.keys(environment)) {
+      if (key.toUpperCase() === "PATH" && key !== "PATH") delete environment[key];
+    }
     environment.PATH = searchPath;
-    if (isWindows()) environment.Path = searchPath;
   }
   return environment;
 }

@@ -35,6 +35,10 @@ function parseModelSelection(value: string, providerFallback?: string | null): {
   return { providerId: providerFallback || null, modelId: value };
 }
 
+function isTransientStartupError(error: Error): boolean {
+  return /\b(?:EPERM|EACCES|EBUSY)\b|operation not permitted|resource busy|being used by another process|拒绝访问|另一个程序正在使用/i.test(error.message);
+}
+
 export class AcpConnection {
   readonly roomId: string;
   readonly agentId: AgentId;
@@ -50,6 +54,9 @@ export class AcpConnection {
   private communicationRegistration: AgentCommunicationRegistration | null = null;
   private authMethods: Array<Record<string, any>> = [];
   private modelCatalog: AgentModelCatalog;
+  private suppressFailureEvents = false;
+  private suppressedFailure: Error | null = null;
+  private retriedTransientFailure = false;
 
   constructor(
     private readonly agent: AgentConfiguration,
@@ -87,8 +94,58 @@ export class AcpConnection {
   async start(): Promise<void> {
     if (this.sessionId && !this.closed) return;
     if (this.starting) return this.starting;
-    this.starting = this.openSession().finally(() => { this.starting = null; });
+    this.starting = this.openWithRetry().finally(() => { this.starting = null; });
     return this.starting;
+  }
+
+  /**
+   * A Harness may keep its own state files (for example a profile config) in the
+   * user's home directory. Another process holding or scanning one of those files
+   * makes the first launch fail with EPERM/EACCES/EBUSY even though the Harness
+   * itself is correctly configured, so one delayed retry is attempted before the
+   * failure is reported to the user.
+   */
+  private async openWithRetry(): Promise<void> {
+    this.suppressFailureEvents = true;
+    this.suppressedFailure = null;
+    try {
+      await this.openSession();
+      this.suppressFailureEvents = false;
+      this.retriedTransientFailure = false;
+      this.suppressedFailure = null;
+      return;
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error(String(error));
+      this.suppressFailureEvents = false;
+      const retry = !this.retriedTransientFailure && isTransientStartupError(failure);
+      if (!retry) {
+        // The first attempt was silent so a retry could run unnoticed; report it
+        // now that no retry will happen.
+        const suppressed = this.suppressedFailure;
+        this.suppressedFailure = null;
+        if (suppressed) this.reportFailure(suppressed);
+        throw failure;
+      }
+      this.suppressedFailure = null;
+      this.retriedTransientFailure = true;
+      this.resetFailedAttempt();
+      this.emitStatus("connecting", "Agent 服务启动时文件被占用，正在重试…");
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await this.openSession();
+    }
+  }
+
+  private resetFailedAttempt(): void {
+    this.intentionalClose = true;
+    this.child?.kill();
+    this.child = null;
+    this.sessionId = null;
+    this.busy = false;
+    this.closed = false;
+    this.buffer = "";
+    for (const pending of this.pending.values()) clearTimeout(pending.timer);
+    this.pending.clear();
+    this.intentionalClose = false;
   }
 
   async authenticate(methodId: string): Promise<void> {
@@ -107,7 +164,7 @@ export class AcpConnection {
     this.closed = false;
     this.intentionalClose = false;
     this.emitStatus("connecting");
-    this.child = spawn(this.launch.command, this.launch.args, {
+    const child = spawn(this.launch.command, this.launch.args, {
       cwd: this.launch.cwd || this.workspace.path,
       env: this.environment,
       windowsHide: true,
@@ -115,15 +172,17 @@ export class AcpConnection {
       shell: false,
       stdio: ["pipe", "pipe", "pipe"]
     });
+    this.child = child;
 
-    this.child.stdout.setEncoding("utf8");
-    this.child.stdout.on("data", (chunk: string) => this.onStdout(chunk));
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => { if (this.child === child) this.onStdout(chunk); });
     let stderr = "";
-    this.child.stderr.setEncoding("utf8");
-    this.child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
-    this.child.once("error", (error) => this.fail(error));
-    this.child.once("close", (code, signal) => {
-      if (this.intentionalClose) return;
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
+    // Late events from a replaced child must not tear down the new attempt.
+    child.once("error", (error) => { if (this.child === child) this.fail(error); });
+    child.once("close", (code, signal) => {
+      if (this.child !== child || this.intentionalClose) return;
       const detail = "Agent 进程已退出" +
         (code === null ? "" : "（退出码 " + code + "）") +
         (signal ? "（" + signal + "）" : "") +
@@ -133,8 +192,8 @@ export class AcpConnection {
 
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("启动 Agent 超时。")), 15000);
-      this.child?.once("spawn", () => { clearTimeout(timer); resolve(); });
-      this.child?.once("error", (error) => { clearTimeout(timer); reject(error); });
+      child.once("spawn", () => { clearTimeout(timer); resolve(); });
+      child.once("error", (error) => { clearTimeout(timer); reject(error); });
     });
 
     try {
@@ -418,6 +477,16 @@ export class AcpConnection {
       pending.reject(error);
     }
     this.pending.clear();
+    // The first attempt of a retryable startup failure stays silent; the retry
+    // either succeeds or reports the error once.
+    if (this.suppressFailureEvents) {
+      this.suppressedFailure = error;
+      return;
+    }
+    this.reportFailure(error);
+  }
+
+  private reportFailure(error: Error): void {
     this.emitStatus("error", error.message);
     this.emit({ type: "agent_error", roomId: this.roomId, agentId: this.agentId, message: error.message });
   }
