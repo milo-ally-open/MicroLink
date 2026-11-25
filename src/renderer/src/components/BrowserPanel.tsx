@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Compass, Copy, RotateCw } from "lucide-react";
 import { useI18n } from "../i18n";
+import { BrowserDownloads } from "./BrowserDownloads";
 
 interface Props {
   url: string;
@@ -82,6 +83,7 @@ export function BrowserPanel({ url, code, onNavigate }: Props) {
           onKeyDown={(event) => { if (event.key === "Enter") go(); }}
           aria-label={t("browserAddress")}
         />
+        <BrowserDownloads />
       </div>
       {code && <div className="browser-code-row">
         <span>{t("codexLoginCodeLabel")}</span>

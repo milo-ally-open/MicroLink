@@ -57,13 +57,24 @@ export class DownloadManager {
   async open(id: string): Promise<void> {
     const transfer = this.transfers.get(id);
     if (!transfer?.path || transfer.state !== "completed") return;
+    if (!existsSync(transfer.path)) {
+      this.markMissing(transfer);
+      return;
+    }
     const error = await shell.openPath(transfer.path);
-    if (error) throw new Error(error);
+    if (error) this.fail(transfer, error);
   }
 
-  showInFolder(id: string): void {
+  /** Opens the folder containing the file, so the action always has a visible effect. */
+  async showInFolder(id: string): Promise<void> {
     const transfer = this.transfers.get(id);
-    if (transfer?.path && existsSync(transfer.path)) shell.showItemInFolder(transfer.path);
+    if (!transfer?.path) return;
+    if (!existsSync(transfer.path)) {
+      this.markMissing(transfer);
+      return;
+    }
+    const error = await shell.openPath(path.dirname(transfer.path));
+    if (error) this.fail(transfer, error);
   }
 
   clear(): void {
@@ -151,6 +162,20 @@ export class DownloadManager {
       transfer.updatedAt = Date.now();
       this.publish();
     }
+  }
+
+  private markMissing(transfer: Transfer): void {
+    transfer.state = "failed";
+    transfer.error = "文件已被移动或删除";
+    transfer.updatedAt = Date.now();
+    this.publish();
+  }
+
+  private fail(transfer: Transfer, error: string): void {
+    transfer.state = "failed";
+    transfer.error = error;
+    transfer.updatedAt = Date.now();
+    this.publish();
   }
 
   private trim(): void {

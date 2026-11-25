@@ -93,6 +93,7 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 - **Agent 能力清单为空或只读**：清单来自 Harness 当前运行配置和可读取目录；不支持逐项隔离的能力会保持只读，MicroLink 不会为服务端不存在的控制接口伪造开关。
 - **用量不可用**：Codex 5 小时/7 天窗口需要 ChatGPT 账户登录，API Key 登录没有这类 ChatGPT 订阅窗口。DeepSeek 用量面板查询的是 DeepSeek API 账户余额，需要单独保存 API Key；它不读取 Harness 的浏览器登录凭据。
 - **图片预览不显示**：预览通过临时令牌和本地流式读取提供，不会把完整图片 Base64 放入 IPC。确认 Codex 生成图片位于隔离 Home 的 `generated_images/` 中，且图片小于 20 MB。
+- **内嵌浏览器下载失败，或总是存到「文档/MicroLink Downloads」**：下载由主进程用 webview 的会话重新请求后写盘，优先写系统「下载」文件夹。若 MicroLink 以较低完整性级别运行（例如开发沙箱），而「下载」文件夹的完整性标签更高，系统会拒绝写入，界面会退回可写目录并在下载气泡里说明原因。确需写入该目录时，可在受控开发环境执行 `icacls "$env:USERPROFILE\Downloads" /setintegritylevel (OI)(CI)Low`（会降低该目录的写入保护），再重试。
 - **聊天记录或工作区似乎恢复**：检查当前运行实例的数据目录。开发和打包版数据相互独立；若从旧目录迁移，新旧目录都保留，清理旧目录前先确认当前数据库。
 
 ## 构建

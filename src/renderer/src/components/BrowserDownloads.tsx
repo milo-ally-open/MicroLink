@@ -46,9 +46,21 @@ export function BrowserDownloads() {
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
 
   const openBubble = useCallback(() => {
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (!rect) return;
+    const button = buttonRef.current;
+    if (!button || button.offsetParent === null) return;
+    const rect = button.getBoundingClientRect();
     setAnchor({ top: rect.bottom + 4, right: Math.max(8, window.innerWidth - rect.right) });
+  }, []);
+
+  // A hidden browser tab must not keep a portal bubble on screen.
+  useEffect(() => {
+    const button = buttonRef.current;
+    if (!button || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setAnchor(null);
+    });
+    observer.observe(button);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
