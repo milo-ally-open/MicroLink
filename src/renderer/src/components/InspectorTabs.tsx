@@ -1,5 +1,6 @@
 import { Bot, Compass, Globe, Plus, X } from "lucide-react";
 import { useI18n } from "../i18n";
+import { BrowserDownloads } from "./BrowserDownloads";
 
 export interface InspectorTab {
   id: string;
@@ -49,6 +50,7 @@ export function InspectorTabs({ active, tabs, onSelect, onNewTab, badges = {} }:
       <button type="button" className="inspector-tab-new" aria-label={t("newBrowserTab")} title={t("newBrowserTab")} onClick={onNewTab}>
         <Plus size={14} />
       </button>
+      <BrowserDownloads />
     </div>
   );
 }

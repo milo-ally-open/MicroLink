@@ -334,6 +334,29 @@ export interface AgentUpdate {
   permission?: AgentPermissionProfile;
 }
 
+export type DownloadState = "progressing" | "completed" | "failed" | "cancelled";
+
+/** One entry of the in-app browser's download list. */
+export interface DownloadItem {
+  id: string;
+  name: string;
+  url: string;
+  /** Absolute destination; present from the moment the transfer starts. */
+  path?: string;
+  /** Display name of the destination folder, e.g. `Downloads`. */
+  folder: string;
+  receivedBytes: number;
+  totalBytes: number;
+  state: DownloadState;
+  error?: string;
+  /** True when the real Downloads folder was not writable and the file went elsewhere. */
+  fallback: boolean;
+  startedAt: number;
+  updatedAt: number;
+  /** Bytes per second over the last progress interval. */
+  speedBytesPerSecond: number;
+}
+
 export interface DesktopApi {
   loadAppData(): Promise<PersistedAppData | null>;
   saveAppData(data: PersistedAppData): Promise<void>;
@@ -381,6 +404,12 @@ export interface DesktopApi {
   /** Keeps the native window frame (title bar) in step with the shell theme. */
   setTheme(theme: "light" | "dark"): void;
   chooseWorkspaceFolders(): Promise<string[] | null>;
+  listDownloads(): Promise<DownloadItem[]>;
+  cancelDownload(id: string): Promise<void>;
+  openDownload(id: string): Promise<void>;
+  showDownloadInFolder(id: string): Promise<void>;
+  clearDownloads(): Promise<void>;
+  onDownloads(listener: (items: DownloadItem[]) => void): () => void;
   onEvent(listener: (event: AcpEvent) => void): () => void;
   respondPermission(approvalId: string, optionId: string): Promise<void>;
 }

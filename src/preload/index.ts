@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { IPC } from "../shared/ipc";
-import type { AcpEvent, AgentId, AgentUpdate, DesktopApi, HarnessConfiguration, HarnessId, PersistedAppData, PromptRequest, StartAttachmentUploadRequest } from "../shared/types";
+import type { AcpEvent, AgentId, AgentUpdate, DesktopApi, DownloadItem, HarnessConfiguration, HarnessId, PersistedAppData, PromptRequest, StartAttachmentUploadRequest } from "../shared/types";
 
 const api: DesktopApi = {
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
@@ -47,6 +47,16 @@ const api: DesktopApi = {
   },
   chooseWorkspaceFolders: () => ipcRenderer.invoke(IPC.chooseWorkspaceFolders),
   respondPermission: (approvalId: string, optionId: string) => ipcRenderer.invoke(IPC.respondPermission, approvalId, optionId),
+  listDownloads: () => ipcRenderer.invoke(IPC.downloadsList),
+  cancelDownload: (id: string) => ipcRenderer.invoke(IPC.downloadsCancel, id),
+  openDownload: (id: string) => ipcRenderer.invoke(IPC.downloadsOpen, id),
+  showDownloadInFolder: (id: string) => ipcRenderer.invoke(IPC.downloadsShow, id),
+  clearDownloads: () => ipcRenderer.invoke(IPC.downloadsClear),
+  onDownloads: (listener: (items: DownloadItem[]) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: DownloadItem[]) => listener(payload);
+    ipcRenderer.on(IPC.downloadsEvent, handler);
+    return () => ipcRenderer.removeListener(IPC.downloadsEvent, handler);
+  },
   onEvent: (listener: (event: AcpEvent) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: AcpEvent) => listener(payload);
     ipcRenderer.on(IPC.event, handler);

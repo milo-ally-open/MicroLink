@@ -38,5 +38,11 @@ export const IPC = {
   chooseWorkspaceFolders: "workspace:choose-folders",
   respondPermission: "permission:respond",
   setTheme: "window:set-theme",
+  downloadsList: "downloads:list",
+  downloadsCancel: "downloads:cancel",
+  downloadsOpen: "downloads:open",
+  downloadsShow: "downloads:show",
+  downloadsClear: "downloads:clear",
+  downloadsEvent: "downloads:event",
   event: "runtime:event"
 } as const;

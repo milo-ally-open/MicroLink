@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { AcpManager } from "./services/acp/AcpManager";
+import { DownloadManager, registerDownloadHandlers } from "./ipc/downloads";
 import { registerIpcHandlers } from "./ipc/registerHandlers";
 import { sanitizeEventForRenderer } from "./ipc/sanitizeEvent";
 import { IPC } from "../shared/ipc";
@@ -11,6 +12,7 @@ import { IPC } from "../shared/ipc";
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let manager: AcpManager | null = null;
+let downloads: DownloadManager | null = null;
 const generatedImageThumbnailCache = new Map<string, Buffer>();
 let generatedImageThumbnailCacheBytes = 0;
 const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
@@ -95,6 +97,9 @@ function createWindow(): void {
     }
   });
   mainWindow = window;
+  // Webview downloads need an explicit owner: Electron has no download shelf and
+  // its native writer cannot open a file under MicroLink's restricted token.
+  downloads?.attach(window.webContents.session);
   // The in-app browser card is the only webview host. Strip anything that would
   // give a sign-in page Node access, and only allow http(s) pages.
   window.webContents.on("will-attach-webview", (event, webPreferences, params) => {
@@ -105,6 +110,7 @@ function createWindow(): void {
     if (!/^https?:/i.test(params.src)) event.preventDefault();
   });
   window.webContents.on("did-attach-webview", (_event, contents) => {
+    downloads?.attach(contents.session);
     contents.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
     contents.setWindowOpenHandler(({ url }) => {
       if (!/^https?:/i.test(url)) return { action: "deny" };
@@ -222,6 +228,10 @@ app.whenReady().then(async () => {
   });
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
+  downloads = new DownloadManager((items) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
+  });
+  registerDownloadHandlers(downloads);
   registerIpcHandlers(manager);
   createWindow();
   console.info("MicroLink window created.");
