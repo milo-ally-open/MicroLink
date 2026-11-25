@@ -32,14 +32,14 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .app-shell {
   width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
   --sidebar-width: 248px; --inspector-width: 286px;
-  display: grid; grid-template-columns: var(--sidebar-width) 6px minmax(520px, 1fr) 6px var(--inspector-width);
+  display: grid; grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 6px var(--inspector-width);
   background: var(--canvas); animation: app-enter .42s var(--ease) both;
   transition: grid-template-columns .38s var(--ease), filter .26s var(--ease);
 }
-.app-shell.sidebar-open.inspector-open { grid-template-columns: var(--sidebar-width) 6px minmax(520px, 1fr) 6px var(--inspector-width); }
-.app-shell.sidebar-open.inspector-closed { grid-template-columns: var(--sidebar-width) 6px minmax(520px, 1fr) 0 0; }
-.app-shell.sidebar-closed.inspector-open { grid-template-columns: 0 0 minmax(520px, 1fr) 6px var(--inspector-width); }
-.app-shell.sidebar-closed.inspector-closed { grid-template-columns: 0 0 minmax(520px, 1fr) 0 0; }
+.app-shell.sidebar-open.inspector-open { grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 6px var(--inspector-width); }
+.app-shell.sidebar-open.inspector-closed { grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 0 0; }
+.app-shell.sidebar-closed.inspector-open { grid-template-columns: 0 0 minmax(360px, 1fr) 6px var(--inspector-width); }
+.app-shell.sidebar-closed.inspector-closed { grid-template-columns: 0 0 minmax(360px, 1fr) 0 0; }
 .app-shell:has(.panel-resizer:active) { transition: filter .26s var(--ease); }
 .panel-resizer { position: relative; z-index: 4; min-width: 0; cursor: col-resize; touch-action: none; user-select: none; }
 .panel-resizer::after { position: absolute; inset: 0 auto 0 2px; width: 2px; background: transparent; content: ""; transition: background .15s ease; }
@@ -478,6 +478,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .browser-start-mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 6px; color: #8c8c87; border: 1px solid #e3e3df; border-radius: 50%; }
 .browser-start h3 { margin: 0; color: #333330; font-size: 14px; font-weight: 600; }
 .browser-start p { margin: 0; max-width: 320px; color: #8c8c87; font-size: 10px; line-height: 1.6; }
+.inspector-start { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 32px 24px; overflow: auto; background: #fbfbfa; }
+.inspector-start-head { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.inspector-start-mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 4px; color: #8c8c87; background: #fff; border: 1px solid #e3e3df; border-radius: 50%; }
+.inspector-start-head h2 { margin: 0; color: #20201f; font-size: 16px; font-weight: 600; }
+.inspector-start-head p { margin: 0; color: #8a8a85; font-size: 10px; }
+.inspector-start-cards { display: flex; width: min(100%, 420px); flex-direction: column; gap: 9px; }
+.inspector-start-card { display: flex; align-items: center; gap: 11px; padding: 12px 13px; color: #333330; text-align: left; background: #fff; border: 1px solid #e3e3df; border-radius: 10px; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
+.inspector-start-card:hover { background: #f8f8f6; border-color: #b9b9b4; }
+.inspector-start-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: #4a4a46; background: #f4f4f2; border: 1px solid #e3e3df; border-radius: 8px; }
+.inspector-start-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.inspector-start-copy b { font-size: 11px; font-weight: 600; }
+.inspector-start-copy small { color: #8a8a85; font-size: 9px; }
 .trace-rail-heading { display: flex; align-items: center; justify-content: space-between; }
 .trace-rail-heading h2 { margin: 4px 0 0; color: #20201f; font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
 .trace-rail-heading .icon-button { color: #7b7b77; }

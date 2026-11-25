@@ -4,6 +4,7 @@ import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, 
 import { AgentRail } from "./components/AgentRail";
 import { BrowserPanel } from "./components/BrowserPanel";
 import { InspectorTabs } from "./components/InspectorTabs";
+import { InspectorStart } from "./components/InspectorStart";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
@@ -27,6 +28,19 @@ const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
 const HARNESS_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
 
+type InspectorTabKind = "start" | "agents" | "browser";
+interface InspectorTabState {
+  id: string;
+  kind: InspectorTabKind;
+  url?: string;
+  code?: string;
+  login?: { kind: "codex" | "deepseek"; harnessId: HarnessId };
+}
+
+function newInspectorTabId(kind: InspectorTabKind): string {
+  return `${kind}-${crypto.randomUUID()}`;
+}
+
 export function App() {
   const [language, setLanguage] = useState<AppLanguage>("zh-CN");
   return <I18nProvider language={language} setLanguage={setLanguage}><AppContent language={language} /></I18nProvider>;
@@ -49,13 +63,8 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
   const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
   const [harnessSetupOpen, setHarnessSetupOpen] = useState(false);
-  const [browserTabs, setBrowserTabs] = useState<Array<{
-    id: string;
-    url: string;
-    code?: string;
-    login?: { kind: "codex" | "deepseek"; harnessId: HarnessId };
-  }>>(() => [{ id: "browser-home", url: "" }]);
-  const [activeInspectorTab, setActiveInspectorTab] = useState<string>("agents");
+  const [inspectorTabs, setInspectorTabs] = useState<InspectorTabState[]>(() => [{ id: "start-home", kind: "start" }]);
+  const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
   const harnessSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
@@ -67,7 +76,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [sidebarWidth, setSidebarWidth] = useState(() => loadPanelWidth("microlink.sidebar-width", "tongpin.sidebar-width", 248, 200, 420));
-  const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("microlink.inspector-width", "tongpin.inspector-width", 286, 240, 460));
+  const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("microlink.inspector-width", "tongpin.inspector-width", 286, 240, 1200));
   const [toastMessage, setToastMessage] = useState("");
   const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
   const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
@@ -196,14 +205,17 @@ function AppContent({ language }: { language: AppLanguage }) {
   useEffect(() => {
     const fitPanelWidths = () => {
       const viewportWidth = window.innerWidth;
+      // Allow the right inspector to grow to roughly 60% of the window (a
+      // 2:2:6 feel) while the chat column keeps at least 20% / 360px.
+      const chatMin = Math.max(360, Math.round(viewportWidth * 0.2));
       const leftVisible = sidebarOpen && viewportWidth > 760;
       const rightVisible = inspectorOpen && viewportWidth > 980;
       if (leftVisible) {
-        const maxLeft = viewportWidth - (rightVisible ? inspectorWidth + 6 : 0) - 6 - 520;
+        const maxLeft = viewportWidth - (rightVisible ? inspectorWidth + 6 : 0) - 6 - chatMin;
         setSidebarWidth((width) => Math.min(width, Math.max(200, maxLeft)));
       }
       if (rightVisible) {
-        const maxRight = viewportWidth - (leftVisible ? sidebarWidth + 6 : 0) - 6 - 520;
+        const maxRight = viewportWidth - (leftVisible ? sidebarWidth + 6 : 0) - 6 - chatMin;
         setInspectorWidth((width) => Math.min(width, Math.max(240, maxRight)));
       }
     };
@@ -851,18 +863,51 @@ function AppContent({ language }: { language: AppLanguage }) {
     setHarnessSettingsOpen(true);
   }
 
+  /** Adds a tab and brings it to the front. */
+  function addInspectorTab(kind: InspectorTabKind, patch: Partial<InspectorTabState> = {}) {
+    const tab: InspectorTabState = { id: newInspectorTabId(kind), kind, ...patch };
+    setInspectorTabs((current) => [...current, tab]);
+    setActiveInspectorTab(tab.id);
+    setInspectorOpen(true);
+    return tab;
+  }
+
+  function openStartTab() {
+    addInspectorTab("start");
+  }
+
+  function openAgentsTab() {
+    const existing = inspectorTabs.find((tab) => tab.kind === "agents");
+    if (existing) {
+      setActiveInspectorTab(existing.id);
+      setInspectorOpen(true);
+      return;
+    }
+    addInspectorTab("agents");
+  }
+
+  function openBrowserTab() {
+    const blank = inspectorTabs.find((tab) => tab.kind === "browser" && !tab.url && !tab.login);
+    if (blank) {
+      setActiveInspectorTab(blank.id);
+      setInspectorOpen(true);
+      return;
+    }
+    addInspectorTab("browser", { url: "" });
+  }
+
   /** Opens (or reuses) a browser tab for a sign-in page. */
   function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
-    const owner = browserTabs.find((tab) => tab.login?.kind === kind && tab.login.harnessId === harnessId);
-    const target = owner ?? browserTabs.find((tab) => !tab.login && !tab.url);
+    const owner = inspectorTabs.find((tab) => tab.login?.kind === kind && tab.login.harnessId === harnessId);
+    const target = owner ?? inspectorTabs.find((tab) => tab.kind === "browser" && !tab.login && !tab.url);
     if (target) {
-      setBrowserTabs((current) => current.map((tab) => tab.id === target.id
-        ? { ...tab, url, code, login: { kind, harnessId } }
+      setInspectorTabs((current) => current.map((tab) => tab.id === target.id
+        ? { ...tab, kind: "browser", url, code, login: { kind, harnessId } }
         : tab));
       setActiveInspectorTab(target.id);
     } else {
-      const id = `browser-${crypto.randomUUID()}`;
-      setBrowserTabs((current) => [...current, { id, url, code, login: { kind, harnessId } }]);
+      const id = newInspectorTabId("browser");
+      setInspectorTabs((current) => [...current, { id, kind: "browser", url, code, login: { kind, harnessId } }]);
       setActiveInspectorTab(id);
     }
     setHarnessSettingsOpen(false);
@@ -871,20 +916,12 @@ function AppContent({ language }: { language: AppLanguage }) {
     setInspectorOpen(true);
   }
 
-  function newBrowserTab() {
-    const id = `browser-${crypto.randomUUID()}`;
-    setBrowserTabs((current) => [...current, { id, url: "" }]);
-    setActiveInspectorTab(id);
-    setInspectorOpen(true);
-  }
-
-  async function closeBrowserTab(id: string) {
-    const tab = browserTabs.find((candidate) => candidate.id === id);
-    setBrowserTabs((current) => {
-      const next = current.filter((candidate) => candidate.id !== id);
-      return next.length ? next : [{ id: `browser-${crypto.randomUUID()}`, url: "" }];
-    });
-    if (activeInspectorTab === id) setActiveInspectorTab("agents");
+  async function closeInspectorTab(id: string) {
+    const tab = inspectorTabs.find((candidate) => candidate.id === id);
+    const remaining = inspectorTabs.filter((candidate) => candidate.id !== id);
+    const next = remaining.length ? remaining : [{ id: newInspectorTabId("start"), kind: "start" as const }];
+    setInspectorTabs(next);
+    if (activeInspectorTab === id) setActiveInspectorTab(next[next.length - 1].id);
     if (!tab?.login) return;
     try {
       if (tab.login.kind === "codex") await window.microlink.cancelCodexLogin(tab.login.harnessId);
@@ -946,7 +983,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidth}px`, "--inspector-width": `${inspectorWidth}px` } as CSSProperties}>
       <StartupSplash ready={dataHydrated} />
       <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} connectedAgents={readyAgents} profile={displayProfile} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => setProfileOpen(true)} onRecruitMembers={() => setRecruitMembersOpen(true)} />
-      <PanelResizer side="left" value={sidebarWidth} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - 520} />
+      <PanelResizer side="left" value={sidebarWidth} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
 
       <main className="conversation-main">
         <div className="window-controls-row">
@@ -960,32 +997,30 @@ function AppContent({ language }: { language: AppLanguage }) {
         </div>
       </main>
 
-      <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
+      <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
       {inspectorOpen && <div className="inspector-panel">
         <InspectorTabs
           active={activeInspectorTab}
           onSelect={setActiveInspectorTab}
-          onNewTab={newBrowserTab}
-          tabs={[
-            { id: "agents", label: t("agentsTab"), kind: "agents" },
-            ...browserTabs.map((tab) => ({
-              id: tab.id,
-              label: t("browserTab"),
-              kind: "browser" as const,
-              onClose: () => void closeBrowserTab(tab.id)
-            }))
-          ]}
+          onNewTab={openStartTab}
+          tabs={inspectorTabs.map((tab) => ({
+            id: tab.id,
+            kind: tab.kind,
+            label: tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : t("browserTab"),
+            onClose: () => void closeInspectorTab(tab.id)
+          }))}
         />
         <div className="inspector-panel-body">
-          <div className="inspector-pane" hidden={activeInspectorTab !== "agents"}>
-            <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
-          </div>
-          {browserTabs.map((tab) => <div className="inspector-pane" key={tab.id} hidden={activeInspectorTab !== tab.id}>
-            <BrowserPanel
-              url={tab.url}
-              code={tab.code}
-              onNavigate={(url) => setBrowserTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
-            />
+          {inspectorTabs.map((tab) => <div className="inspector-pane" key={tab.id} hidden={activeInspectorTab !== tab.id}>
+            {tab.kind === "start"
+              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} />
+              : tab.kind === "agents"
+                ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
+                : <BrowserPanel
+                  url={tab.url ?? ""}
+                  code={tab.code}
+                  onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
+                />}
           </div>)}
         </div>
       </div>}
@@ -1044,7 +1079,7 @@ function PanelResizer({ side, value, disabled, onResize, availableWidth }: {
   const { t } = useI18n();
   const dragStart = useRef<{ x: number; width: number } | null>(null);
   const min = side === "left" ? 200 : 240;
-  const max = side === "left" ? 420 : 460;
+  const max = side === "left" ? 420 : Math.max(min, availableWidth());
   const clamp = (width: number) => Math.min(max, Math.max(min, Math.min(availableWidth(), width)));
 
   return <div
