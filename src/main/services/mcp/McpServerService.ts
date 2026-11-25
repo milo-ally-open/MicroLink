@@ -2,24 +2,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
-import { z } from "zod";
-import type { AgentId } from "../../../../shared/types";
-
-export interface CommunicationAgent {
-  id: AgentId;
-  name: string;
-  status: string;
-}
-
-export interface AgentCommunicationHandlers {
-  listAgents(roomId: string, sourceAgentId: AgentId): CommunicationAgent[];
-  sendMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string): Promise<{ messageId: string }>;
-  askQuestion(
-    roomId: string,
-    sourceAgentId: AgentId,
-    input: { question: string; options: Array<{ label: string; description?: string }>; allowCustom: boolean }
-  ): Promise<string | null>;
-}
+import type { AgentId } from "../../../shared/types";
+import { McpCommunicationService, DEFAULT_MCP_TOOLS } from "./McpCommunicationService";
+import type { McpQuestionService } from "./McpQuestionService";
+import type { McpAgentHandlers } from "./types";
 
 interface Registration {
   server: McpServer;
@@ -28,7 +14,7 @@ interface Registration {
   agentId: AgentId;
 }
 
-export interface AgentCommunicationRegistration {
+export interface McpAgentRegistration {
   mcpServers: Array<{
     name: string;
     type: "http";
@@ -40,14 +26,20 @@ export interface AgentCommunicationRegistration {
 
 const MAX_REQUEST_BYTES = 1024 * 1024;
 
-/** Hosts a loopback-only, per-ACP-session MCP endpoint for agent collaboration. */
-export class AgentCommunicationServer {
+/**
+ * Hosts the loopback-only MCP endpoint that gives each ACP session its tools:
+ * `list_agents`, `send_message` and `ask_user_question`.
+ */
+export class McpServerService {
   private httpServer: Server | null = null;
   private listening: Promise<void> | null = null;
   private port: number | null = null;
   private readonly registrations = new Map<string, Registration>();
+  private readonly communication: McpCommunicationService;
 
-  constructor(private readonly handlers: AgentCommunicationHandlers) {}
+  constructor(handlers: McpAgentHandlers, private readonly questions: McpQuestionService) {
+    this.communication = new McpCommunicationService(handlers);
+  }
 
   getStatus(): { running: boolean; endpoint: string | null; registrations: Array<{ roomId: string; agentId: AgentId }> } {
     return {
@@ -62,71 +54,19 @@ export class AgentCommunicationServer {
     return `http://127.0.0.1:${this.port}/mcp`;
   }
 
-  async registerAgent(roomId: string, agentId: AgentId, enabledTools: readonly string[] = ["list_agents", "send_message", "ask_user_question"]): Promise<AgentCommunicationRegistration> {
+  async registerAgent(roomId: string, agentId: AgentId, enabledTools: readonly string[] = DEFAULT_MCP_TOOLS): Promise<McpAgentRegistration> {
     if (!enabledTools.length) return { mcpServers: [], dispose: () => undefined };
     await this.ensureListening();
     const token = randomBytes(32).toString("hex");
-    const server = new McpServer({ name: "microlink-agent-communication", version: "1.0.0" });
+    const server = new McpServer({ name: "microlink-mcp", version: "1.0.0" });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       enableJsonResponse: true,
       keepAliveMs: 0
     });
 
-    if (enabledTools.includes("list_agents")) server.registerTool("list_agents", {
-      description: "列出当前MicroLink会话中已配置的其他 Agent，以及它们的连接状态。离线 Agent 也可以按需启动。",
-      inputSchema: z.object({})
-    }, async () => ({
-      content: [{ type: "text" as const, text: JSON.stringify(this.handlers.listAgents(roomId, agentId)) }]
-    }));
-
-    if (enabledTools.includes("send_message")) server.registerTool("send_message", {
-      description: "向当前MicroLink会话中的另一位已配置 Agent 发送协作消息。对方离线时会按需启动，忙碌时消息会排队；对方的回复会进入共享聊天记录。协作转发最多四跳，请避免循环转发。",
-      inputSchema: {
-        target_agent_id: z.string().min(1).max(80),
-        message: z.string().trim().min(1).max(20_000)
-      }
-    }, async ({ target_agent_id, message }) => {
-      try {
-        const result = await this.handlers.sendMessage(roomId, agentId, target_agent_id, message);
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify({ ...result, status: "queued", note: "消息已加入目标 Agent 会话；其回复将显示在共享聊天记录中。" }) }]
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }]
-        };
-      }
-    });
-
-    if (enabledTools.includes("ask_user_question")) server.registerTool("ask_user_question", {
-      description: "向当前用户提问并等待回答。需要用户做选择或补充信息时使用；用户回答后工具才返回，因此可以停下来等待，不会让用户错过问题。options 提供选项；allow_custom 为 true 时用户也可以自己输入。",
-      inputSchema: {
-        question: z.string().trim().min(1).max(2000),
-        options: z.array(z.object({
-          label: z.string().trim().min(1).max(200),
-          description: z.string().trim().max(500).optional()
-        })).max(8).optional(),
-        allow_custom: z.boolean().optional()
-      }
-    }, async ({ question, options, allow_custom }) => {
-      try {
-        const answer = await this.handlers.askQuestion(roomId, agentId, {
-          question,
-          options: options ?? [],
-          allowCustom: allow_custom !== false
-        });
-        return {
-          content: [{ type: "text" as const, text: answer === null ? "用户跳过了这个问题。" : answer }]
-        };
-      } catch (error) {
-        return {
-          isError: true,
-          content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }]
-        };
-      }
-    });
+    this.communication.registerTools(server, roomId, agentId, enabledTools);
+    this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"));
 
     try {
       await server.connect(transport);

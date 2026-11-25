@@ -12,7 +12,6 @@ import type { Conversation, ChatMessage, UserProfile } from "../model";
 import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreeting } from "../greetings";
 import { AgentAvatar, UserAvatar } from "./AgentAvatar";
-import { AgentBrandLogo } from "./AgentBrandLogo";
 import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform } from "./MarkdownMedia";
 import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
@@ -103,7 +102,8 @@ export function MessageList({ conversation, agents, userProfile, onToast, traili
 function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void }) {
   const { t } = useI18n();
   if (message.kind === "system") {
-    return <div className="system-message"><span className="system-line" />{message.agentId && <VendorMark agentId={message.agentId} agents={agents} />}<span className="system-message-text">{message.text}</span><span className="system-line" /></div>;
+    const agent = message.agentId ? agents.find((item) => item.id === message.agentId) : undefined;
+    return <div className="system-message"><span className="system-line" />{agent && <AgentAvatar agent={agent} className="system-avatar" />}<span className="system-message-text">{message.text}</span><span className="system-line" /></div>;
   }
 
   if (message.kind === "activity") {
@@ -258,10 +258,6 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
   );
 }
 
-function VendorMark({ agentId, agents, className = "message-vendor-mark" }: { agentId: string; agents: AgentConfiguration[]; className?: string }) {
-  const agent = agents.find((candidate) => candidate.id === agentId);
-  return <span className={className} title={agent?.harnessName ?? agentId}><AgentBrandLogo harnessId={agent?.harnessId ?? "generic"} name={agent?.harnessName} /></span>;
-}
 
 function CopyButton({ text, onToast, className, idleTitle, copiedTitle, successToast }: {
   text: string;

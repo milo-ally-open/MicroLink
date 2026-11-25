@@ -14,8 +14,9 @@ import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from
 import { resolveHarnessDshHome, resolveUserDshHome } from "./dsh/dshHome";
 import { AcpConnection } from "./common/AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
-import { AgentCommunicationServer, type CommunicationAgent } from "./common/AgentCommunicationServer";
-import { QuestionService } from "./common/QuestionService";
+import { McpServerService } from "../mcp/McpServerService";
+import { McpQuestionService } from "../mcp/McpQuestionService";
+import type { McpAgentInfo } from "../mcp/types";
 import {
   agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, harnessSignature, isAgentId, isCodexReasoningEffort,
   isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessConfiguration, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
@@ -97,8 +98,8 @@ export class AcpManager {
   private readonly relayQueues = new Map<string, RelayMessage[]>();
   private readonly relayWorkers = new Set<string>();
   private readonly relayDepths = new Map<string, number>();
-  private readonly communication: AgentCommunicationServer;
-  private readonly questions: QuestionService;
+  private readonly communication: McpServerService;
+  private readonly questions: McpQuestionService;
   private readonly authentication = new AgentAuthenticationManager();
   private readonly usage: HarnessUsageService;
 
@@ -134,12 +135,11 @@ export class AcpManager {
     const initialWorkspace = app.isPackaged ? app.getPath("documents") : this.appRoot;
     this.workspace = new WorkspaceService(initialWorkspace);
     this.permissions = new PermissionService(emit);
-    this.questions = new QuestionService(emit);
-    this.communication = new AgentCommunicationServer({
+    this.questions = new McpQuestionService(emit);
+    this.communication = new McpServerService({
       listAgents: (roomId, sourceAgentId) => this.listCommunicationAgents(roomId, sourceAgentId),
-      sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message),
-      askQuestion: (roomId, sourceAgentId, input) => this.questions.ask({ roomId, agentId: sourceAgentId, ...input })
-    });
+      sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message)
+    }, this.questions);
     this.images = new ImagePreviews({
       generatedImagesRoot: path.join(this.codexHomePath, "generated_images"),
       workspaceRoots: () => this.workspaceRoots()
@@ -943,7 +943,7 @@ export class AcpManager {
     }, this.workspace.path);
   }
 
-  private listCommunicationAgents(roomId: string, sourceAgentId: AgentId): CommunicationAgent[] {
+  private listCommunicationAgents(roomId: string, sourceAgentId: AgentId): McpAgentInfo[] {
     const participants = this.roomParticipants.get(roomId);
     if (!participants) return [];
     return [...participants]

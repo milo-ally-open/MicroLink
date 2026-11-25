@@ -7,7 +7,7 @@ import { declareSessionScope, type DeclaredSessionScope } from "../../../../shar
 import { PermissionService } from "../../PermissionService";
 import { WorkspaceService } from "../../WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
-import { AgentCommunicationServer, type AgentCommunicationRegistration } from "./AgentCommunicationServer";
+import { McpServerService, type McpAgentRegistration } from "../../mcp/McpServerService";
 import { resolveAgentPrompt } from "./agentPrompts";
 
 const CLIENT_INFO = { name: "microlink", title: "MicroLink", version: "0.2.0" };
@@ -53,7 +53,7 @@ export class AcpConnection {
   private busy = false;
   private closed = false;
   private intentionalClose = false;
-  private communicationRegistration: AgentCommunicationRegistration | null = null;
+  private communicationRegistration: McpAgentRegistration | null = null;
   private authMethods: Array<Record<string, any>> = [];
   private agentCapabilities: Record<string, any> = {};
   private declaredScope: DeclaredSessionScope = { cwd: "", additionalDirectories: [], undeclaredDirectories: [] };
@@ -71,7 +71,7 @@ export class AcpConnection {
     private readonly launch: LaunchCommand,
     private readonly workspace: WorkspaceService,
     private readonly permissions: PermissionService,
-    private readonly communication: AgentCommunicationServer,
+    private readonly communication: McpServerService,
     private readonly emit: (event: AcpEvent) => void,
     private readonly environment: NodeJS.ProcessEnv
   ) {
