@@ -1,24 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Copy, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, RotateCw } from "lucide-react";
 import { useI18n } from "../i18n";
 
 interface Props {
   url: string;
-  title: string;
-  /** One-time device code shown next to the page (Codex sign-in). */
+  /** One-time device code shown above the page (Codex sign-in). */
   code?: string;
-  onClose: () => void;
 }
 
 const CHROME_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const WebView = "webview" as unknown as React.ElementType;
 
 /**
- * The in-app browser card in the right inspector. Sign-in pages load here so
- * every click produces a visible window inside MicroLink, with an address bar
- * and back/forward/reload for the pages that redirect during OAuth.
+ * The full-height browser tab of the right inspector. Sign-in pages load here
+ * so every click produces a visible page inside MicroLink, with an address bar
+ * and back/forward/reload for the redirects an OAuth flow performs.
  */
-export function BrowserPanel({ url, title, code, onClose }: Props) {
+export function BrowserPanel({ url, code }: Props) {
   const { t } = useI18n();
   const viewRef = useRef<any>(null);
   const [address, setAddress] = useState(url);
@@ -51,25 +49,11 @@ export function BrowserPanel({ url, title, code, onClose }: Props) {
   };
 
   return (
-    <section className="browser-card" aria-label={title}>
-      <header className="browser-card-header">
-        <span className="browser-card-title">{title}</span>
-        {code && <div className="browser-code">
-          <span>{t("codexLoginCodeLabel")}</span>
-          <code>{code}</code>
-          <button type="button" className="secondary-button" onClick={() => {
-            void navigator.clipboard.writeText(code).then(() => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1600);
-            }).catch(() => undefined);
-          }}>{copied ? t("copiedLoginCode") : <><Copy size={11} />{t("copyLoginCode")}</>}</button>
-        </div>}
-        <button type="button" className="icon-button browser-card-close" onClick={onClose} aria-label={t("close")}><X size={15} /></button>
-      </header>
+    <div className="browser-panel">
       <div className="browser-toolbar">
-        <button type="button" aria-label={t("browserBack")} onClick={() => { try { viewRef.current?.goBack(); } catch { /* not ready */ } }}><ArrowLeft size={14} /></button>
-        <button type="button" aria-label={t("browserForward")} onClick={() => { try { viewRef.current?.goForward(); } catch { /* not ready */ } }}><ArrowRight size={14} /></button>
-        <button type="button" aria-label={t("browserReload")} onClick={() => { try { viewRef.current?.reload(); } catch { /* not ready */ } }}><RotateCw size={13} /></button>
+        <button type="button" aria-label={t("browserBack")} title={t("browserBack")} onClick={() => { try { viewRef.current?.goBack(); } catch { /* not ready */ } }}><ArrowLeft size={14} /></button>
+        <button type="button" aria-label={t("browserForward")} title={t("browserForward")} onClick={() => { try { viewRef.current?.goForward(); } catch { /* not ready */ } }}><ArrowRight size={14} /></button>
+        <button type="button" aria-label={t("browserReload")} title={t("browserReload")} onClick={() => { try { viewRef.current?.reload(); } catch { /* not ready */ } }}><RotateCw size={13} /></button>
         <input
           value={address}
           spellCheck={false}
@@ -78,6 +62,16 @@ export function BrowserPanel({ url, title, code, onClose }: Props) {
           aria-label={t("browserAddress")}
         />
       </div>
+      {code && <div className="browser-code-row">
+        <span>{t("codexLoginCodeLabel")}</span>
+        <code>{code}</code>
+        <button type="button" className="secondary-button" onClick={() => {
+          void navigator.clipboard.writeText(code).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1600);
+          }).catch(() => undefined);
+        }}>{copied ? t("copiedLoginCode") : <><Copy size={11} />{t("copyLoginCode")}</>}</button>
+      </div>}
       <WebView
         key={url}
         ref={viewRef}
@@ -86,6 +80,6 @@ export function BrowserPanel({ url, title, code, onClose }: Props) {
         useragent={CHROME_USER_AGENT}
         allowpopups="true"
       />
-    </section>
+    </div>
   );
 }

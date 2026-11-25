@@ -25,7 +25,7 @@ npm run dev
 1. 左下角个人资料中设置名字和头像；名字会进入发给 Agent 的提示词。可在个人资料里切换简体中文、日语或英语。
 2. 创建工作空间并关联一个或多个本地文件夹。第一个文件夹是 Agent 会话工作目录，其余文件夹也会加入允许访问范围。
 3. 在 Agent 配置中管理 Harness 下的成员实例：模型、推理档位、提示词、头像和 Tools、MCP、Skills、Plugins。Harness 的启动命令与连通测试在同一入口的「连接配置」中完成。
-4. Codex 首次使用时，在 Harness 的「连接配置」里点「登录 Codex」：右侧成员列表下方会打开应用内浏览器卡片，标题旁显示一次性代码并加载 `auth.openai.com`，在卡片里输入代码完成授权；回到应用刷新模型列表即可。每次点击都会重新发起登录，已登录时也不会静默跳过。登录状态属于该 Harness 的 Codex 主目录，名下所有 Agent 共用，不需要为每个 Agent 分别登录。开发版 Codex Home 位于 `.dev-microlink-data/codex-home/`。
+4. Codex 首次使用时，在 Harness 的「连接配置」里点「登录 Codex」：右侧检查器会切到「浏览器」标签页，标签栏显示一次性代码并加载 `auth.openai.com`，在页面里输入代码完成授权；回到应用刷新模型列表即可。每次点击都会重新发起登录，已登录时也不会静默跳过。登录状态属于该 Harness 的 Codex 主目录，名下所有 Agent 共用，不需要为每个 Agent 分别登录。开发版 Codex Home 位于 `.dev-microlink-data/codex-home/`。
 5. DeepSeek Harness 使用其 `acp` profile。DeepSeek 登录由 dsh 自己的网页完成：在 Harness 的「连接配置」点「登录 DeepSeek」，登录状态写入该 Harness 的 `dsh-home/`，与桌面版的 `~/.dsh` 相互独立。
 6. 在工作空间成员列表里选择该会话要参与的 Agent。Agent 在首次收到消息时按需启动。
 
@@ -37,8 +37,8 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 - 测试会真实启动一次服务并完成 ACP 握手（`initialize` + `session/new`），但不会发送消息、不会写入文件，也不消耗模型额度。成功时显示服务名与版本、协议、实际使用的可执行文件、模型与推理档位、能力清单和耗时；失败时显示原因、下一步和服务自己的错误输出。
 - 失败类型：PATH 中找不到命令、没有执行权限、进程启动后退出、协议版本不是 ACP v1、握手报错、能连接但无法创建会话、20 秒内未完成。按提示修改命令、路径或用该服务自己的方式登录后重测。
 - 结果会随 Harness 保存为「已验证 / 验证失败 + 时间」。它只是上次测试的快照，服务被卸载或账户失效后不会自动变化。修改命令、参数、工作目录、环境变量或能力类型后，旧结果自动作废，需要重新测试。
-- Codex 的登录同样在「连接配置」中：点「登录 Codex」每次都会新建一次设备码登录，右侧成员列表下方会打开一个应用内浏览器卡片，卡片里显示一次性代码并加载 `auth.openai.com`；在卡片里输入代码完成授权。不会因为已经登录而静默跳过。登录状态保存在该 Harness 的 Codex 主目录，名下所有 Agent 共用。
-- DeepSeek 登录也在这里：点「登录 DeepSeek」后，MicroLink 会临时用同一个 Harness 启动 dsh 的 `web` profile（只监听 `127.0.0.1`），并在右侧的浏览器卡片中打开该 Harness 自己的登录页。登录完成后凭据写入该 Harness 的 `dsh-home/.credentials.yaml`，名下所有 Agent 共用；关闭卡片会停止临时服务，10 分钟后也会自动关闭。ACP profile 本身没有登录方式（`authenticate` 直接返回成功），所以登录必须经过 dsh 的网页，而不是 ACP。
+- Codex 的登录同样在「连接配置」中：点「登录 Codex」每次都会新建一次设备码登录，右侧检查器会切到「浏览器」标签页，标签栏显示一次性代码并加载 `auth.openai.com`；在页面里输入代码完成授权。不会因为已经登录而静默跳过。登录状态保存在该 Harness 的 Codex 主目录，名下所有 Agent 共用。
+- DeepSeek 登录也在这里：点「登录 DeepSeek」后，MicroLink 会临时用同一个 Harness 启动 dsh 的 `web` profile（只监听 `127.0.0.1`），右侧检查器切到「浏览器」标签页并加载该 Harness 自己的登录页。登录完成后凭据写入该 Harness 的 `dsh-home/.credentials.yaml`，名下所有 Agent 共用；关闭该标签页会停止临时服务，10 分钟后也会自动关闭。ACP profile 本身没有登录方式（`authenticate` 直接返回成功），所以登录必须经过 dsh 的网页，而不是 ACP。
 - 平时可在「智能体配置」里点某个 Harness 的齿轮，或点「添加 Harness」打开全局的 Harness 设置：测试连接、编辑、删除（仍有 Agent 使用时会被拒绝）和新增自定义 ACP 服务。新增 Harness 保存后再为它添加 Agent。
 - 「测试连接」使用与正式会话相同的环境，包括 `CODEX_HOME`、`DSH_HOME` 和 `DSH_PERMISSION_MODE`；草稿配置按新 Agent 的默认值构造。因此测试通过与正式启动的可信度一致。
 
@@ -56,7 +56,7 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 
 1. 新建工作空间并关联文件夹，创建会话；关闭再启动后确认工作空间和会话仍在。
 2. 打开 Agent 配置，修改模型或推理档位并保存；确认对应 Harness 的模型列表和档位状态加载正常。
-3. 用 Codex 登录，确认右侧浏览器卡片打开 `auth.openai.com`、显示一次性代码，并能完成授权。
+3. 用 Codex 登录，确认右侧「浏览器」标签页打开 `auth.openai.com`、显示一次性代码，并能完成授权。
 4. 给单个 Agent 发普通文本，检查回复和 Harness 品牌标识。
 5. 在工作空间里更改参与者，再发消息；确认未选中的成员不参与新会话。
 6. 输入 `/harness`、`/agents`、`/communicate`，确认信息面板和可用操作都能响应。
@@ -88,7 +88,7 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 
 - **DeepSeek 提示 Node 不兼容**：确认兼容 Node 在用户 PATH 中，重新打开终端，检查启动日志中的实际版本。
 - **窗口没有出现或开发启动失败**：从 PowerShell 运行 `npm run dev` 并检查首个错误。Renderer 加载错误、服务启动错误会写到终端。
-- **Codex 登录卡片空白或停留在安全验证页**：确认右侧浏览器卡片已打开且网络可达 `auth.openai.com`；卡片使用独立的登录会话，可在卡片里刷新。若页面被安全策略拦截，请在卡片里重试或稍后再试。
+- **Codex 登录页空白或停留在安全验证页**：确认右侧「浏览器」标签页已打开且网络可达 `auth.openai.com`；该标签页使用独立的登录会话，可在页面里刷新。若页面被安全策略拦截，请稍后再试。
 - **模型列表为空**：确认相应 Harness 可启动、账户状态有效，然后在该 Harness 的模型设置中刷新列表。手动填写模型 ID 仅适用于服务端接受该 ID 的情况。
 - **Agent 能力清单为空或只读**：清单来自 Harness 当前运行配置和可读取目录；不支持逐项隔离的能力会保持只读，MicroLink 不会为服务端不存在的控制接口伪造开关。
 - **用量不可用**：Codex 5 小时/7 天窗口需要 ChatGPT 账户登录，API Key 登录没有这类 ChatGPT 订阅窗口。DeepSeek 用量面板查询的是 DeepSeek API 账户余额，需要单独保存 API Key；它不读取 Harness 的浏览器登录凭据。

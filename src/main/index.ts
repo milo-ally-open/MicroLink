@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, protocol, shell } from "electron";
+import { app, BrowserWindow, Menu, nativeTheme, protocol, shell } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -219,6 +219,10 @@ function createWindow(): void {
 Menu.setApplicationMenu(null);
 
 app.whenReady().then(async () => {
+  // The shell's light/dark theme is a CSS inversion, not a native theme. Keep
+  // embedded pages in light mode so the shell's inversion renders them
+  // consistently instead of inverting an already-dark page.
+  nativeTheme.themeSource = "light";
   console.info("MicroLink Electron main ready.");
   protocol.handle("microlink-image", async (request) => {
     try {

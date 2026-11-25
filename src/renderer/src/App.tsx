@@ -3,6 +3,7 @@ import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessConfiguration, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
 import { AgentRail } from "./components/AgentRail";
 import { BrowserPanel } from "./components/BrowserPanel";
+import { InspectorTabs } from "./components/InspectorTabs";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
@@ -49,6 +50,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
   const [harnessSetupOpen, setHarnessSetupOpen] = useState(false);
   const [loginBrowser, setLoginBrowser] = useState<{ url: string; kind: "codex" | "deepseek"; harnessId: HarnessId; code?: string } | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<"members" | "browser">("members");
   const harnessSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
@@ -844,9 +846,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     setHarnessSettingsOpen(true);
   }
 
-  /** Shows the in-app browser card for a sign-in page. */
+  /** Shows the in-app browser tab for a sign-in page. */
   function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
     setLoginBrowser({ url, kind, harnessId, ...(code ? { code } : {}) });
+    setInspectorTab("browser");
     setHarnessSettingsOpen(false);
     setHarnessSetupOpen(false);
     setRecruitMembersOpen(false);
@@ -856,6 +859,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   async function closeLoginBrowser() {
     const current = loginBrowser;
     setLoginBrowser(null);
+    setInspectorTab("members");
     if (!current) return;
     try {
       if (current.kind === "codex") await window.microlink.cancelCodexLogin(current.harnessId);
@@ -932,14 +936,23 @@ function AppContent({ language }: { language: AppLanguage }) {
       </main>
 
       <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
-      {inspectorOpen && <div className="inspector-stack">
-        <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
-        {loginBrowser && <BrowserPanel
-          url={loginBrowser.url}
-          title={loginBrowser.kind === "codex" ? t("loginCodex") : t("deepseekLogin")}
-          code={loginBrowser.code}
-          onClose={() => void closeLoginBrowser()}
-        />}
+      {inspectorOpen && <div className="inspector-panel">
+        <InspectorTabs
+          active={loginBrowser ? inspectorTab : "members"}
+          onSelect={(id) => setInspectorTab(id === "browser" ? "browser" : "members")}
+          tabs={[
+            { id: "members", label: t("membersTab") },
+            ...(loginBrowser ? [{ id: "browser", label: t("browserTab"), onClose: () => void closeLoginBrowser() }] : [])
+          ]}
+        />
+        <div className="inspector-panel-body">
+          <div className="inspector-pane" hidden={loginBrowser ? inspectorTab !== "members" : false}>
+            <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
+          </div>
+          {loginBrowser && <div className="inspector-pane" hidden={inspectorTab !== "browser"}>
+            <BrowserPanel url={loginBrowser.url} code={loginBrowser.code} />
+          </div>}
+        </div>
       </div>}
 
       <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} onAddHarness={() => { setRecruitMembersOpen(false); openHarnessSettings(null); }} />
