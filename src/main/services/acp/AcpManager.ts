@@ -1,8 +1,7 @@
 import { app, ClipboardItem, clipboard } from "electron";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, realpath, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, realpath, stat, writeFile, copyFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import sharp from "sharp";
@@ -14,6 +13,7 @@ import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
 import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
 import { buildLaunchCommand, buildLaunchEnvironment, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
+import { resolveHarnessDshHome, resolveUserDshHome } from "../../utils/dshHome";
 import { AcpConnection } from "./AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./AgentAuthenticationManager";
 import {
@@ -121,6 +121,7 @@ export class AcpManager {
   private readonly adapterRoot: string;
   private readonly deepseekPatchTemplatePath: string;
   private readonly deepseekCapabilityPolicyPath: string;
+  private readonly defaultDshHomePath: string;
   private readonly harnesses = new Map<HarnessId, HarnessConfiguration>();
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
   private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
@@ -154,6 +155,7 @@ export class AcpManager {
     this.deepseekCapabilityPolicyPath = app.isPackaged
       ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
       : path.join(this.appRoot, "src", "main", "services", "acp", "dsh-agent-capability-policy.mjs");
+    this.defaultDshHomePath = path.join(userDataPath, "dsh-home");
     this.runtime = findNodeRuntime();
     this.usage = new HarnessUsageService({
       userDataPath,
@@ -206,8 +208,46 @@ export class AcpManager {
       this.agentSettings.clear();
       this.restoreAgents(legacyAgents);
     }
+    await this.prepareDeepSeekHome();
     await this.saveSettings();
     await this.writeDeepSeekModelPatches();
+  }
+
+  /** The first Harness that uses MicroLink's DeepSeek capability profile. */
+  private deepseekHarness(): HarnessConfiguration | undefined {
+    return [...this.harnesses.values()].find((harness) => capabilityProfileOf(harness.capabilityProfile) === "deepseek");
+  }
+
+  /**
+   * Keeps MicroLink's dsh state inside its own data directory, mirroring
+   * CODEX_HOME. The user's account token is copied once because dsh has no
+   * interactive login in this version, and the harness rewrites the file
+   * atomically, so linking to the original would fail on the next write.
+   */
+  private async prepareDeepSeekHome(): Promise<void> {
+    const harness = this.deepseekHarness();
+    if (!harness) return;
+    const dshHome = resolveHarnessDshHome(harness, this.userDataPath);
+    try {
+      await mkdir(dshHome, { recursive: true });
+    } catch (error) {
+      console.warn("Could not create the DeepSeek Harness data directory:", error);
+      return;
+    }
+    if (dshHome !== this.defaultDshHomePath) return;
+    const target = path.join(dshHome, ".credentials.yaml");
+    if (existsSync(target)) return;
+    const source = path.join(resolveUserDshHome(), ".credentials.yaml");
+    if (!existsSync(source)) {
+      console.info("DeepSeek Harness has no account credentials to import; the user has to sign in with the Harness once.");
+      return;
+    }
+    try {
+      await copyFile(source, target);
+      console.info("Imported DeepSeek Harness credentials into the MicroLink data directory.");
+    } catch (error) {
+      console.warn("Could not import DeepSeek Harness credentials:", error);
+    }
   }
 
   private restoreAgents(entries: unknown[]): void {
@@ -378,7 +418,8 @@ export class AcpManager {
     const codexMcpServers = usesCodex ? await this.readCodexMcpServerNames() : [];
     let deepseekPlugins: string[] = [];
     if (usesDeepSeek) {
-      const dshHome = process.env.DSH_HOME || path.join(homedir(), ".dsh");
+      const deepseekHarness = this.deepseekHarness();
+      const dshHome = deepseekHarness ? resolveHarnessDshHome(deepseekHarness, this.userDataPath) : resolveUserDshHome();
       try {
         const manifest = JSON.parse(await readFile(path.join(dshHome, "profiles", "acp", "package.json"), "utf8")) as {
           dsh?: { profile?: { bundles?: unknown } };
@@ -943,6 +984,12 @@ export class AcpManager {
       environment.TEMP = environment.TEMP || this.codexTempPath;
       environment.TMP = environment.TMP || this.codexTempPath;
       environment.TMPDIR = environment.TMPDIR || this.codexTempPath;
+    }
+    if (profile === "deepseek") {
+      // Mirrors CODEX_HOME: dsh must own its profiles, sessions and storages, so
+      // it never writes into the user's shared ~/.dsh while running under MicroLink.
+      const configured = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === "DSH_HOME")?.[1]?.trim();
+      environment.DSH_HOME = configured || this.defaultDshHomePath;
     }
     const model = agent.model.trim();
     const reasoningEffort = agent.reasoningEffort ?? "";

@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,6 +20,7 @@ const tsc = path.join(root, "node_modules", "typescript", "bin", "tsc");
 execFileSync(process.execPath, [
   tsc,
   "src/main/utils/launchCommand.ts",
+  "src/main/utils/dshHome.ts",
   "src/main/services/acp/HarnessRegistry.ts",
   "--outDir", outDir,
   "--module", "commonjs",
@@ -36,6 +38,7 @@ writeFileSync(path.join(outDir, "package.json"), '{"type":"commonjs"}');
 
 const require = createRequire(import.meta.url);
 const launch = require(path.join(outDir, "main", "utils", "launchCommand.js"));
+const dshHome = require(path.join(outDir, "main", "utils", "dshHome.js"));
 const registry = require(path.join(outDir, "main", "services", "acp", "HarnessRegistry.js"));
 
 const checks = [];
@@ -137,6 +140,26 @@ check("duplicate agent ids collapse to the first row", () => {
   ], seeds, seeds.map((harness) => registry.agentTemplateForHarness(harness)));
   assert.equal(restored.length, 1);
   assert.equal(restored[0].name, "First");
+});
+
+// --- DeepSeek Harness home isolation ---------------------------------------
+
+check("the DSH home defaults inside MicroLink's data directory", () => {
+  const harness = registry.normalizeHarnessConfiguration({ id: "deepseek", name: "DeepSeek Harness", command: "dsh", capabilityProfile: "deepseek" });
+  assert.equal(dshHome.resolveHarnessDshHome(harness, "C:\\data"), path.join("C:\\data", "dsh-home"));
+});
+
+check("a Harness DSH_HOME overrides the default and blank values are ignored", () => {
+  const harness = registry.normalizeHarnessConfiguration({ id: "deepseek", name: "DeepSeek Harness", command: "dsh", capabilityProfile: "deepseek" });
+  assert.equal(dshHome.resolveHarnessDshHome({ ...harness, env: { DSH_HOME: "D:\\custom" } }, "C:\\data"), "D:\\custom");
+  assert.equal(dshHome.resolveHarnessDshHome({ ...harness, env: { DSH_HOME: "   " } }, "C:\\data"), path.join("C:\\data", "dsh-home"));
+  assert.equal(dshHome.resolveHarnessDshHome(undefined, "C:\\data"), path.join("C:\\data", "dsh-home"));
+});
+
+check("the user's dsh home still honors DSH_HOME", () => {
+  assert.equal(dshHome.resolveUserDshHome({ DSH_HOME: "D:\\custom" }), "D:\\custom");
+  assert.equal(dshHome.resolveUserDshHome({ DSH_HOME: " " }), path.join(homedir(), ".dsh"));
+  assert.equal(dshHome.resolveUserDshHome({}), path.join(homedir(), ".dsh"));
 });
 
 // --- External launch resolution --------------------------------------------

@@ -49,7 +49,7 @@ npm run package:win
 
 - 开发数据默认放在项目根目录 `.dev-microlink-data/`；可用 `MICROLINK_DEV_USER_DATA` 指定其他目录。
 - 打包版应用数据放在系统用户数据目录下的 `MicroLink/`。主要应用状态保存在 `microlink.sqlite3`。
-- Codex 的隔离 Home、登录资料和运行时缓存保存在应用数据目录；DeepSeek Harness 账户状态由 Harness 自己管理。
+- Codex 的隔离 Home、登录资料和运行时缓存保存在应用数据目录；DeepSeek Harness 的运行数据也隔离在同级 `dsh-home/`，账户凭据首次启动从 `~/.dsh` 复制一次，之后由 dsh 自己维护。
 - 用量不会存入数据库或保留历史。Codex 用量读取 Codex App Server 的账户限额；DeepSeek 余额使用用户单独提供的 DeepSeek API Key 查询官方余额接口，并通过系统安全存储加密。它不复用 DeepSeek Harness 浏览器登录。
 - 消息附件放在关联工作区的 `.microlink/attachments/`，不随应用数据库备份或重置自动删除。
 - 旧开发目录和旧版数据库会按运行手册中的迁移流程复制保留。迁移确认无误前不要手动删除旧数据。

@@ -56,13 +56,15 @@ npm run dev
 
 ## 持久化位置与重置
 
-开发版默认数据位于项目根目录 `.dev-microlink-data/`，打包版位于系统用户数据目录下 `MicroLink/`。应用主状态（工作空间、会话、消息、用户资料、语言、Harness/Agent 设置）保存在 `microlink.sqlite3`。`codex-home/`、认证资料、运行时缓存等不适合放入关系表的数据继续保存在同一 user data 目录内。工作区附件存放在工作区 `.microlink/attachments/`。
+开发版默认数据位于项目根目录 `.dev-microlink-data/`，打包版位于系统用户数据目录下 `MicroLink/`。应用主状态（工作空间、会话、消息、用户资料、语言、Harness/Agent 设置）保存在 `microlink.sqlite3`。`codex-home/`、`dsh-home/`、认证资料、运行时缓存等不适合放入关系表的数据继续保存在同一 user data 目录内。工作区附件存放在工作区 `.microlink/attachments/`。
+
+`dsh-home/` 是 MicroLink 自己的 DeepSeek Harness 数据目录，通过 `DSH_HOME` 与桌面版的 `%USERPROFILE%\.dsh` 分开，因此两边的 profile、会话和缓存互不影响。首次启动时，`~/.dsh/.credentials.yaml` 会被复制一次到 `dsh-home/`；之后由 MicroLink 的 dsh 自己维护。如果 DeepSeek 账户刷新会轮换令牌，桌面版与 MicroLink 可能需要各自重新登录——重新登录请使用其中一个客户端完成，再把新的 `.credentials.yaml` 复制到 `dsh-home/`。
 
 要将开发版恢复为首次启动状态：
 
 1. 关闭 MicroLink，并等待 `npm run dev` 退出。
 2. 备份后删除 `.dev-microlink-data/`。
-3. 再次运行 `npm run dev`。工作区、会话和应用配置会重新初始化，隔离的 Codex Home 需要重新登录。
+3. 再次运行 `npm run dev`。工作区、会话和应用配置会重新初始化，隔离的 Codex Home 需要重新登录；`dsh-home/` 会被重建，DeepSeek Harness 凭据会从 `~/.dsh` 重新复制一次。
 
 不要删除 `%USERPROFILE%\.codex`、DeepSeek Harness 用户配置、工作区文件夹或源代码来重置开发版。附件不会因清理 MicroLink 数据目录而自动删除。
 

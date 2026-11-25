@@ -26,7 +26,8 @@ React renderer
 | 工作空间、会话、消息、个人资料、界面语言 | `microlink.sqlite3` | SQLite 数据库位于应用 user data 目录 |
 | Harness 配置、Agent、模型、推理档位、提示词和能力选择 | SQLite 的 `acp_agent_settings` | 存储版本化 JSON（`version: 2` 的 `harnesses` + `agents`）；首次启动可从旧 `settings.json` 或旧数组格式迁移 |
 | Codex 登录与隔离配置 | 应用数据目录下的 `codex-home/` | 与用户全局 Codex Home 分离 |
-| DeepSeek Harness 登录配置 | Harness 管理的用户配置目录 | 运行手册以 `%USERPROFILE%\.dsh` 为 Windows 示例 |
+| DeepSeek Harness 运行数据（profiles、sessions、storages、attachments） | 应用数据目录下的 `dsh-home/` | 通过 `DSH_HOME` 与桌面版隔离，避免两边写同一个 profile |
+| DeepSeek 账户凭据 | `dsh-home/.credentials.yaml` | 首次启动从用户自己的 `~/.dsh` 复制一次；之后由 dsh 自己维护，不进入 SQLite、日志或 renderer |
 | 聊天附件 | 工作区 `.microlink/attachments/` | 消息中保存文件路径和元数据；离开应用数据库生命周期 |
 | 生成图像预览 | Codex 运行数据与应用可访问的图像文件 | 主进程验证隔离 Home 下的文件，为预览签发短期随机令牌；自定义安全协议按需流式读取文件，不跨 IPC 传输 Base64 图片 |
 | DeepSeek 用量 API Key | 加密文件 deepseek-usage-api-key.enc | Electron safeStorage 加密，不进入 SQLite、日志或 renderer 持久存储 |
@@ -41,6 +42,9 @@ React renderer
 - Agent 是 Harness 下可配置的具体实例。实例保存名称、角色、简介、提示词、头像、模型、推理档位和能力选项，启动方式完全来自所属 Harness。
 - 启动解析顺序：配置的命令为 `node` 时使用兼容的 Node 运行时并校验入口脚本；其余命令按绝对路径或 PATH 查找；Windows 上的 `.cmd`/`.bat` 通过 `cmd.exe` 启动。找不到命令、工作目录或入口脚本时，Agent 状态会给出可操作的具体错误，而不是笼统的“未配置”。
 - 子进程环境由 Harness 配置的环境变量、应用自带目录、用户 PATH 和常见安装目录合并而成，避免从图形界面启动时 PATH 不完整。
+- Codex 使用应用数据目录下的 `codex-home/`；DeepSeek Harness 使用同级的 `dsh-home/`（通过 `DSH_HOME` 告知）。两者都不写用户的全局目录，因此多个客户端可以并存。`DSH_HOME` 可在 Harness 配置的 `env` 中覆盖。
+- dsh 每次启动都会重写 `profiles/<profile>/cordis.yml`。把它固定在应用数据目录后，进程权限（例如以较低完整性级别启动时）不再影响 `~/.dsh`，也避免与 DeepSeek Harness 桌面版争用同一个 profile。
+- dsh 当前版本没有交互式登录，账户凭据只在 `$DSH_HOME/.credentials.yaml`。应用首次启动时从用户的 `~/.dsh` 复制一次到 `dsh-home/`；凭据文件由 dsh 原子重写，所以不做链接复用。如果账户刷新会轮换令牌，桌面版与 MicroLink 可能需要各自重新登录。
 - 设置以版本化 JSON 保存在 SQLite。旧版数组或 `{ workspace, agents }` 设置会自动迁移：原来的每 Agent 启动命令提升为对应的 Harness 配置，因此升级后仍启动同一个适配器。
 - 工作空间维护该空间的成员；会话参与者来自用户在工作空间中选择的 Agent 成员。对话消息发给参与者，`@` 可指定具体 Agent。
 - 删除工作空间只会移除 MicroLink 中的工作空间记录和视图，不会删除关联文件夹或其中的用户文件。
