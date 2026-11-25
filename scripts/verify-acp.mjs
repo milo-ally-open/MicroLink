@@ -69,6 +69,38 @@ process.stderr.write("Error: Cannot find module './missing-adapter.js'\\n");
 process.exit(1);
 `);
 
+// Records every request so the checks can assert what MicroLink actually declared.
+writeFileSync(path.join(fixturesDir, "scope-acp.cjs"), `
+const fs = require("node:fs");
+const readline = require("node:readline");
+const logFile = process.env.SCOPE_LOG;
+const advertiseAdditionalDirectories = process.env.SCOPE_MODE === "additional";
+const rl = readline.createInterface({ input: process.stdin });
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+rl.on("line", (line) => {
+  let message;
+  try { message = JSON.parse(line); } catch { return; }
+  if (message.id === undefined) return;
+  fs.appendFileSync(logFile, JSON.stringify({ method: message.method, params: message.params }) + "\\n");
+  if (message.method === "initialize") {
+    return send({
+      jsonrpc: "2.0",
+      id: message.id,
+      result: {
+        protocolVersion: 1,
+        authMethods: [],
+        agentCapabilities: {
+          sessionCapabilities: advertiseAdditionalDirectories ? { additionalDirectories: {} } : {}
+        }
+      }
+    });
+  }
+  if (message.method === "session/new") return send({ jsonrpc: "2.0", id: message.id, result: { sessionId: "scope-session" } });
+  if (message.method === "session/prompt") return send({ jsonrpc: "2.0", id: message.id, result: { stopReason: "end_turn" } });
+  send({ jsonrpc: "2.0", id: message.id, result: {} });
+});
+`);
+
 const require = createRequire(import.meta.url);
 
 // AcpConnection imports Electron and an ESM-only MCP package; both are replaced
@@ -98,7 +130,7 @@ const { AgentCommunicationServer } = require(path.join(libDir, "main", "services
 
 const workspace = new WorkspaceService(root);
 
-function createConnection(script, events) {
+function createConnection(script, events, options = {}) {
   const permissions = new PermissionService(() => undefined);
   const communication = new AgentCommunicationServer({ listAgents: () => [], sendMessage: async () => ({ messageId: "x" }) });
   const connection = new AcpConnection(
@@ -110,7 +142,7 @@ function createConnection(script, events) {
       name: "Fake",
       role: "Fake",
       description: "",
-      instructions: "Test agent.",
+      instructions: options.instructions ?? "Test agent.",
       avatar: "",
       isDefault: false,
       model: "",
@@ -121,7 +153,7 @@ function createConnection(script, events) {
     },
     "retry-test",
     { command: process.execPath, args: [path.join(fixturesDir, script)] },
-    workspace,
+    options.workspace ?? workspace,
     permissions,
     communication,
     (event) => events.push(event),
@@ -170,6 +202,69 @@ check("a non-retryable launch failure is reported exactly once", async () => {
   }
 });
 
+check("without the capability only cwd is declared and extra folders stay undeclared", async () => {
+  const logFile = path.join(workDir, "scope-plain.jsonl");
+  rmSync(logFile, { force: true });
+  process.env.SCOPE_LOG = logFile;
+  delete process.env.SCOPE_MODE;
+  const secondary = path.join(root, "out");
+  const events = [];
+  const { connection, communication } = createConnection("scope-acp.cjs", events, {
+    workspace: new WorkspaceService([root, secondary]),
+    instructions: "Scope:\n{{workspace_folders}}"
+  });
+  try {
+    await connection.start();
+    assert.deepEqual(connection.getCapabilities(), {
+      additionalDirectories: false,
+      systemPrompt: false,
+      sessionList: false,
+      sessionResume: false
+    });
+    await connection.prompt("hello");
+    const log = readFileSync(logFile, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const created = log.find((entry) => entry.method === "session/new");
+    assert.equal(created.params.cwd, root, "the first folder is the session cwd");
+    assert.equal(created.params.additionalDirectories, undefined, "unsupported capabilities must not be sent");
+    const prompted = log.find((entry) => entry.method === "session/prompt");
+    const text = prompted.params.prompt[0].text;
+    assert.match(text, /没有通过 ACP 声明/, "undeclared folders must be described as such");
+    assert.match(text, /out/, "the undeclared folder should still be listed");
+  } finally {
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
+check("an advertised capability declares the remaining folders instead", async () => {
+  const logFile = path.join(workDir, "scope-additional.jsonl");
+  rmSync(logFile, { force: true });
+  process.env.SCOPE_LOG = logFile;
+  process.env.SCOPE_MODE = "additional";
+  const secondary = path.join(root, "out");
+  const events = [];
+  const { connection, communication } = createConnection("scope-acp.cjs", events, {
+    workspace: new WorkspaceService([root, secondary]),
+    instructions: "Scope:\n{{workspace_folders}}"
+  });
+  try {
+    await connection.start();
+    assert.equal(connection.getCapabilities().additionalDirectories, true);
+    await connection.prompt("hello");
+    const log = readFileSync(logFile, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    const created = log.find((entry) => entry.method === "session/new");
+    assert.deepEqual(created.params.additionalDirectories, [secondary], "advertised capability should declare extra folders");
+    const prompted = log.find((entry) => entry.method === "session/prompt");
+    const text = prompted.params.prompt[0].text;
+    assert.match(text, /已通过 ACP 声明/, "declared folders must be labeled as declared");
+    assert.doesNotMatch(text, /没有通过 ACP 声明/, "nothing should remain undeclared when the capability is advertised");
+  } finally {
+    delete process.env.SCOPE_MODE;
+    connection.dispose();
+    communication.dispose();
+  }
+});
+
 let failures = 0;
 for (const { name, run } of checks) {
   try {
@@ -180,5 +275,5 @@ for (const { name, run } of checks) {
     console.error(`  FAIL ${name}\n       ${error instanceof Error ? error.message : String(error)}`);
   }
 }
-console.log(`\n${checks.length - failures}/${checks.length} ACP launch checks passed`);
+console.log(`\n${checks.length - failures}/${checks.length} ACP scope and launch checks passed`);
 if (failures) process.exitCode = 1;
