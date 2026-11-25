@@ -21,6 +21,8 @@ export const IPC = {
   finishAttachmentUpload: "runtime:attachment-upload-finish",
   abortAttachmentUpload: "runtime:attachment-upload-abort",
   generatedImagePreview: "runtime:generated-image-preview",
+  workspaceImagePreview: "runtime:workspace-image-preview",
+  openWorkspacePath: "runtime:open-workspace-path",
   copyGeneratedImage: "runtime:copy-generated-image",
   startCommunication: "runtime:start-communication",
   chooseWorkspaceFolders: "workspace:choose-folders",

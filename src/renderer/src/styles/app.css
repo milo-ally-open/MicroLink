@@ -1097,3 +1097,12 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .permission-mode-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .permission-mode-row button { padding: 5px 9px; color: #5d5d58; background: #fafaf8; border: 1px solid #e3e3df; border-radius: 6px; font-size: 8px; cursor: pointer; }
 .permission-mode-row button.selected { color: #1f1f1e; background: #efefe9; border-color: #c9c9c2; font-weight: 600; }
+
+/* Local images referenced from chat markdown, plus the in-app lightbox. */
+.markdown-body img { display: block; max-width: 100%; height: auto; margin: 7px 0; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; }
+.markdown-image-fallback { display: inline-block; padding: 2px 5px; color: #8d8d87; background: #f1f1ef; border: 1px dashed #dcdcd8; border-radius: 5px; font-size: 9px; }
+.markdown-body a { cursor: pointer; }
+.image-lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 34px; background: #0b0b0bee; cursor: zoom-out; animation: backdrop-in .16s ease both; }
+.image-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 20px 60px #00000066; cursor: default; }
+.image-lightbox-close { position: absolute; top: 18px; right: 20px; display: grid; place-items: center; width: 30px; height: 30px; color: #f2f2ef; background: #ffffff1f; border: 1px solid #ffffff33; border-radius: 8px; cursor: pointer; }
+.image-lightbox-close:hover { background: #ffffff33; }

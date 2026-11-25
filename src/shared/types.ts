@@ -271,6 +271,8 @@ export interface DesktopApi {
   finishAttachmentUpload(uploadId: string): Promise<AttachmentReference>;
   abortAttachmentUpload(uploadId: string): Promise<void>;
   generatedImagePreview(path: string): Promise<string | null>;
+  previewWorkspaceImage(path: string): Promise<string | null>;
+  openWorkspacePath(path: string): Promise<void>;
   copyGeneratedImage(path: string): Promise<void>;
   startCommunication(): Promise<RuntimeStatus["communicationMcp"]>;
   setZoomLevel(level: number): void;

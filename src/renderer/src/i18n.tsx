@@ -231,6 +231,27 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
   }
 };
 
+const mediaMessages: Record<AppLanguage, Record<string, string>> = {
+  "zh-CN": {
+    mediaImageUnavailable: "无法预览该图片（可能不在当前工作区，或格式不支持）。",
+    mediaLinkUnsupported: "暂不支持打开该链接。",
+    mediaPathOpened: "已用系统默认程序打开该文件。",
+    mediaImageViewer: "图片预览"
+  },
+  en: {
+    mediaImageUnavailable: "This image cannot be previewed (it may be outside the workspace or unsupported).",
+    mediaLinkUnsupported: "This link cannot be opened.",
+    mediaPathOpened: "Opened the file with the system default app.",
+    mediaImageViewer: "Image preview"
+  },
+  ja: {
+    mediaImageUnavailable: "この画像をプレビューできません（ワークスペース外、または未対応の形式です）。",
+    mediaLinkUnsupported: "このリンクは開けません。",
+    mediaPathOpened: "システムの既定アプリでファイルを開きました。",
+    mediaImageViewer: "画像プレビュー"
+  }
+};
+
 type TranslationKey = keyof typeof messages["zh-CN"] | string;
 interface I18nValue { language: AppLanguage; setLanguage: (language: AppLanguage) => void; t: (key: TranslationKey, values?: Record<string, string | number>) => string; }
 const I18nContext = createContext<I18nValue | null>(null);
@@ -239,7 +260,7 @@ export function I18nProvider({ language, setLanguage, children }: Pick<I18nValue
   const t = useCallback((key: TranslationKey, values: Record<string, string | number> = {}) => {
     const localized = { ...reasoningMessages[language], ...messages[language] } as Record<string, string>;
     const simplifiedChinese = messages["zh-CN"] as Record<string, string>;
-    let value: string = usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
+    let value: string = usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? mediaMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? mediaMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
     for (const [name, replacement] of Object.entries(values)) value = value.replaceAll(`{${name}}`, String(replacement));
     return value;
   }, [language]);

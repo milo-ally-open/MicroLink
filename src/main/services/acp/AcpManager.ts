@@ -1,4 +1,4 @@
-import { app, ClipboardItem, clipboard } from "electron";
+import { app, ClipboardItem, clipboard, shell } from "electron";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, readdir, realpath, stat, writeFile, copyFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -27,6 +27,15 @@ import { HarnessUsageService } from "../usage/HarnessUsageService";
 
 /** Stored agent settings. Harness name/profile are derived from the Harness registry. */
 type AgentDefinition = StoredAgent;
+
+const IMAGE_MIME_TYPES: Record<string, string> = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+  ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif"
+};
+
+function imageMimeType(filePath: string): string {
+  return IMAGE_MIME_TYPES[path.extname(filePath).toLowerCase()] ?? "";
+}
 
 const SETTINGS_VERSION = 2;
 
@@ -126,6 +135,7 @@ export class AcpManager {
   private readonly harnesses = new Map<HarnessId, HarnessConfiguration>();
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
   private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
+  private readonly workspaceImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
   private readonly attachmentUploads = new Map<string, AttachmentUploadState>();
   private reservedAttachmentUploadBytes = 0;
   private readonly sessions = new Map<string, AcpConnection>();
@@ -831,7 +841,107 @@ export class AcpManager {
   }
 
   async resolveGeneratedImagePreview(token: string): Promise<{ path: string; mimeType: string; size: number; mtimeMs: number } | null> {
+    return this.resolveImagePreview(token);
+  }
+
+  /**
+   * Preview an image that a chat message references by local path. Paths are
+   * validated against every registered workspace folder; the token only carries
+   * a realpath captured after that validation.
+   */
+  async workspaceImagePreview(requestedPath: string): Promise<string | null> {
+    const trustedFile = await this.trustedWorkspaceFile(requestedPath);
+    if (!trustedFile) return null;
+    const mimeType = imageMimeType(trustedFile);
+    if (!mimeType) return null;
+    try {
+      const fileStat = await stat(trustedFile);
+      if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
+      this.pruneImagePreviews(this.generatedImagePreviews);
+      this.pruneImagePreviews(this.workspaceImagePreviews);
+      const token = randomUUID();
+      this.workspaceImagePreviews.set(token, { path: trustedFile, mimeType, expiresAt: Date.now() + GENERATED_IMAGE_TOKEN_TTL_MS });
+      return `microlink-image://preview/${token}`;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Open a workspace file with the operating system's default application. */
+  async openWorkspacePath(requestedPath: string): Promise<void> {
+    const trustedFile = await this.trustedWorkspaceFile(requestedPath);
+    if (!trustedFile) throw new Error("该路径不在当前工作区内，或文件不存在。");
+    const error = await shell.openPath(trustedFile);
+    if (error) throw new Error(error);
+  }
+
+  private pruneImagePreviews(previews: Map<string, { path: string; mimeType: string; expiresAt: number }>): void {
+    const now = Date.now();
+    for (const [token, entry] of previews) {
+      if (entry.expiresAt <= now) previews.delete(token);
+    }
+    while (previews.size >= 512) {
+      const oldest = previews.keys().next().value;
+      if (!oldest) break;
+      previews.delete(oldest);
+    }
+  }
+
+  private async trustedWorkspaceFile(requestedPath: string): Promise<string | null> {
+    if (typeof requestedPath !== "string" || !requestedPath.trim()) return null;
+    const roots = this.workspaceRoots();
+    if (!roots.length) return null;
+    const candidates = path.isAbsolute(requestedPath)
+      ? [requestedPath]
+      : roots.map((root) => path.resolve(root, requestedPath));
+    for (const candidate of candidates) {
+      try {
+        const realFile = await realpath(candidate);
+        for (const root of roots) {
+          const realRoot = await realpath(root).catch(() => root);
+          const relative = path.relative(realRoot, realFile);
+          if (relative && !relative.startsWith("..") && !path.isAbsolute(relative)) return realFile;
+        }
+      } catch { /* try the next base */ }
+    }
+    return null;
+  }
+
+  /** Every folder registered by any workspace, not just the active one. */
+  private workspaceRoots(): string[] {
+    const roots = new Set<string>(this.workspace.paths);
+    try {
+      const data = this.database.loadAppData();
+      for (const workspace of data?.workspaces ?? []) {
+        const folders = (workspace as { folders?: unknown })?.folders;
+        if (!Array.isArray(folders)) continue;
+        for (const folder of folders) if (typeof folder === "string" && folder) roots.add(folder);
+      }
+    } catch { /* an unreadable database falls back to the active workspace */ }
+    return [...roots];
+  }
+
+  async resolveImagePreview(token: string): Promise<{ path: string; mimeType: string; size: number; mtimeMs: number } | null> {
     if (!/^[a-f0-9-]{36}$/i.test(token)) return null;
+    const workspaceEntry = this.workspaceImagePreviews.get(token);
+    if (workspaceEntry) {
+      if (workspaceEntry.expiresAt <= Date.now()) {
+        this.workspaceImagePreviews.delete(token);
+        return null;
+      }
+      try {
+        const realFile = await realpath(workspaceEntry.path);
+        // The file must still be the same file that was validated when the token
+        // was issued; a replaced symlink would resolve elsewhere.
+        if (realFile !== workspaceEntry.path) return null;
+        if (imageMimeType(realFile) !== workspaceEntry.mimeType) return null;
+        const fileStat = await stat(realFile);
+        if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
+        return { path: realFile, mimeType: workspaceEntry.mimeType, size: fileStat.size, mtimeMs: fileStat.mtimeMs };
+      } catch {
+        return null;
+      }
+    }
     const entry = this.generatedImagePreviews.get(token);
     if (!entry) return null;
     if (entry.expiresAt <= Date.now()) {
@@ -956,6 +1066,7 @@ export class AcpManager {
 
   dispose(): void {
     this.generatedImagePreviews.clear();
+    this.workspaceImagePreviews.clear();
     this.attachmentUploads.clear();
     this.reservedAttachmentUploadBytes = 0;
     for (const session of this.sessions.values()) session.dispose();

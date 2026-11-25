@@ -1,0 +1,145 @@
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import { useI18n } from "../i18n";
+
+const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif)$/i;
+const DIRECT_SOURCES = /^(data:image\/|https?:|microlink-image:)/i;
+
+/**
+ * Markdown treats backslashes as escapes, so a Windows path like
+ * `[text](E:\a\b.png)` loses its separators and its `E:` prefix then looks like
+ * an unknown URL scheme. Rewrite absolute Windows link/image targets into
+ * `file:///` URLs before parsing.
+ */
+export function normalizeMarkdownPaths(text: string): string {
+  return text.replace(/\]\(\s*([A-Za-z]:[\\/][^)\r\n]*?)\s*\)/g, (_match, target: string) => {
+    const normalized = target.replace(/\\/g, "/");
+    const encoded = encodeURI(`file:///${normalized}`).replace(/#/g, "%23").replace(/\?/g, "%3F");
+    return `](<${encoded}>)`;
+  });
+}
+
+/** ReactMarkdown strips unknown schemes such as `file:` by default, which turned
+ * Harness-provided file links into `href=""`. Keep web, data-image, file and
+ * workspace paths; drop executable schemes.
+ */
+export function safeUrlTransform(url: string): string {
+  const trimmed = url.trim();
+  if (/^(https?:|mailto:|microlink-image:|file:)/i.test(trimmed)) return trimmed;
+  if (/^data:image\//i.test(trimmed)) return trimmed;
+  if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\")) return trimmed;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return trimmed;
+  return "";
+}
+
+/** Windows `file:///E:/x` and bare `E:\x` both become `E:/x`-style paths. */
+function localPathFromHref(href: string): string | null {
+  if (/^file:\/\//i.test(href)) {
+    try {
+      const url = new URL(href);
+      let pathname = decodeURIComponent(url.pathname);
+      if (/^\/[a-zA-Z]:/.test(pathname)) pathname = pathname.slice(1);
+      return pathname;
+    } catch {
+      return null;
+    }
+  }
+  if (/^[a-zA-Z]:[\\/]/.test(href) || href.startsWith("\\\\")) return href;
+  // Relative workspace paths are resolved by the main process.
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) return href;
+  return null;
+}
+
+let closeActiveLightbox: (() => void) | null = null;
+
+function Lightbox({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  const { t } = useI18n();
+  useEffect(() => {
+    // Only one preview can be open at a time.
+    closeActiveLightbox?.();
+    closeActiveLightbox = onClose;
+    return () => { if (closeActiveLightbox === onClose) closeActiveLightbox = null; };
+  }, [onClose]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+  return createPortal(
+    <div className="image-lightbox" role="dialog" aria-modal="true" aria-label={t("mediaImageViewer")} onClick={onClose}>
+      <button type="button" className="image-lightbox-close" aria-label={t("close")}><X size={18} /></button>
+      <img src={src} alt={alt} onClick={(event) => event.stopPropagation()} />
+    </div>,
+    document.body
+  );
+}
+
+type MarkdownProps = {
+  href?: string;
+  src?: string;
+  alt?: string;
+  children?: React.ReactNode;
+  node?: unknown;
+  onToast: (message: string) => void;
+};
+
+export function MarkdownLink({ href, children, node: _node, onToast, ...rest }: MarkdownProps & Record<string, unknown>) {
+  const { t } = useI18n();
+  const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
+  const open = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    if (!href) return;
+    if (/^https:\/\//i.test(href)) {
+      await window.microlink.openExternal(href).catch(() => onToast(t("mediaLinkUnsupported")));
+      return;
+    }
+    if (/^http:\/\//i.test(href)) { onToast(t("mediaLinkUnsupported")); return; }
+    const local = localPathFromHref(href);
+    if (!local) { onToast(t("mediaLinkUnsupported")); return; }
+    if (IMAGE_EXTENSIONS.test(local)) {
+      const src = await window.microlink.previewWorkspaceImage(local).catch(() => null);
+      if (src) setPreview({ src, alt: String(children ?? "") });
+      else onToast(t("mediaImageUnavailable"));
+      return;
+    }
+    try {
+      await window.microlink.openWorkspacePath(local);
+      onToast(t("mediaPathOpened"));
+    } catch {
+      onToast(t("mediaImageUnavailable"));
+    }
+  };
+  return <>
+    <a {...rest} href={href} onClick={(event) => void open(event)} title={href}>{children}</a>
+    {preview && <Lightbox src={preview.src} alt={preview.alt} onClose={() => setPreview(null)} />}
+  </>;
+}
+
+export function MarkdownImage({ src, alt, node: _node, onToast, ...rest }: MarkdownProps & Record<string, unknown>) {
+  const { t } = useI18n();
+  const [resolved, setResolved] = useState<string | null>(src && DIRECT_SOURCES.test(src) ? src : null);
+  const [failed, setFailed] = useState(false);
+  const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    setFailed(false);
+    if (!src) { setResolved(null); return; }
+    if (DIRECT_SOURCES.test(src)) { setResolved(src); return; }
+    const local = localPathFromHref(src);
+    if (!local) { setResolved(null); setFailed(true); return; }
+    let cancelled = false;
+    void window.microlink.previewWorkspaceImage(local).then((url) => {
+      if (cancelled) return;
+      if (url) setResolved(url);
+      else setFailed(true);
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [src]);
+
+  if (failed || !resolved) return <span className="markdown-image-fallback" title={src}>{alt || t("mediaImageUnavailable")}</span>;
+  return <>
+    <img {...rest} src={resolved} alt={alt ?? ""} loading="lazy" onError={() => { setFailed(true); onToast(t("mediaImageUnavailable")); }} onClick={() => { if (resolved.startsWith("microlink-image:")) setPreview(resolved); }} />
+    {preview && <Lightbox src={preview} alt={alt ?? ""} onClose={() => setPreview(null)} />}
+  </>;
+}

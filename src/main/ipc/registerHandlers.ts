@@ -63,6 +63,14 @@ export function registerIpcHandlers(manager: AcpManager): void {
     if (typeof imagePath !== "string" || imagePath.length > 4096) throw new Error("无效的图片路径。");
     return manager.generatedImagePreview(imagePath);
   });
+  ipcMain.handle(IPC.workspaceImagePreview, (_event, filePath: string) => {
+    if (typeof filePath !== "string" || filePath.length > 4096) throw new Error("无效的图片路径。");
+    return manager.workspaceImagePreview(filePath);
+  });
+  ipcMain.handle(IPC.openWorkspacePath, (_event, filePath: string) => {
+    if (typeof filePath !== "string" || filePath.length > 4096) throw new Error("无效的文件路径。");
+    return manager.openWorkspacePath(filePath);
+  });
   ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath: string) => {
     if (typeof imagePath !== "string" || imagePath.length > 4096) throw new Error("Invalid image copy request.");
     return manager.copyGeneratedImageToClipboard(imagePath);

@@ -13,6 +13,7 @@ import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreeting } from "../greetings";
 import { AgentAvatar, UserAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
+import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform } from "./MarkdownMedia";
 import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
 
@@ -122,7 +123,7 @@ function MessageRow({ message, agents, userProfile, onToast }: { message: ChatMe
           {message.attachments?.length ? <div className="message-attachment-list">{message.attachments.map((attachment, index) => attachment.kind === "image"
             ? <ImageAttachment key={`${attachment.path}-${index}`} attachment={attachment} />
             : <div className="message-file-attachment" key={`${attachment.path}-${index}`}>{<FileText size={18} />}<span>{attachment.name}</span></div>)}</div> : null}
-          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} /> }}>{message.text}</ReactMarkdown></div> : !message.attachments?.length ? <span className="thinking-dots"><i /><i /><i /></span> : null}
+          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} />, a: (props) => <MarkdownLink {...props} onToast={onToast} />, img: (props) => <MarkdownImage {...props} onToast={onToast} /> }}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : !message.attachments?.length ? <span className="thinking-dots"><i /><i /><i /></span> : null}
         </div>
       </div>
       {isUser && <UserAvatar profile={userProfile} className="message-avatar user-avatar" />}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, protocol } from "electron";
+import { app, BrowserWindow, Menu, protocol, shell } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,6 +158,21 @@ function createWindow(): void {
       if (!window.isDestroyed() && mainWindow === window) window.webContents.reloadIgnoringCache();
     }, 250);
   });
+  // Chat links must never navigate the app frame: in-app URLs stay, web links
+  // open in the system browser, and everything else is ignored.
+  const isAppUrl = (url: string): boolean => {
+    if (process.env.ELECTRON_RENDERER_URL) return url.startsWith(process.env.ELECTRON_RENDERER_URL);
+    return url.startsWith("file://");
+  };
+  window.webContents.on("will-navigate", (event, url) => {
+    if (isAppUrl(url)) return;
+    event.preventDefault();
+    if (/^https:/i.test(url)) void shell.openExternal(url);
+  });
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:/i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
   window.on("closed", () => {
     if (recoveryResetTimer) clearTimeout(recoveryResetTimer);
     if (mainWindow === window) mainWindow = null;
@@ -184,7 +199,7 @@ app.whenReady().then(async () => {
     try {
       const url = new URL(request.url);
       const preview = url.protocol === "microlink-image:" && url.hostname === "preview"
-        ? await manager?.resolveGeneratedImagePreview(url.pathname.replace(/^\//, ""))
+        ? await manager?.resolveImagePreview(url.pathname.replace(/^\//, ""))
         : null;
       if (!preview) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
       const key = `${preview.path}\u0000${preview.size}\u0000${preview.mtimeMs}`;
