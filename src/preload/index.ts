@@ -47,7 +47,7 @@ const api: DesktopApi = {
   },
   chooseWorkspaceFolders: () => ipcRenderer.invoke(IPC.chooseWorkspaceFolders),
   respondPermission: (approvalId: string, optionId: string) => ipcRenderer.invoke(IPC.respondPermission, approvalId, optionId),
-  respondElicitation: (requestId: string, action: "accept" | "decline" | "cancel", content?: Record<string, unknown>) => ipcRenderer.invoke(IPC.respondElicitation, requestId, action, content),
+  answerQuestion: (questionId: string, action: "accept" | "cancel", answer?: string) => ipcRenderer.invoke(IPC.answerQuestion, questionId, action, answer),
   listDownloads: () => ipcRenderer.invoke(IPC.downloadsList),
   cancelDownload: (id: string) => ipcRenderer.invoke(IPC.downloadsCancel, id),
   showDownloadInFolder: (id: string) => ipcRenderer.invoke(IPC.downloadsShow, id),

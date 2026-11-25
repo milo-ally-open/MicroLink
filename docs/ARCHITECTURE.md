@@ -63,7 +63,7 @@ React renderer
 - Codex 原生工具由 Codex 自己管理。MicroLink 不伪造 ACP 没有提供的逐工具开关。
 - Codex 的 MCP、Skills 和 Plugins 清单从隔离 Codex Home 的配置或目录读取；若未配置或无法读取，界面展示来源状态和空清单。
 - DeepSeek Harness 的 ACP 能力受其 profile 和运行时策略约束。应用能读取 profile 暴露的 MCP/插件信息；某些 Skills 或插件无法逐 Agent 隔离时按只读信息展示，不提供误导性的开关。
-- MicroLink 自己的 Agent 通信服务作为 MCP server 注册，不计入 Harness 原生 Tools。其工具为 `list_agents` 和 `send_message`。
+- MicroLink 自己的 MCP 服务作为 MCP server 注册，不计入 Harness 原生 Tools。其工具为 `list_agents`、`send_message` 和 `ask_user_question`。`ask_user_question` 会等待用户回答后才返回，答案以问答卡片的形式内联显示在聊天记录中；Codex 和 DeepSeek Harness 都通过同一套 MCP 工具提问。
 - 能力变更对新建的 Harness 会话生效。Harness 的安全审批和沙箱始终优先。
 
 ## 账户用量
@@ -82,7 +82,7 @@ React renderer
 
 附件不经单个大型 Base64 IPC 请求上传。renderer 分段读取文件并按顺序发送有大小上限的二进制块；主进程校验总长度、顺序和工作区边界后再写入附件文件。Codex 生成图像则沿用 generated_images 文件路径：主进程在 IPC 前裁剪工具事件中的内嵌图片数据，生成短期令牌，通过自定义协议流送 Sharp 转换的 1600 px WebP 缩略图。缩略图只进入有字节数与条目数上限的内存缓存；复制按钮让主进程从原文件写入 PNG 剪贴板，因此复制不损失原图像素。
 
-通信 MCP 使用本机回环地址。每个 Agent 会话按配置注册通信工具；`send_message` 的正文直接交给目标 Agent，不额外复制成一条聊天消息，避免重复消耗上下文。目标 Agent 可按需启动，协作消息回复写入共享会话。转发跳数有上限以避免循环。
+MCP 服务使用本机回环地址。每个 Agent 会话按配置注册工具；`send_message` 的正文直接交给目标 Agent，不额外复制成一条聊天消息，避免重复消耗上下文。目标 Agent 可按需启动，协作消息回复写入共享会话。转发跳数有上限以避免循环。
 
 ## 国际化与界面
 

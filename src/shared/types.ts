@@ -310,7 +310,7 @@ export interface AgentStatusEvent {
 }
 
 export type AcpEvent =
-  | { type: "elicitation_request"; requestId: string; roomId: string; agentId: AgentId; message: string; requestedSchema: Record<string, any> }
+  | { type: "question_request"; questionId: string; roomId: string; agentId: AgentId; question: string; options: Array<{ label: string; description?: string }>; allowCustom: boolean }
   | PermissionRequestEvent
   | { type: "permission_result"; roomId: string; agentId: AgentId; approvalId: string; source: PermissionSource; scope: "once" | "session"; decision: "allow" | "session" | "deny" | "cancelled"; title: string; target: string; at: number }
   | SessionUpdateEvent
@@ -412,7 +412,7 @@ export interface DesktopApi {
   onDownloads(listener: (items: DownloadItem[]) => void): () => void;
   onEvent(listener: (event: AcpEvent) => void): () => void;
   respondPermission(approvalId: string, optionId: string): Promise<void>;
-  respondElicitation(requestId: string, action: "accept" | "decline" | "cancel", content?: Record<string, unknown>): Promise<void>;
+  answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): Promise<void>;
 }
 
 declare global {

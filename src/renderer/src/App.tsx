@@ -11,7 +11,7 @@ import { ChatHeader } from "./components/ChatHeader";
 import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
 import { MessageList } from "./components/MessageList";
 import { PermissionInbox } from "./components/PermissionInbox";
-import { ElicitationInbox } from "./components/ElicitationInbox";
+import { AskUserQuestionCard } from "./components/AskUserQuestionCard";
 import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { HarnessSetupDialog } from "./components/HarnessSetupDialog";
@@ -84,7 +84,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const inspectorWidthLive = useRef<number | null>(null);
   const [toastMessage, setToastMessage] = useState("");
   const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
-  const [elicitations, setElicitations] = useState<Extract<AcpEvent, { type: "elicitation_request" }>[]>([]);
+  const [questions, setQuestions] = useState<Extract<AcpEvent, { type: "question_request" }>[]>([]);
   const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
   const [runtimeError, setRuntimeError] = useState("");
   const [dataHydrated, setDataHydrated] = useState(false);
@@ -326,7 +326,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   function handleRuntimeEvent(event: AcpEvent) {
     if (event.type === "auth_url") return;
-    if (event.type === "elicitation_request") { setElicitations((current) => [...current, event]); return; }
+    if (event.type === "question_request") { setQuestions((current) => [...current, event]); return; }
     if (event.type === "permission_request") {
       setPermissions((current) => [...current, event]);
       return;
@@ -781,7 +781,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     };
   }
 
-  async function startCommunicationFromSlash(): Promise<Extract<SlashCommandResult, { command: "communicate" }>> {
+  async function startCommunicationFromSlash(): Promise<Extract<SlashCommandResult, { command: "mcp" }>> {
     await window.microlink.startCommunication();
     const freshStatus = await window.microlink.getStatus();
     setStatus(freshStatus);
@@ -789,7 +789,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     const currentRegistrations = mcp.registrations.filter((item) => item.roomId === activeConversation?.id);
     const agentNameById = new Map(freshStatus.agents.map((agent) => [agent.id, agent.name]));
     return {
-      command: "communicate",
+      command: "mcp",
       running: mcp.running,
       endpoint: mcp.endpoint,
       registeredSessions: mcp.registrations.length,
@@ -1003,99 +1003,32 @@ function AppContent({ language }: { language: AppLanguage }) {
     }
   }
 
-  async function sendAnswerAsMessage(request: Extract<AcpEvent, { type: "elicitation_request" }>, question: string, answer: string) {
-    const room = conversations.find((item) => item.id === request.roomId);
-    const workspace = workspaces.find((item) => item.id === room?.workspaceId) ?? activeWorkspace;
-    const folders = workspace?.folders ?? [];
-    if (!folders.length) throw new Error(t("formAnswerFollowUpFailed"));
-    await window.microlink.prompt({
-      roomId: request.roomId,
-      agentIds: [request.agentId],
-      text: t("formAnswerFollowUp", { question, answer }),
-      userName: displayProfile.name,
-      workspaceFolders: folders
-    });
-    appendMessage(request.roomId, {
-      id: crypto.randomUUID(),
-      kind: "system",
-      agentId: request.agentId,
-      text: t("formAnswerFollowUpSent"),
-      createdAt: Date.now(),
-      state: "complete"
-    });
-    toast(t("formAnswerFollowUpSent"));
-    if (request.roomId !== activeConversation?.id) selectConversation(request.roomId);
-  }
-
-  async function answerElicitation(requestId: string, action: "accept" | "cancel", content?: Record<string, unknown>) {
-    const request = elicitations.find((item) => item.requestId === requestId);
-    if (!request) {
-      toast(t("formAnswerFollowUpFailed"));
-      return;
-    }
-    const properties = (request.requestedSchema?.properties ?? {}) as Record<string, { title?: string; _meta?: { codex?: { role?: string } } }>;
-    const describe = () => Object.entries(content ?? {})
-      .filter(([, value]) => value !== "" && value !== undefined && value !== "None of the above")
-      .map(([, value]) => String(value))
-      .join(" · ");
-    const questionTitle = () => {
-      const entry = Object.entries(properties).find(([key, field]) => !key.endsWith("_note") && field?._meta?.codex?.role !== "user_note");
-      const title = entry?.[1]?.title?.trim();
-      return title || request.message || requestId;
-    };
-    setElicitations((current) => current.filter((item) => item.requestId !== requestId));
-
-    if (action === "cancel") {
-      try { await window.microlink.respondElicitation(requestId, "cancel"); } catch { /* already gone */ }
-      toast(t("formAnswerCancelled"));
-      return;
-    }
-
-    const summary = describe();
-    let wasBusy = true;
+  async function answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string) {
+    const request = questions.find((item) => item.questionId === questionId);
+    setQuestions((current) => current.filter((item) => item.questionId !== questionId));
     try {
-      const live = (await window.microlink.getStatus()).live?.[request.agentId];
-      wasBusy = live?.state === "busy";
-    } catch { /* keep the default */ }
-
-    // Codex questions are asynchronous, so the turn may already be over. Only a
-    // running turn can be steered; otherwise the answer goes back as the next
-    // message so the same Agent continues instead of silently dropping it.
-    if (wasBusy) {
-      try {
-        await window.microlink.respondElicitation(requestId, "accept", content);
+      await window.microlink.answerQuestion(questionId, action, answer);
+      if (!request) return;
+      if (action === "accept" && answer) {
         appendMessage(request.roomId, {
           id: crypto.randomUUID(),
           kind: "system",
           agentId: request.agentId,
-          text: summary ? t("formAnswerSubmitted", { summary }) : t("formAnswerSubmittedToast"),
+          text: t("formAnswerSubmitted", { summary: answer }),
           createdAt: Date.now(),
           state: "complete"
         });
-        toast(t("formAnswerSubmittedToast"));
-        if (request.roomId !== activeConversation?.id) selectConversation(request.roomId);
-        return;
-      } catch (error) {
-        const failure = error instanceof Error ? error.message : String(error);
-        if (!/过期|关闭/.test(failure)) {
-          toast(failure);
-          return;
-        }
+      } else {
+        toast(t("formAnswerCancelled"));
       }
-    } else {
-      // Close the stale question before starting a fresh turn with its answer.
-      try { await window.microlink.respondElicitation(requestId, "cancel"); } catch { /* already gone */ }
-    }
-
-    try {
-      await sendAnswerAsMessage(request, questionTitle(), summary || t("formAnswerCancelled"));
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error));
     }
   }
+
   if (!activeConversation) return null;
   const readyAgents = status?.agents.filter((agent) => agent.configured).length ?? 0;
-  const activeElicitations = elicitations.filter((item) => item.roomId === activeConversation.id);
+  const activeQuestions = questions.filter((item) => item.roomId === activeConversation.id);
 
   return (
     <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidthLive.current ?? sidebarWidth}px`, "--inspector-width": `${inspectorWidthLive.current ?? inspectorWidth}px` } as CSSProperties}>
@@ -1115,10 +1048,10 @@ function AppContent({ language }: { language: AppLanguage }) {
             agents={status?.agents ?? []}
             userProfile={displayProfile}
             onToast={toast}
-            trailing={activeElicitations.length
-              ? <ElicitationInbox requests={activeElicitations} agents={status?.agents ?? []} onAnswer={(...args) => void answerElicitation(...args)} />
+            trailing={activeQuestions.length
+              ? <AskUserQuestionCard questions={activeQuestions} agents={status?.agents ?? []} onAnswer={(...args) => void answerQuestion(...args)} />
               : null}
-            trailingKey={activeElicitations[0]?.requestId}
+            trailingKey={activeQuestions[0]?.questionId}
           />
           <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>

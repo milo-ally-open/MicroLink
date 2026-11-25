@@ -15,6 +15,7 @@ import { resolveHarnessDshHome, resolveUserDshHome } from "./dsh/dshHome";
 import { AcpConnection } from "./common/AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
 import { AgentCommunicationServer, type CommunicationAgent } from "./common/AgentCommunicationServer";
+import { QuestionService } from "./common/QuestionService";
 import {
   agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, harnessSignature, isAgentId, isCodexReasoningEffort,
   isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessConfiguration, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
@@ -97,6 +98,7 @@ export class AcpManager {
   private readonly relayWorkers = new Set<string>();
   private readonly relayDepths = new Map<string, number>();
   private readonly communication: AgentCommunicationServer;
+  private readonly questions: QuestionService;
   private readonly authentication = new AgentAuthenticationManager();
   private readonly usage: HarnessUsageService;
 
@@ -132,9 +134,11 @@ export class AcpManager {
     const initialWorkspace = app.isPackaged ? app.getPath("documents") : this.appRoot;
     this.workspace = new WorkspaceService(initialWorkspace);
     this.permissions = new PermissionService(emit);
+    this.questions = new QuestionService(emit);
     this.communication = new AgentCommunicationServer({
       listAgents: (roomId, sourceAgentId) => this.listCommunicationAgents(roomId, sourceAgentId),
-      sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message)
+      sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message),
+      askQuestion: (roomId, sourceAgentId, input) => this.questions.ask({ roomId, agentId: sourceAgentId, ...input })
     });
     this.images = new ImagePreviews({
       generatedImagesRoot: path.join(this.codexHomePath, "generated_images"),
@@ -836,10 +840,8 @@ export class AcpManager {
     this.permissions.answer(approvalId, optionId);
   }
 
-  answerElicitation(requestId: string, action: "accept" | "decline" | "cancel", content?: Record<string, unknown>): void {
-    const connection = [...this.sessions.values()].find((candidate) => candidate.hasElicitation(requestId));
-    if (!connection) throw new Error("提问已过期或会话已关闭。");
-    connection.answerElicitation(requestId, action, content);
+  answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): void {
+    this.questions.answer(questionId, action, answer);
   }
 
   dispose(): void {
@@ -849,6 +851,7 @@ export class AcpManager {
     this.codexLogin.dispose();
     for (const session of this.sessions.values()) session.dispose();
     this.sessions.clear();
+    this.questions.dispose();
     this.communication.dispose();
     this.roomParticipants.clear();
     this.roomWorkspaces.clear();

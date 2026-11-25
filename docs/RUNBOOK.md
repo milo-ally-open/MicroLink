@@ -48,7 +48,7 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 
 - `/harness`：列出当前 Harness。
 - `/agents`：按 Harness 查看 Agent，并进入实例配置。
-- `/communicate`：查看本机通信服务状态，必要时手动启动。
+- `/mcp`：查看本机 MCP 工具（`list_agents`、`send_message`、`ask_user_question`）与服务状态，必要时手动启动。
 
 输入 `@` 后可通过头像和名字选择 Agent；发送后仅向本条会话的参与者调度。
 
@@ -59,7 +59,7 @@ MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务
 3. 用 Codex 登录，确认右侧「浏览器」标签页打开 `auth.openai.com`、显示一次性代码，并能完成授权。
 4. 给单个 Agent 发普通文本，检查回复和 Harness 品牌标识。
 5. 在工作空间里更改参与者，再发消息；确认未选中的成员不参与新会话。
-6. 输入 `/harness`、`/agents`、`/communicate`，确认信息面板和可用操作都能响应。
+6. 输入 `/harness`、`/agents`、`/mcp`，确认信息面板和可用操作都能响应。
 7. 向参与者发送图片和普通文件；确认聊天区能预览或显示文件名，后续 Agent 能通过提供的本地路径读取。请求 Codex 生成图片并复制原图，确认主进程生成的缩略图可见、粘贴正常；大图 Base64 不进入 renderer，附件以有序小块经 IPC 上传，renderer 异常退出时应用会尝试自动恢复。
 8. 让一个 Agent 使用 `list_agents` 和 `send_message` 联系另一个参与者；确认协作消息出现在共享会话中，消息正文不会被重复插入。
 9. 展开工具记录，确认显示具体工具名和输入/输出；确认超长文本与 Base64 输出有截断。

@@ -21,7 +21,7 @@ export function capabilityProfileOf(value: unknown): HarnessCapabilityProfile {
 const MICROLINK_COMMUNICATION_SERVER: AgentCapabilityOption = {
   id: "microlink_agent_communication",
   label: "MicroLink Agent communication",
-  tools: [{ id: "list_agents", label: "list_agents" }, { id: "send_message", label: "send_message" }]
+  tools: [{ id: "list_agents", label: "list_agents" }, { id: "send_message", label: "send_message" }, { id: "ask_user_question", label: "ask_user_question" }]
 };
 
 export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<CapabilityKind, AgentCapabilityOption[]>> = {
@@ -102,7 +102,7 @@ export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapa
     : [];
   const selectedTools = ids("tools");
   const selectedServers = ids("mcpServers");
-  const legacyCommunicationTools = rawToolSelection.filter((id) => id === "list_agents" || id === "send_message");
+  const legacyCommunicationTools = rawToolSelection.filter((id) => id === "list_agents" || id === "send_message" || id === "ask_user_question");
   const dshMcpResourceToolIds = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
   const legacyDshMcpResourceTools = profile === "deepseek" ? rawToolSelection.filter((id) => (dshMcpResourceToolIds as readonly string[]).includes(id)) : [];
   const tools = profile === "codex"
@@ -123,6 +123,12 @@ export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapa
     const selected = hasMcpToolsSettings || hasLegacyToolsSelection ? prior : server.tools?.map(({ id }) => id) ?? [];
     return [[server.id, [...new Set(selected)]]];
   }));
+  // Agents that already enabled the communication server pick up the question
+  // tool automatically; it is an additive capability of the same MCP server.
+  const communicationTools = mcpTools["microlink_agent_communication"];
+  if (communicationTools?.length && !communicationTools.includes("ask_user_question")) {
+    communicationTools.push("ask_user_question");
+  }
   return { mode, tools, mcpServers: selectedServers, mcpTools, skills: ids("skills"), plugins: ids("plugins") };
 }
 

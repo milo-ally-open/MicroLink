@@ -19,7 +19,7 @@ interface Props {
   onSlashCommand: (command: SlashCommandName) => Promise<SlashCommandResult>;
   onEditAgent: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
-  onStartCommunication: () => Promise<Extract<SlashCommandResult, { command: "communicate" }>>;
+  onStartCommunication: () => Promise<Extract<SlashCommandResult, { command: "mcp" }>>;
   onSetAgentPermission: (agentId: AgentId, mode: "read-only" | "workspace-write" | "danger-full-access") => Promise<void>;
 }
 
@@ -33,13 +33,13 @@ interface PendingAttachment extends AttachmentReference {
   byteSize: number;
 }
 
-export type SlashCommandName = "harness" | "agents" | "communicate" | "permission";
+export type SlashCommandName = "harness" | "agents" | "mcp" | "permission";
 export type SlashHarnessAgent = Pick<AgentConfiguration, "id" | "harnessId" | "name" | "avatar">;
 export type SlashCommandResult =
   | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
   | { command: "permission"; agents: Array<{ id: AgentId; name: string; mode: "read-only" | "workspace-write" | "danger-full-access"; readOnlyFolders: string[] }> }
-  | { command: "communicate"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
+  | { command: "mcp"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
 interface SlashCommandPanelState {
   command: SlashCommandName;
   loading: boolean;
@@ -58,7 +58,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "harness", descriptionKey: "slashHarnessDescription", icon: Server },
   { name: "agents", descriptionKey: "slashAgentsDescription", icon: Users },
   { name: "permission", descriptionKey: "slashPermissionDescription", icon: ShieldAlert },
-  { name: "communicate", descriptionKey: "slashCommunicateDescription", icon: Share2 }
+  { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
 export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
@@ -131,7 +131,7 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
   };
 
   const submit = () => {
-    const typedCommand = mentionTagAgents.length ? null : /^\/(harness|agents|communicate)$/i.exec(text.trim());
+    const typedCommand = mentionTagAgents.length ? null : /^\/(harness|agents|mcp)$/i.exec(text.trim());
     if (typedCommand) { runSlashCommand(typedCommand[1] as SlashCommandName); return; }
     if (!mentionTagAgents.length && /^\/\S+$/.test(text.trim())) { onToast(t("unknownCommand", { name: text.trim() })); return; }
     const mentionText = mentionTagAgents.map((agent) => `@${agent.name}`).join(" ");
@@ -169,11 +169,11 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
 
   const startCommunicationFromPanel = () => {
     const requestId = slashRequestId.current;
-    setCommandPanel({ command: "communicate", loading: true });
+    setCommandPanel({ command: "mcp", loading: true });
     void onStartCommunication().then((result) => {
-      if (slashRequestId.current === requestId) setCommandPanel({ command: "communicate", loading: false, result });
+      if (slashRequestId.current === requestId) setCommandPanel({ command: "mcp", loading: false, result });
     }).catch((error: unknown) => {
-      if (slashRequestId.current === requestId) setCommandPanel({ command: "communicate", loading: false, error: error instanceof Error ? error.message : String(error) });
+      if (slashRequestId.current === requestId) setCommandPanel({ command: "mcp", loading: false, error: error instanceof Error ? error.message : String(error) });
     });
   };
 
@@ -465,7 +465,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
           </section>)}
           <p className="slash-permission-note">{t("permissionHarnessNote")}</p>
         </div>
-      ) : result?.command === "communicate" ? (
+      ) : result?.command === "mcp" ? (
         <div className="slash-communication-body">
           <div className={`slash-mcp-status ${result.running ? "is-running" : "is-stopped"}`}>
             <span className="slash-mcp-led" /><span className="slash-mcp-status-copy"><b>{result.running ? t("listening") : t("notStarted")}</b><small>{t("localCommunication")}</small></span>
@@ -477,11 +477,11 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
             <div><small>{t("currentAgents")}</small><b>{result.currentAgents.length}</b></div>
           </div>
           <div className="slash-communication-section"><small>{t("currentChat")}</small><div className="slash-agent-pills">{result.currentAgents.length ? result.currentAgents.map((agent) => <span key={agent}>{agent}</span>) : <span className="slash-no-agents">{t("noConversations")}</span>}</div></div>
-          <div className="slash-communication-tools"><small>{t("mcpTools")}</small><span><code>list_agents</code><code>send_message</code></span></div>
+          <div className="slash-communication-tools"><small>{t("mcpTools")}</small><span><code>list_agents</code><code>send_message</code><code>ask_user_question</code></span></div>
           <button type="button" className="secondary-button slash-mcp-start" onClick={onStartCommunication}>{result.running ? t("refreshStatus") : t("startMcp")}</button>
         </div>
       ) : null}
-      <footer className="slash-info-footer"><span>/harness</span><span>/agents</span><span>/permission</span><span>/communicate</span><small>{t("closePanelHint")}</small></footer>
+      <footer className="slash-info-footer"><span>/harness</span><span>/agents</span><span>/permission</span><span>/mcp</span><small>{t("closePanelHint")}</small></footer>
     </section>
   );
 }
