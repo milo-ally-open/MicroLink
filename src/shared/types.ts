@@ -203,7 +203,8 @@ export interface AgentCapabilitiesReport {
   sessionResume: boolean;
 }
 
-export interface AgentModelCatalog {  optionId: string | null;
+export interface AgentModelCatalog {
+  optionId: string | null;
   currentValue: string;
   options: AgentModelOption[];
   advertised: boolean;

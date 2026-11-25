@@ -1,21 +1,20 @@
-import { app, ClipboardItem, clipboard, shell } from "electron";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, readdir, realpath, stat, writeFile, copyFile } from "node:fs/promises";
+import { app, shell } from "electron";
+import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
-import sharp from "sharp";
 import type {
-  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
+  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest
 } from "../../../shared/types";
 import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { PermissionService } from "../PermissionService";
 import { WorkspaceService } from "../WorkspaceService";
 import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
-import { buildLaunchCommand, buildLaunchEnvironment, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
+import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
 import { resolveHarnessDshHome, resolveUserDshHome } from "./dsh/dshHome";
 import { AcpConnection } from "./common/AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
+import { AgentCommunicationServer, type CommunicationAgent } from "./common/AgentCommunicationServer";
 import {
   agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, harnessSignature, isAgentId, isCodexReasoningEffort,
   isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessConfiguration, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
@@ -23,32 +22,19 @@ import {
   type AgentTemplate, type StoredAgent
 } from "./common/HarnessRegistry";
 import { probeHarnessConfiguration } from "./common/HarnessProbe";
-import { DEEPSEEK_WEB_URL_PATTERN, accountGrantFromCredentials, deepseekWebArgs, isLoopbackWebUrl } from "./dsh/deepseekLogin";
-import { parseCodexLogin, stripAnsi } from "./codex/codexLogin";
-import { AgentCommunicationServer, type CommunicationAgent } from "./common/AgentCommunicationServer";
+import { AttachmentUploads } from "./common/attachmentUploads";
+import { collectExtensionInventory } from "./common/extensionInventory";
+import { buildHarnessEnvironment } from "./common/harnessEnvironment";
+import { ImagePreviews, type ImagePreviewTarget } from "./common/imagePreviews";
+import { resolveWorkspaceFile } from "./common/workspaceFiles";
+import { CodexLoginService } from "./codex/CodexLoginService";
+import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
+import { DeepSeekPatches } from "./dsh/dshPatches";
 import { AppDatabase } from "../AppDatabase";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
 
 /** Stored agent settings. Harness name/profile are derived from the Harness registry. */
 type AgentDefinition = StoredAgent;
-
-const IMAGE_MIME_TYPES: Record<string, string> = {
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-  ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif"
-};
-
-function imageMimeType(filePath: string): string {
-  return IMAGE_MIME_TYPES[path.extname(filePath).toLowerCase()] ?? "";
-}
-
-/** Reads only the account record's presence and hash; the token stays on disk. */
-function readAccountGrant(file: string): { signedIn: boolean; fingerprint: string } {
-  try {
-    return accountGrantFromCredentials(readFileSync(file, "utf8"));
-  } catch {
-    return { signedIn: false, fingerprint: "" };
-  }
-}
 
 const SETTINGS_VERSION = 2;
 
@@ -59,86 +45,11 @@ interface RelayMessage {
   depth: number;
 }
 
-/** A temporary dsh web profile serving the DeepSeek sign-in page on loopback. */
-interface DeepSeekLoginProcess {
-  child: ChildProcessWithoutNullStreams;
-  url: string;
-  accountFingerprint: string;
-  signedIn: boolean;
-  updatedAt?: number;
-  error?: string;
-  poll: NodeJS.Timeout | null;
-  timeout: NodeJS.Timeout | null;
-}
-
-/** A Codex CLI device-code login waiting for the user to authorize it. */
-interface CodexLoginProcess {
-  child: ChildProcessWithoutNullStreams;
-  url?: string;
-  code?: string;
-  signedIn: boolean;
-  updatedAt?: number;
-  error?: string;
-  timeout: NodeJS.Timeout | null;
-}
-
 const MAX_RELAY_DEPTH = 4;
 const MAX_QUEUED_MESSAGES_PER_AGENT = 10;
 const MAX_PROMPT_ATTACHMENTS = 12;
-const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
-const MAX_ATTACHMENT_CHUNK_BYTES = 768 * 1024;
-const MAX_CONCURRENT_ATTACHMENT_UPLOADS = 4;
-const MAX_RESERVED_ATTACHMENT_UPLOAD_BYTES = 40 * 1024 * 1024;
-const ATTACHMENT_UPLOAD_TTL_MS = 5 * 60 * 1000;
-const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024;
-const GENERATED_IMAGE_TOKEN_TTL_MS = 60 * 60 * 1000;
 /** How long a test result may be attached to a save without re-testing. */
 const PROBE_RESULT_TTL_MS = 30 * 60 * 1000;
-
-interface AttachmentUploadState extends StartAttachmentUploadRequest {
-  chunks: Buffer[];
-  nextIndex: number;
-  receivedBytes: number;
-  expiresAt: number;
-}
-
-async function findSkillNames(root: string): Promise<string[]> {
-  const found = new Set<string>();
-  const walk = async (directory: string, depth: number): Promise<void> => {
-    if (depth > 6) return;
-    let entries;
-    try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
-    if (entries.some((entry) => entry.isFile() && entry.name.toLowerCase() === "skill.md")) {
-      const directoryName = path.basename(directory);
-      let name = directoryName;
-      try {
-        const contents = await readFile(path.join(directory, "SKILL.md"), "utf8");
-        name = /^---\s*\r?\n[\s\S]*?^name:\s*["']?([^\r\n"']+)["']?\s*$/m.exec(contents)?.[1]?.trim() || directoryName;
-      } catch { /* The directory name remains a useful inventory label. */ }
-      found.add(name);
-      return;
-    }
-    await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => walk(path.join(directory, entry.name), depth + 1)));
-  };
-  await walk(root, 0);
-  return [...found].sort((left, right) => left.localeCompare(right));
-}
-
-async function findCodexPluginNames(root: string): Promise<string[]> {
-  const found = new Set<string>();
-  const walk = async (directory: string, depth: number): Promise<void> => {
-    if (depth > 5) return;
-    let entries;
-    try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
-    if (entries.some((entry) => entry.isFile() && entry.name === ".codex-remote-plugin-install.json")) {
-      found.add(path.basename(directory));
-      return;
-    }
-    await Promise.all(entries.filter((entry) => entry.isDirectory()).map((entry) => walk(path.join(directory, entry.name), depth + 1)));
-  };
-  await walk(root, 0);
-  return [...found].sort((left, right) => left.localeCompare(right));
-}
 
 function agentConfigurationSignature(agent: AgentDefinition): string {
   return JSON.stringify({
@@ -167,21 +78,16 @@ export class AcpManager {
   private readonly codexTempPath: string;
   private readonly appRoot: string;
   private readonly adapterRoot: string;
-  private readonly deepseekPatchTemplatePath: string;
-  private readonly deepseekCapabilityPolicyPath: string;
+  private readonly deepseekPatches: DeepSeekPatches;
   private readonly defaultDshHomePath: string;
   private readonly harnesses = new Map<HarnessId, HarnessConfiguration>();
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
   /** Recent connectivity-test results, keyed by launch signature. */
   private readonly probeResults = new Map<string, { verification: HarnessVerification; at: number }>();
-  /** Temporary `dsh web` servers used only to complete DeepSeek sign-in. */
-  private readonly deepSeekLogins = new Map<HarnessId, DeepSeekLoginProcess>();
-  /** Codex CLI device-code logins waiting for browser authorization. */
-  private readonly codexLogins = new Map<HarnessId, CodexLoginProcess>();
-  private readonly generatedImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
-  private readonly workspaceImagePreviews = new Map<string, { path: string; mimeType: string; expiresAt: number }>();
-  private readonly attachmentUploads = new Map<string, AttachmentUploadState>();
-  private reservedAttachmentUploadBytes = 0;
+  private readonly images: ImagePreviews;
+  private readonly uploads: AttachmentUploads;
+  private readonly deepSeekLogin: DeepSeekLoginService;
+  private readonly codexLogin: CodexLoginService;
   private readonly sessions = new Map<string, AcpConnection>();
   private readonly roomWorkspaceKeys = new Map<string, string>();
   private readonly roomWorkspaces = new Map<string, WorkspaceService>();
@@ -204,12 +110,15 @@ export class AcpManager {
     this.database = new AppDatabase(userDataPath);
     this.codexHomePath = path.join(userDataPath, "codex-home");
     this.codexTempPath = path.join(userDataPath, "codex-temp");
-    this.deepseekPatchTemplatePath = app.isPackaged
-      ? path.join(process.resourcesPath, "dsh-acp.patch.yml")
-      : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-acp.patch.yml");
-    this.deepseekCapabilityPolicyPath = app.isPackaged
-      ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
-      : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-agent-capability-policy.mjs");
+    this.deepseekPatches = new DeepSeekPatches({
+      userDataPath,
+      templatePath: app.isPackaged
+        ? path.join(process.resourcesPath, "dsh-acp.patch.yml")
+        : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-acp.patch.yml"),
+      capabilityPolicyPath: app.isPackaged
+        ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
+        : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-agent-capability-policy.mjs")
+    });
     this.defaultDshHomePath = path.join(userDataPath, "dsh-home");
     this.runtime = findNodeRuntime();
     this.usage = new HarnessUsageService({
@@ -227,6 +136,20 @@ export class AcpManager {
       listAgents: (roomId, sourceAgentId) => this.listCommunicationAgents(roomId, sourceAgentId),
       sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message)
     });
+    this.images = new ImagePreviews({
+      generatedImagesRoot: path.join(this.codexHomePath, "generated_images"),
+      workspaceRoots: () => this.workspaceRoots()
+    });
+    this.uploads = new AttachmentUploads();
+    const loginOptions = {
+      appRoot: this.appRoot,
+      fallbackCwd: () => this.workspace.path,
+      environment: (harness: HarnessConfiguration) => this.harnessEnvironment(harness),
+      searchDirectories: this.harnessSearchPaths(),
+      nodeRuntimePath: this.runtime?.path ?? null
+    };
+    this.deepSeekLogin = new DeepSeekLoginService({ ...loginOptions, userDataPath });
+    this.codexLogin = new CodexLoginService({ ...loginOptions, adapterRoot: this.adapterRoot, codexHomePath: this.codexHomePath });
     for (const harness of defaultHarnessConfigurations()) this.harnesses.set(harness.id, harness);
     for (const agent of this.defaultAgents()) this.agentSettings.set(agent.id, agent);
   }
@@ -265,7 +188,7 @@ export class AcpManager {
     }
     await this.prepareDeepSeekHome();
     await this.saveSettings();
-    await this.writeDeepSeekModelPatches();
+    await this.deepseekPatches.writeAll(this.agentSettings.values(), (id: HarnessId) => this.harnesses.get(id));
   }
 
   /** The first Harness that uses MicroLink's DeepSeek capability profile. */
@@ -338,50 +261,6 @@ export class AcpManager {
     return definition;
   }
 
-  private modelPatchPath(id: AgentId): string {
-    return path.join(this.userDataPath, `dsh-acp-${id}.user.patch.yml`);
-  }
-
-  /**
-   * Applies the optional vendor launch customization advertised by a capability
-   * profile. Everything else comes from the Harness configuration itself.
-   */
-  private effectiveArgs(agent: AgentDefinition, harness: HarnessConfiguration, session?: { roomId: string; workspace: WorkspaceService }): string[] {
-    const args = [...harness.args];
-    if (capabilityProfileOf(harness.capabilityProfile) !== "deepseek") return args;
-    if (!args.includes("--profile")) return args;
-    const patchPath = session ? this.writeDeepSeekSessionPatch(agent, session.workspace, session.roomId) : this.modelPatchPath(agent.id);
-    // Only reference a patch file MicroLink actually generated for this agent.
-    // A user-provided --patch value stays untouched.
-    if (!existsSync(patchPath)) return args;
-    const index = args.indexOf("--patch");
-    if (index >= 0 && index + 1 < args.length) args[index + 1] = patchPath;
-    else args.push("--patch", patchPath);
-    return args;
-  }
-
-  /**
-   * dsh's own `workspace-write` grants the session cwd plus
-   * `sandbox-policy.additionalWritableRoots`. Writing that list per session is
-   * what turns "workspace folders" into per-directory write permissions.
-   */
-  private writeDeepSeekSessionPatch(agent: AgentDefinition, workspace: WorkspaceService, roomId: string): string {
-    const basePath = this.modelPatchPath(agent.id);
-    if (!existsSync(basePath)) return basePath;
-    const permission = agent.permission ?? { mode: "workspace-write" as const, readOnlyFolders: [] };
-    const primary = path.resolve(workspace.path);
-    const readOnly = new Set(permission.readOnlyFolders.map((folder) => path.resolve(folder)));
-    const extraRoots = workspace.paths
-      .map((folder) => path.resolve(folder))
-      .filter((folder) => folder !== primary && !readOnly.has(folder));
-    if (permission.mode !== "workspace-write" || !extraRoots.length) return basePath;
-    const patch = readFileSync(basePath, "utf8").trimEnd() +
-      `\n- id: sandbox-policy\n  config:\n    additionalWritableRoots:\n${extraRoots.map((folder) => `      - ${JSON.stringify(folder)}`).join("\n")}\n`;
-    const sessionPath = path.join(this.userDataPath, `dsh-acp-${agent.id}-${roomId}.user.patch.yml`);
-    writeFileSync(sessionPath, patch, "utf8");
-    return sessionPath;
-  }
-
   private harnessSearchPaths(): string[] {
     return harnessSearchDirectories([
       path.join(this.appRoot, "node_modules", ".bin"),
@@ -411,7 +290,7 @@ export class AcpManager {
       }
     }
     const resolution = buildLaunchCommand(
-      { ...harness, args: this.effectiveArgs(agent, harness, session) },
+      { ...harness, args: this.deepseekPatches.effectiveArgs(agent, harness, session) },
       {
         searchDirectories: this.harnessSearchPaths(),
         baseDirectory: harness.cwd || this.appRoot,
@@ -489,89 +368,14 @@ export class AcpManager {
   }
 
   async getExtensionInventory(): Promise<ExtensionInventory> {
-    const usesCodex = [...this.harnesses.values()].some((harness) => capabilityProfileOf(harness.capabilityProfile) === "codex");
-    const usesDeepSeek = [...this.harnesses.values()].some((harness) => capabilityProfileOf(harness.capabilityProfile) === "deepseek");
-    if (!usesCodex && !usesDeepSeek) return {};
-
-    const codexSkills = usesCodex ? await findSkillNames(path.join(this.codexHomePath, "skills")) : [];
-    const codexPlugins = usesCodex ? await findCodexPluginNames(path.join(this.codexHomePath, "plugins", "cache")) : [];
-    const codexMcpServers = usesCodex ? await this.readCodexMcpServerNames() : [];
-    let deepseekPlugins: string[] = [];
-    if (usesDeepSeek) {
-      const deepseekHarness = this.deepseekHarness();
-      const dshHome = deepseekHarness ? resolveHarnessDshHome(deepseekHarness, this.userDataPath) : resolveUserDshHome();
-      try {
-        const manifest = JSON.parse(await readFile(path.join(dshHome, "profiles", "acp", "package.json"), "utf8")) as {
-          dsh?: { profile?: { bundles?: unknown } };
-        };
-        const bundles = manifest.dsh?.profile?.bundles;
-        if (Array.isArray(bundles)) {
-          deepseekPlugins = [...new Set(bundles.filter((entry): entry is string => typeof entry === "string" && entry.length <= 180))];
-        }
-      } catch { /* An uninitialized DeepSeek profile has no readable bundle inventory yet. */ }
-    }
-
-    const inventory: ExtensionInventory = {};
-    for (const harness of this.harnesses.values()) {
-      const profile = capabilityProfileOf(harness.capabilityProfile);
-      if (profile === "codex") {
-        inventory[harness.id] = {
-          mcpServers: codexMcpServers,
-          skills: codexSkills,
-          plugins: codexPlugins,
-          notes: {
-            mcpServers: codexMcpServers.length ? "codexMcpSource" : "codexMcpEmpty",
-            skills: codexSkills.length ? "codexSkillsSource" : "codexSkillsEmpty",
-            plugins: codexPlugins.length ? "codexPluginsSource" : "codexPluginsEmpty"
-          }
-        };
-      } else if (profile === "deepseek") {
-        inventory[harness.id] = {
-          mcpServers: [],
-          skills: [],
-          plugins: deepseekPlugins,
-          notes: {
-            mcpServers: "deepseekMcpSource",
-            skills: "deepseekSkillsUnavailable",
-            plugins: deepseekPlugins.length ? "deepseekProfileBundles" : "deepseekPluginsEmpty"
-          }
-        };
+    return collectExtensionInventory({
+      harnesses: this.getHarnesses(),
+      codexHomePath: this.codexHomePath,
+      deepseekHome: () => {
+        const harness = this.deepseekHarness();
+        return harness ? resolveHarnessDshHome(harness, this.userDataPath) : resolveUserDshHome();
       }
-    }
-    return inventory;
-  }
-
-  private async readCodexMcpServerNames(): Promise<string[]> {
-    const names = new Set<string>();
-    const config = process.env.CODEX_CONFIG;
-    if (config) {
-      try {
-        const parsed = JSON.parse(config) as { mcp_servers?: unknown };
-        const servers = parsed.mcp_servers;
-        if (servers && typeof servers === "object" && !Array.isArray(servers)) {
-          for (const id of Object.keys(servers)) names.add(id);
-        }
-      } catch { /* Invalid optional overrides are handled by Codex itself. */ }
-    }
-    try {
-      const contents = await readFile(path.join(this.codexHomePath, "config.toml"), "utf8");
-      let inServerTable = false;
-      for (const line of contents.split(/\r?\n/)) {
-        const header = /^\s*\[\[?mcp_servers(?:\.(?:"([^"]+)"|'([^']+)'|([A-Za-z0-9_-]+)))?\]\]?\s*(?:#.*)?$/.exec(line);
-        if (header) {
-          inServerTable = true;
-          const id = header[1] ?? header[2] ?? header[3];
-          if (id) names.add(id);
-          continue;
-        }
-        if (/^\s*\[/.test(line)) { inServerTable = false; continue; }
-        if (inServerTable) {
-          const declaredName = /^\s*name\s*=\s*["']([^"']+)["']/.exec(line)?.[1];
-          if (declaredName) names.add(declaredName);
-        }
-      }
-    } catch { /* A missing Codex config is a valid empty inventory. */ }
-    return [...names].sort((left, right) => left.localeCompare(right));
+    });
   }
 
   async configureAgents(updates: AgentUpdate[]): Promise<AgentConfiguration[]> {
@@ -648,7 +452,7 @@ export class AcpManager {
     }
     this.agentSettings.clear();
     for (const [id, agent] of nextSettings) this.agentSettings.set(id, agent);
-    await this.writeDeepSeekModelPatches();
+    await this.deepseekPatches.writeAll(this.agentSettings.values(), (id: HarnessId) => this.harnesses.get(id));
     await this.saveSettings();
     return this.getAgents();
   }
@@ -676,8 +480,8 @@ export class AcpManager {
     for (const id of this.harnesses.keys()) if (!ids.has(id)) changed.add(id);
     // A running sign-in page belongs to the launch configuration it started with.
     for (const id of changed) {
-      this.stopDeepSeekLogin(id);
-      this.stopCodexLogin(id);
+      this.deepSeekLogin.cancel(id);
+      this.codexLogin.cancel(id);
     }
 
     this.harnesses.clear();
@@ -688,7 +492,7 @@ export class AcpManager {
       agent.capabilities = capabilitiesForHarness(agent.capabilities, harness);
       if (changed.has(agent.harnessId)) this.disposeAgentSessions(agent.id);
     }
-    await this.writeDeepSeekModelPatches();
+    await this.deepseekPatches.writeAll(this.agentSettings.values(), (id: HarnessId) => this.harnesses.get(id));
     await this.saveSettings();
     return this.getHarnesses();
   }
@@ -852,380 +656,66 @@ export class AcpManager {
   }
 
   /**
-   * dsh's ACP profile advertises no auth method: its DeepSeek sign-in is a
-   * browser flow owned by the Host web UI. Booting the same Harness under the
-   * `web` profile on loopback lets the user sign in with dsh's own page; the
-   * grant is written to the Harness DSH_HOME that ACP sessions already use.
+   * dsh's DeepSeek sign-in runs in a temporary `dsh web` profile; Codex uses a
+   * device-code flow through its CLI. Both are Harness-level operations: they
+   * write the Harness home that ACP sessions already use, not an Agent's state.
    */
   async startDeepSeekLogin(harnessId: HarnessId): Promise<DeepSeekLoginStartResult> {
-    const harness = this.harnesses.get(harnessId);
-    if (!harness) throw new Error("找不到该 Harness 配置。");
-    if (capabilityProfileOf(harness.capabilityProfile) !== "deepseek") throw new Error("只有 DeepSeek Harness 使用 DeepSeek 登录。");
-    if (harness.cwd && !existsSync(harness.cwd)) throw new Error(`Harness 的工作目录不存在：${harness.cwd}`);
-    const args = deepseekWebArgs(harness.args);
-    this.stopDeepSeekLogin(harnessId);
-
-    const resolution = buildLaunchCommand({ ...harness, args }, {
-      searchDirectories: this.harnessSearchPaths(),
-      baseDirectory: harness.cwd || this.appRoot,
-      nodeRuntimePath: this.runtime?.path ?? null
-    });
-    if (!resolution.launch) throw new Error(resolution.error);
-    const launch = resolution.launch;
-    if (harness.cwd) launch.cwd = harness.cwd;
-    const credentialsPath = path.join(resolveHarnessDshHome(harness, this.userDataPath), ".credentials.yaml");
-    const initial = readAccountGrant(credentialsPath);
-
-    const child = spawn(launch.command, launch.args, {
-      cwd: launch.cwd || this.workspace.path,
-      env: this.harnessEnvironment(harness),
-      windowsHide: true,
-      windowsVerbatimArguments: launch.windowsVerbatimArguments,
-      shell: false,
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    let stderr = "";
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
-
-    let url: string;
-    try {
-      url = await new Promise<string>((resolve, reject) => {
-        let buffer = "";
-        let settled = false;
-        const finish = (action: () => void) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          child.stdout.off("data", onData);
-          action();
-        };
-        // A first boot builds the web profile, which can take a while.
-        const timer = setTimeout(() => finish(() => reject(new Error(stderr.trim() || "启动 DeepSeek 登录界面超时。"))), 90_000);
-        const onData = (chunk: string) => {
-          buffer = (buffer + chunk).slice(-8000);
-          const match = DEEPSEEK_WEB_URL_PATTERN.exec(buffer);
-          if (match) finish(() => resolve(match[1]));
-        };
-        child.stdout.setEncoding("utf8");
-        child.stdout.on("data", onData);
-        child.once("error", (error) => finish(() => reject(error)));
-        child.once("close", (code) => finish(() => reject(new Error(
-          `DeepSeek 登录界面已退出${code === null ? "" : `（退出码 ${code}）`}${stderr.trim() ? `：${stderr.trim()}` : ""}`
-        ))));
-      });
-    } catch (error) {
-      this.terminateLoginProcess(child);
-      throw error;
-    }
-    if (!isLoopbackWebUrl(url)) {
-      this.terminateLoginProcess(child);
-      throw new Error("DeepSeek 登录界面返回了非本机地址，已取消。");
-    }
-
-    const entry: DeepSeekLoginProcess = {
-      child,
-      url,
-      accountFingerprint: initial.fingerprint,
-      signedIn: initial.signedIn,
-      poll: null,
-      timeout: null
-    };
-    entry.poll = setInterval(() => {
-      const snapshot = readAccountGrant(credentialsPath);
-      if (snapshot.signedIn && snapshot.fingerprint !== entry.accountFingerprint) {
-        entry.accountFingerprint = snapshot.fingerprint;
-        entry.signedIn = true;
-        entry.updatedAt = Date.now();
-      }
-    }, 1500);
-    entry.timeout = setTimeout(() => this.stopDeepSeekLogin(harnessId), 10 * 60 * 1000);
-    child.once("close", (code) => {
-      if (this.deepSeekLogins.get(harnessId) !== entry) return;
-      if (entry.poll) clearInterval(entry.poll);
-      if (entry.timeout) clearTimeout(entry.timeout);
-      entry.error = `登录界面已退出${code === null ? "" : `（退出码 ${code}）`}。`;
-    });
-    this.deepSeekLogins.set(harnessId, entry);
-    return { url };
+    const harness = this.requireProfile(harnessId, "deepseek", "只有 DeepSeek Harness 使用 DeepSeek 登录。");
+    return this.deepSeekLogin.start(harness);
   }
 
   getDeepSeekLoginState(harnessId: HarnessId): DeepSeekLoginState {
-    const entry = this.deepSeekLogins.get(harnessId);
-    if (!entry) {
-      // No temporary page is running: report the stored grant so the dialog can
-      // say whether signing in is still needed.
-      const harness = this.harnesses.get(harnessId);
-      const signedIn = harness && capabilityProfileOf(harness.capabilityProfile) === "deepseek"
-        ? readAccountGrant(path.join(resolveHarnessDshHome(harness, this.userDataPath), ".credentials.yaml")).signedIn
-        : false;
-      return { running: false, signedIn };
-    }
-    return {
-      running: entry.child.exitCode === null,
-      signedIn: entry.signedIn,
-      url: entry.url,
-      ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
-      ...(entry.error ? { error: entry.error } : {})
-    };
+    return this.deepSeekLogin.state(this.harnesses.get(harnessId));
   }
 
   cancelDeepSeekLogin(harnessId: HarnessId): void {
-    this.stopDeepSeekLogin(harnessId);
+    this.deepSeekLogin.cancel(harnessId);
   }
 
-  private stopDeepSeekLogin(harnessId: HarnessId): void {
-    const entry = this.deepSeekLogins.get(harnessId);
-    if (!entry) return;
-    this.deepSeekLogins.delete(harnessId);
-    if (entry.poll) clearInterval(entry.poll);
-    if (entry.timeout) clearTimeout(entry.timeout);
-    this.terminateLoginProcess(entry.child);
-  }
-
-  private terminateLoginProcess(child: ChildProcessWithoutNullStreams): void {
-    const pid = child.pid;
-    if (process.platform === "win32" && pid) {
-      try {
-        spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", `taskkill /pid ${pid} /T /F`], {
-          windowsHide: true,
-          stdio: "ignore",
-          timeout: 5000
-        });
-      } catch { /* the process may already be gone */ }
-    }
-    try { child.stdin.end(); } catch { /* already closed */ }
-    try { child.kill(); } catch { /* already closed */ }
-  }
-
-  /**
-   * Codex sign-in always starts a fresh device-code flow through the Codex CLI,
-   * so the button opens a browser window even when the account is already
-   * connected. The ACP `authenticate` method returns silently in that case,
-   * which made the previous button look dead.
-   */
   async startCodexLogin(harnessId: HarnessId): Promise<CodexLoginStartResult> {
-    const harness = this.harnesses.get(harnessId);
-    if (!harness) throw new Error("找不到该 Harness 配置。");
-    if (capabilityProfileOf(harness.capabilityProfile) !== "codex") throw new Error("只有 Codex Harness 使用 Codex 登录。");
-    if (harness.cwd && !existsSync(harness.cwd)) throw new Error(`Harness 的工作目录不存在：${harness.cwd}`);
-    this.stopCodexLogin(harnessId);
-
-    const environment = this.harnessEnvironment(harness);
-    const runtime = this.runtime?.path ?? null;
-    const bundledEntry = path.join(this.adapterRoot, "node_modules", "@openai", "codex", "bin", "codex.js");
-    const external = environment.CODEX_PATH && existsSync(environment.CODEX_PATH) ? environment.CODEX_PATH : "";
-    const resolution = runtime && existsSync(bundledEntry)
-      ? buildLaunchCommand({ ...harness, command: "node", args: [bundledEntry, "login", "--device-auth"] }, {
-        searchDirectories: this.harnessSearchPaths(),
-        baseDirectory: harness.cwd || this.appRoot,
-        nodeRuntimePath: runtime
-      })
-      : external
-        ? buildLaunchCommand({ ...harness, command: external, args: ["login", "--device-auth"] }, {
-          searchDirectories: this.harnessSearchPaths(),
-          baseDirectory: harness.cwd || this.appRoot,
-          nodeRuntimePath: runtime
-        })
-        : null;
-    if (!resolution) throw new Error("找不到 Codex CLI，无法开始登录。请确认 Codex 已安装，或在 Harness 环境变量中设置 CODEX_PATH。");
-    if (!resolution.launch) throw new Error(resolution.error);
-    const launch = resolution.launch;
-    if (harness.cwd) launch.cwd = harness.cwd;
-
-    const child = spawn(launch.command, launch.args, {
-      cwd: launch.cwd || this.workspace.path,
-      env: environment,
-      windowsHide: true,
-      windowsVerbatimArguments: launch.windowsVerbatimArguments,
-      shell: false,
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    let stderr = "";
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4000); });
-
-    const entry: CodexLoginProcess = { child, signedIn: false, timeout: null };
-    let buffer = "";
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (chunk: string) => {
-      buffer = (buffer + chunk).slice(-64_000);
-      const parsed = parseCodexLogin(buffer);
-      if (parsed.code && entry.code !== parsed.code) entry.code = parsed.code;
-      if (!entry.url && parsed.url) entry.url = parsed.url;
-    });
-    child.once("error", (error) => {
-      if (this.codexLogins.get(harnessId) !== entry) return;
-      if (entry.timeout) clearTimeout(entry.timeout);
-      entry.error = error.message;
-    });
-    child.once("close", (code) => {
-      if (this.codexLogins.get(harnessId) !== entry) return;
-      if (entry.timeout) clearTimeout(entry.timeout);
-      if (code === 0) {
-        entry.signedIn = true;
-        entry.updatedAt = Date.now();
-      } else {
-        entry.error = `Codex 登录未完成${code === null ? "" : `（退出码 ${code}）`}${stderr.trim() ? `：${stripAnsi(stderr).trim()}` : ""}`;
-      }
-    });
-    entry.timeout = setTimeout(() => {
-      if (this.codexLogins.get(harnessId) !== entry) return;
-      entry.error = "Codex 登录超时，请重新开始。";
-      this.terminateLoginProcess(child);
-    }, 15 * 60 * 1000);
-    this.codexLogins.set(harnessId, entry);
-    // The in-app browser loads `url` as soon as the CLI prints it; the code
-    // follows through the state poll so the card can show it.
-    return { started: true };
+    const harness = this.requireProfile(harnessId, "codex", "只有 Codex Harness 使用 Codex 登录。");
+    return this.codexLogin.start(harness);
   }
 
   getCodexLoginState(harnessId: HarnessId): CodexLoginState {
-    const entry = this.codexLogins.get(harnessId);
-    const signedIn = this.codexSignedIn(harnessId);
-    if (!entry) return { running: false, signedIn };
-    return {
-      running: entry.child.exitCode === null,
-      signedIn: entry.signedIn || signedIn,
-      ...(entry.url ? { url: entry.url } : {}),
-      ...(entry.code ? { code: entry.code } : {}),
-      ...(entry.updatedAt ? { updatedAt: entry.updatedAt } : {}),
-      ...(entry.error ? { error: entry.error } : {})
-    };
+    return this.codexLogin.state(this.harnesses.get(harnessId));
   }
 
   cancelCodexLogin(harnessId: HarnessId): void {
-    this.stopCodexLogin(harnessId);
+    this.codexLogin.cancel(harnessId);
   }
 
-  private stopCodexLogin(harnessId: HarnessId): void {
-    const entry = this.codexLogins.get(harnessId);
-    if (!entry) return;
-    this.codexLogins.delete(harnessId);
-    if (entry.timeout) clearTimeout(entry.timeout);
-    this.terminateLoginProcess(entry.child);
-  }
-
-  /** `auth.json` in the Harness Codex home is Codex's own signed-in marker. */
-  private codexSignedIn(harnessId: HarnessId): boolean {
+  /** Resolves a Harness that a profile-specific action may operate on. */
+  private requireProfile(harnessId: HarnessId, profile: HarnessCapabilityProfile, mismatch: string): HarnessConfiguration {
     const harness = this.harnesses.get(harnessId);
-    if (!harness || capabilityProfileOf(harness.capabilityProfile) !== "codex") return false;
-    const configured = Object.entries(harness.env).find(([key]) => key.toUpperCase() === "CODEX_HOME")?.[1]?.trim();
-    const home = configured || process.env.CODEX_HOME || this.codexHomePath;
-    return existsSync(path.join(home, "auth.json"));
+    if (!harness) throw new Error("找不到该 Harness 配置。");
+    if (capabilityProfileOf(harness.capabilityProfile) !== profile) throw new Error(mismatch);
+    return harness;
   }
 
   async chooseWorkspaceFolders(): Promise<string[] | null> {
     return this.workspace.choosePaths();
   }
 
-  async startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string> {
-    this.expireAttachmentUploads();
-    if (!request || !Array.isArray(request.workspaceFolders) || request.workspaceFolders.length < 1 || request.workspaceFolders.length > 32 ||
-      request.workspaceFolders.some((folder) => typeof folder !== "string" || folder.length > 4096) || typeof request.name !== "string" || request.name.length > 512 ||
-      typeof request.mimeType !== "string" || request.mimeType.length > 160 || !Number.isSafeInteger(request.byteSize) || request.byteSize < 1 || request.byteSize > MAX_ATTACHMENT_BYTES) {
-      throw new Error("附件格式无效或超过 20 MB 限制。");
-    }
-    if (this.attachmentUploads.size >= MAX_CONCURRENT_ATTACHMENT_UPLOADS || this.reservedAttachmentUploadBytes + request.byteSize > MAX_RESERVED_ATTACHMENT_UPLOAD_BYTES) {
-      throw new Error("同时上传的附件过多，请稍后重试。");
-    }
-    const workspace = new WorkspaceService(request.workspaceFolders);
-    await workspace.setPaths(request.workspaceFolders);
-    const uploadId = randomUUID();
-    this.attachmentUploads.set(uploadId, {
-      ...request,
-      chunks: [],
-      nextIndex: 0,
-      receivedBytes: 0,
-      expiresAt: Date.now() + ATTACHMENT_UPLOAD_TTL_MS
-    });
-    this.reservedAttachmentUploadBytes += request.byteSize;
-    return uploadId;
+  startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string> {
+    return this.uploads.start(request);
   }
 
   writeAttachmentUploadChunk(uploadId: string, index: number, chunk: Uint8Array): void {
-    this.expireAttachmentUploads();
-    const upload = this.attachmentUploads.get(uploadId);
-    if (!upload || !Number.isSafeInteger(index) || index !== upload.nextIndex || !ArrayBuffer.isView(chunk) || chunk.byteLength < 1 || chunk.byteLength > MAX_ATTACHMENT_CHUNK_BYTES) {
-      throw new Error("附件分块上传无效或已过期。");
-    }
-    if (upload.receivedBytes + chunk.byteLength > upload.byteSize) throw new Error("附件分块大小超过声明的文件大小。");
-    upload.chunks.push(Buffer.from(chunk));
-    upload.receivedBytes += chunk.byteLength;
-    upload.nextIndex += 1;
-    upload.expiresAt = Date.now() + ATTACHMENT_UPLOAD_TTL_MS;
+    this.uploads.writeChunk(uploadId, index, chunk);
   }
 
-  async finishAttachmentUpload(uploadId: string): Promise<AttachmentReference> {
-    const upload = this.attachmentUploads.get(uploadId);
-    if (!upload) throw new Error("附件上传已过期，请重新添加。");
-    this.releaseAttachmentUpload(uploadId);
-    if (upload.receivedBytes !== upload.byteSize || upload.chunks.length === 0) throw new Error("附件尚未完整上传，请重试。");
-    const bytes = Buffer.concat(upload.chunks, upload.byteSize);
-    if (bytes.length !== upload.byteSize) throw new Error("附件大小校验失败。");
-    const workspace = new WorkspaceService(upload.workspaceFolders);
-    await workspace.setPaths(upload.workspaceFolders);
-    const originalName = path.basename(upload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 120) || "attachment";
-    const attachmentDirectory = path.join(workspace.path, ".microlink", "attachments");
-    await mkdir(attachmentDirectory, { recursive: true });
-    const savedPath = path.join(attachmentDirectory, `${randomUUID()}-${originalName}`);
-    await workspace.writeBinaryFile(savedPath, bytes);
-    return {
-      name: originalName,
-      mimeType: upload.mimeType.trim() || "application/octet-stream",
-      path: savedPath,
-      kind: upload.mimeType.toLowerCase().startsWith("image/") ? "image" : "file"
-    };
+  finishAttachmentUpload(uploadId: string): Promise<AttachmentReference> {
+    return this.uploads.finish(uploadId);
   }
 
   abortAttachmentUpload(uploadId: string): void {
-    this.releaseAttachmentUpload(uploadId);
+    this.uploads.abort(uploadId);
   }
 
-  async generatedImagePreview(requestedPath: string): Promise<string | null> {
-    const generatedImagesRoot = path.join(this.codexHomePath, "generated_images");
-    let trustedRoot: string;
-    let trustedFile: string;
-    try {
-      [trustedRoot, trustedFile] = await Promise.all([realpath(generatedImagesRoot), realpath(requestedPath)]);
-    } catch {
-      return null;
-    }
-    const relativePath = path.relative(trustedRoot, trustedFile);
-    if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) return null;
-
-    const mimeTypeByExtension: Record<string, string> = {
-      ".png": "image/png",
-      ".jpg": "image/jpeg",
-      ".jpeg": "image/jpeg",
-      ".webp": "image/webp",
-      ".gif": "image/gif",
-      ".avif": "image/avif"
-    };
-    const mimeType = mimeTypeByExtension[path.extname(trustedFile).toLowerCase()];
-    if (!mimeType) return null;
-    try {
-      const fileStat = await stat(trustedFile);
-      if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
-      const now = Date.now();
-      for (const [token, entry] of this.generatedImagePreviews) {
-        if (entry.expiresAt <= now) this.generatedImagePreviews.delete(token);
-      }
-      while (this.generatedImagePreviews.size >= 512) {
-        const oldest = this.generatedImagePreviews.keys().next().value;
-        if (!oldest) break;
-        this.generatedImagePreviews.delete(oldest);
-      }
-      const token = randomUUID();
-      this.generatedImagePreviews.set(token, { path: trustedFile, mimeType, expiresAt: now + GENERATED_IMAGE_TOKEN_TTL_MS });
-      return `microlink-image://preview/${token}`;
-    } catch {
-      return null;
-    }
-  }
-
-  async resolveGeneratedImagePreview(token: string): Promise<{ path: string; mimeType: string; size: number; mtimeMs: number } | null> {
-    return this.resolveImagePreview(token);
+  generatedImagePreview(requestedPath: string): Promise<string | null> {
+    return this.images.generatedToken(requestedPath);
   }
 
   /**
@@ -1233,62 +723,16 @@ export class AcpManager {
    * validated against every registered workspace folder; the token only carries
    * a realpath captured after that validation.
    */
-  async workspaceImagePreview(requestedPath: string): Promise<string | null> {
-    const trustedFile = await this.trustedWorkspaceFile(requestedPath);
-    if (!trustedFile) return null;
-    const mimeType = imageMimeType(trustedFile);
-    if (!mimeType) return null;
-    try {
-      const fileStat = await stat(trustedFile);
-      if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
-      this.pruneImagePreviews(this.generatedImagePreviews);
-      this.pruneImagePreviews(this.workspaceImagePreviews);
-      const token = randomUUID();
-      this.workspaceImagePreviews.set(token, { path: trustedFile, mimeType, expiresAt: Date.now() + GENERATED_IMAGE_TOKEN_TTL_MS });
-      return `microlink-image://preview/${token}`;
-    } catch {
-      return null;
-    }
+  workspaceImagePreview(requestedPath: string): Promise<string | null> {
+    return this.images.workspaceToken(requestedPath);
   }
 
   /** Open a workspace file with the operating system's default application. */
   async openWorkspacePath(requestedPath: string): Promise<void> {
-    const trustedFile = await this.trustedWorkspaceFile(requestedPath);
+    const trustedFile = await resolveWorkspaceFile(this.workspaceRoots(), requestedPath);
     if (!trustedFile) throw new Error("该路径不在当前工作区内，或文件不存在。");
     const error = await shell.openPath(trustedFile);
     if (error) throw new Error(error);
-  }
-
-  private pruneImagePreviews(previews: Map<string, { path: string; mimeType: string; expiresAt: number }>): void {
-    const now = Date.now();
-    for (const [token, entry] of previews) {
-      if (entry.expiresAt <= now) previews.delete(token);
-    }
-    while (previews.size >= 512) {
-      const oldest = previews.keys().next().value;
-      if (!oldest) break;
-      previews.delete(oldest);
-    }
-  }
-
-  private async trustedWorkspaceFile(requestedPath: string): Promise<string | null> {
-    if (typeof requestedPath !== "string" || !requestedPath.trim()) return null;
-    const roots = this.workspaceRoots();
-    if (!roots.length) return null;
-    const candidates = path.isAbsolute(requestedPath)
-      ? [requestedPath]
-      : roots.map((root) => path.resolve(root, requestedPath));
-    for (const candidate of candidates) {
-      try {
-        const realFile = await realpath(candidate);
-        for (const root of roots) {
-          const realRoot = await realpath(root).catch(() => root);
-          const relative = path.relative(realRoot, realFile);
-          if (relative && !relative.startsWith("..") && !path.isAbsolute(relative)) return realFile;
-        }
-      } catch { /* try the next base */ }
-    }
-    return null;
   }
 
   /** Every folder registered by any workspace, not just the active one. */
@@ -1305,68 +749,12 @@ export class AcpManager {
     return [...roots];
   }
 
-  async resolveImagePreview(token: string): Promise<{ path: string; mimeType: string; size: number; mtimeMs: number } | null> {
-    if (!/^[a-f0-9-]{36}$/i.test(token)) return null;
-    const workspaceEntry = this.workspaceImagePreviews.get(token);
-    if (workspaceEntry) {
-      if (workspaceEntry.expiresAt <= Date.now()) {
-        this.workspaceImagePreviews.delete(token);
-        return null;
-      }
-      try {
-        const realFile = await realpath(workspaceEntry.path);
-        // The file must still be the same file that was validated when the token
-        // was issued; a replaced symlink would resolve elsewhere.
-        if (realFile !== workspaceEntry.path) return null;
-        if (imageMimeType(realFile) !== workspaceEntry.mimeType) return null;
-        const fileStat = await stat(realFile);
-        if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
-        return { path: realFile, mimeType: workspaceEntry.mimeType, size: fileStat.size, mtimeMs: fileStat.mtimeMs };
-      } catch {
-        return null;
-      }
-    }
-    const entry = this.generatedImagePreviews.get(token);
-    if (!entry) return null;
-    if (entry.expiresAt <= Date.now()) {
-      this.generatedImagePreviews.delete(token);
-      return null;
-    }
-
-    const generatedImagesRoot = path.join(this.codexHomePath, "generated_images");
-    try {
-      const [trustedRoot, trustedFile] = await Promise.all([realpath(generatedImagesRoot), realpath(entry.path)]);
-      const relativePath = path.relative(trustedRoot, trustedFile);
-      if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) return null;
-      const extension = path.extname(trustedFile).toLowerCase();
-      const allowedMimeType: Record<string, string> = {
-        ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
-        ".webp": "image/webp", ".gif": "image/gif", ".avif": "image/avif"
-      };
-      if (allowedMimeType[extension] !== entry.mimeType) return null;
-      const fileStat = await stat(trustedFile);
-      if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) return null;
-      return { path: trustedFile, mimeType: entry.mimeType, size: fileStat.size, mtimeMs: fileStat.mtimeMs };
-    } catch {
-      return null;
-    }
+  resolveImagePreview(token: string): Promise<ImagePreviewTarget | null> {
+    return this.images.resolve(token);
   }
 
-  async copyGeneratedImageToClipboard(requestedPath: string): Promise<void> {
-    const generatedImagesRoot = path.join(this.codexHomePath, "generated_images");
-    let trustedRoot: string;
-    let trustedFile: string;
-    try {
-      [trustedRoot, trustedFile] = await Promise.all([realpath(generatedImagesRoot), realpath(requestedPath)]);
-    } catch { throw new Error("The generated image is no longer available."); }
-    const relativePath = path.relative(trustedRoot, trustedFile);
-    if (!relativePath || relativePath === ".." || relativePath.startsWith(`..${path.sep}`) || path.isAbsolute(relativePath)) throw new Error("The image path is outside the generated image folder.");
-    const extension = path.extname(trustedFile).toLowerCase();
-    if (![".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"].includes(extension)) throw new Error("Unsupported image format.");
-    const fileStat = await stat(trustedFile);
-    if (!fileStat.isFile() || fileStat.size < 1 || fileStat.size > MAX_GENERATED_IMAGE_BYTES) throw new Error("The generated image is too large or invalid.");
-    const png = await sharp(trustedFile, { limitInputPixels: 80_000_000, failOn: "error" }).rotate().png().toBuffer();
-    await clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
+  copyGeneratedImageToClipboard(requestedPath: string): Promise<void> {
+    return this.images.copyGeneratedToClipboard(requestedPath);
   }
 
   async startCommunication(): Promise<RuntimeStatus["communicationMcp"]> {
@@ -1449,12 +837,10 @@ export class AcpManager {
   }
 
   dispose(): void {
-    this.generatedImagePreviews.clear();
-    this.workspaceImagePreviews.clear();
-    for (const harnessId of [...this.deepSeekLogins.keys()]) this.stopDeepSeekLogin(harnessId);
-    for (const harnessId of [...this.codexLogins.keys()]) this.stopCodexLogin(harnessId);
-    this.attachmentUploads.clear();
-    this.reservedAttachmentUploadBytes = 0;
+    this.images.dispose();
+    this.uploads.dispose();
+    this.deepSeekLogin.dispose();
+    this.codexLogin.dispose();
     for (const session of this.sessions.values()) session.dispose();
     this.sessions.clear();
     this.communication.dispose();
@@ -1501,143 +887,24 @@ export class AcpManager {
     }
   }
 
-  private releaseAttachmentUpload(uploadId: string): void {
-    const upload = this.attachmentUploads.get(uploadId);
-    if (!upload) return;
-    this.attachmentUploads.delete(uploadId);
-    this.reservedAttachmentUploadBytes = Math.max(0, this.reservedAttachmentUploadBytes - upload.byteSize);
-  }
-
-  private expireAttachmentUploads(): void {
-    const now = Date.now();
-    for (const [uploadId, upload] of this.attachmentUploads) {
-      if (upload.expiresAt <= now) this.releaseAttachmentUpload(uploadId);
-    }
-  }
-
   /**
    * Environment for an Agent process: the Harness configuration supplies base
    * values and PATH entries, then a capability profile may add the vendor
-   * variables that Harness needs to honor MicroLink's per-agent settings.
+   * variables that Harness needs to honor MicroLink's per-Agent settings.
    */
   private agentEnvironment(agent: AgentDefinition): NodeJS.ProcessEnv {
     return this.harnessEnvironment(this.harnesses.get(agent.harnessId), agent);
   }
 
-  /**
-   * The same environment for any Harness configuration, including an unsaved
-   * draft. A connectivity test passes no Agent, so it runs with the defaults a
-   * new Agent would get.
-   */
+  /** The same environment for any Harness, including an unsaved draft. */
   private harnessEnvironment(harness: HarnessConfiguration | undefined, agent?: Partial<Pick<AgentDefinition, "model" | "reasoningEffort" | "capabilities" | "permission">>): NodeJS.ProcessEnv {
-    const profile = capabilityProfileOf(harness?.capabilityProfile);
-    const environment = buildLaunchEnvironment(
-      process.env,
-      harness ?? {
-        id: "",
-        name: "",
-        description: "",
-        command: "",
-        args: [],
-        cwd: "",
-        env: {},
-        capabilityProfile: profile,
-        builtIn: false
-      },
-      [path.join(this.appRoot, "node_modules", ".bin"), ...(this.runtime ? [path.dirname(this.runtime.path)] : [])]
-    );
-    if (profile === "codex") {
-      environment.CODEX_HOME = environment.CODEX_HOME || this.codexHomePath;
-      environment.TEMP = environment.TEMP || this.codexTempPath;
-      environment.TMP = environment.TMP || this.codexTempPath;
-      environment.TMPDIR = environment.TMPDIR || this.codexTempPath;
-    }
-    if (profile === "deepseek") {
-      // Mirrors CODEX_HOME: dsh must own its profiles, sessions and storages, so
-      // it never writes into the user's shared ~/.dsh while running under MicroLink.
-      const configured = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === "DSH_HOME")?.[1]?.trim();
-      environment.DSH_HOME = configured || this.defaultDshHomePath;
-      // dsh's own permission preset: read-only / workspace-write / danger-full-access.
-      environment.DSH_PERMISSION_MODE = agent?.permission?.mode ?? "workspace-write";
-    }
-    const model = (agent?.model ?? "").trim();
-    const reasoningEffort = agent?.reasoningEffort ?? "";
-    if (profile === "codex" && (model || reasoningEffort || agent?.capabilities?.mode === "custom")) {
-      let codexConfig: Record<string, unknown> = {};
-      if (environment.CODEX_CONFIG) {
-        try {
-          const parsed = JSON.parse(environment.CODEX_CONFIG);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("CODEX_CONFIG 须为 JSON 对象。");
-          codexConfig = parsed as Record<string, unknown>;
-        } catch {
-          throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并模型设置。");
-        }
-      }
-      const capabilities = agent?.capabilities;
-      const skills = codexConfig.skills && typeof codexConfig.skills === "object" ? codexConfig.skills as Record<string, any> : {};
-      const bundled = skills.bundled && typeof skills.bundled === "object" ? skills.bundled as Record<string, unknown> : {};
-      const plugins = codexConfig.plugins && typeof codexConfig.plugins === "object" ? codexConfig.plugins as Record<string, any> : {};
-      const defaultPlugin = plugins._default && typeof plugins._default === "object" ? plugins._default as Record<string, unknown> : {};
-      const pluginsEnabled = capabilities?.plugins.includes("installed") ?? true;
-      const configuredPlugins = Object.fromEntries(Object.entries(plugins).map(([pluginId, settings]) => [
-        pluginId,
-        pluginId === "_default" || !settings || typeof settings !== "object"
-          ? settings
-          : { ...(settings as Record<string, unknown>), enabled: pluginsEnabled }
-      ]));
-      environment.CODEX_CONFIG = JSON.stringify({
-        ...codexConfig,
-        ...(model ? { model } : {}),
-        ...(reasoningEffort ? { model_reasoning_effort: reasoningEffort } : {}),
-        ...(capabilities?.mode === "custom" ? {
-          skills: {
-            ...skills,
-            bundled: { ...bundled, enabled: capabilities.skills.includes("bundled") }
-          },
-          plugins: { ...configuredPlugins, _default: { ...defaultPlugin, enabled: pluginsEnabled } }
-        } : {})
-      });
-    }
-    if (profile === "deepseek") {
-      const capabilities = agent?.capabilities;
-      const dshMcpResourceTools = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
-      const selectedDshMcpTools = capabilities?.mcpServers.includes("microlink_agent_communication") && capabilities.mcpServers.includes("deepseek_mcp_resources")
-        ? capabilities.mcpTools.deepseek_mcp_resources ?? []
-        : [];
-      environment.MICROLINK_AGENT_CAPABILITY_POLICY = capabilities?.mode === "custom"
-        ? JSON.stringify({
-          mode: "custom",
-          tools: [...capabilities.tools, ...selectedDshMcpTools.filter((tool) => dshMcpResourceTools.includes(tool))],
-          mcpTools: [
-            ...(capabilities.mcpServers.includes("microlink_agent_communication")
-              ? (capabilities.mcpTools.microlink_agent_communication ?? []).map((tool) => `mcp__microlink_agent_communication__${tool}`)
-              : []),
-            ...selectedDshMcpTools.filter((tool) => dshMcpResourceTools.includes(tool))
-          ]
-        })
-        : "";
-    }
-    if (profile === "codex" && !environment.CODEX_PATH) {
-      // Codex is resolved from PATH (the adapter normally ships its own copy).
-      // MicroLink no longer points the adapter at a bundled binary.
-      const names = process.platform === "win32" ? ["codex.exe", "codex.cmd", "codex.bat"] : ["codex"];
-      for (const directory of (environment.PATH ?? "").split(path.delimiter)) {
-        const match = names.map((name) => path.join(directory, name)).find((candidate) => existsSync(candidate));
-        if (match) {
-          environment.CODEX_PATH = match;
-          break;
-        }
-      }
-      if (!environment.CODEX_PATH && process.platform === "win32") {
-        const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
-        const powershell = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-        const query = "$app = Get-AppxPackage -Name 'OpenAI.Codex*' | Sort-Object Version -Descending | Select-Object -First 1; if ($app) { Join-Path $app.InstallLocation 'app\\resources\\codex.exe' }";
-        const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", timeout: 10000, windowsHide: true });
-        const executable = result.stdout?.trim();
-        if (result.status === 0 && executable && existsSync(executable)) environment.CODEX_PATH = executable;
-      }
-    }
-    return environment;
+    return buildHarnessEnvironment(harness, agent, {
+      appRoot: this.appRoot,
+      runtimePath: this.runtime?.path ?? null,
+      codexHomePath: this.codexHomePath,
+      codexTempPath: this.codexTempPath,
+      defaultDshHomePath: this.defaultDshHomePath
+    });
   }
 
   private disposeAgentSessions(agentId: AgentId): void {
@@ -1665,41 +932,6 @@ export class AcpManager {
       harnesses: this.getHarnesses(),
       agents: [...this.agentSettings.values()]
     }, this.workspace.path);
-  }
-
-  private async writeDeepSeekModelPatches(): Promise<void> {
-    const agentIds = [...this.agentSettings.values()]
-      .filter((agent) => {
-        const harness = this.harnesses.get(agent.harnessId);
-        return capabilityProfileOf(harness?.capabilityProfile) === "deepseek" && Boolean(harness?.args.includes("--profile"));
-      })
-      .map((agent) => agent.id);
-    if (!agentIds.length) return;
-    let template: string;
-    try {
-      template = await readFile(this.deepseekPatchTemplatePath, "utf8");
-    } catch {
-      // Without the bundled template the Harness owns its own profile config, and
-      // MicroLink must not invent a patch file it cannot validate.
-      return;
-    }
-    if (!/^\s+model:\s*.+$/m.test(template)) return;
-    for (const id of agentIds) {
-      const agent = this.agentSettings.get(id);
-      if (!agent) continue;
-      const requestedModel = agent.model.trim();
-      let patch = requestedModel
-        ? template.replace(/^(\s+model:\s*).+$/m, (_line, prefix: string) => `${prefix}${JSON.stringify(requestedModel)}`)
-        : template;
-      const capabilities = agent?.capabilities;
-      if (capabilities?.mode === "custom") {
-        patch += `\n- insert:\n    - id: microlink-agent-capability-policy\n      name: ${JSON.stringify(this.deepseekCapabilityPolicyPath)}\n`;
-        if (!capabilities.skills.includes("skills")) {
-          patch += "- id: skill\n  disabled: true\n- id: skill-filesystem\n  disabled: true\n- id: tool-skill\n  disabled: true\n- id: upstream-skills\n  disabled: true\n";
-        }
-      }
-      await writeFile(this.modelPatchPath(id), patch, "utf8");
-    }
   }
 
   private listCommunicationAgents(roomId: string, sourceAgentId: AgentId): CommunicationAgent[] {

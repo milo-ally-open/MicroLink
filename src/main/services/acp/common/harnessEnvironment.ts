@@ -1,0 +1,48 @@
+import path from "node:path";
+import type { AgentCapabilitySettings, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, ReasoningEffort } from "../../../../shared/types";
+import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
+import { buildLaunchEnvironment } from "../../../utils/launchCommand";
+import { applyCodexEnvironment } from "../codex/codexEnvironment";
+import { applyDeepSeekEnvironment } from "../dsh/dshEnvironment";
+
+/** The per-Agent settings a capability profile may turn into environment variables. */
+export interface AgentEnvironmentSettings {
+  model?: string;
+  reasoningEffort?: ReasoningEffort;
+  capabilities?: AgentCapabilitySettings;
+  permission?: AgentPermissionProfile;
+}
+
+export interface HarnessEnvironmentContext {
+  appRoot: string;
+  runtimePath: string | null;
+  codexHomePath: string;
+  codexTempPath: string;
+  defaultDshHomePath: string;
+}
+
+/** A Harness that has not been saved yet still needs a launch environment. */
+function emptyHarness(profile: HarnessCapabilityProfile): HarnessConfiguration {
+  return { id: "", name: "", description: "", command: "", args: [], cwd: "", env: {}, capabilityProfile: profile, builtIn: false };
+}
+
+/**
+ * Environment for a Harness process: the Harness configuration supplies base
+ * values and PATH entries, then its capability profile adds the vendor variables
+ * that Harness needs to honor MicroLink's per-Agent settings. A connectivity test
+ * passes no Agent, so it runs with the defaults a new Agent would get.
+ */
+export function buildHarnessEnvironment(
+  harness: HarnessConfiguration | undefined,
+  agent: AgentEnvironmentSettings | undefined,
+  context: HarnessEnvironmentContext
+): NodeJS.ProcessEnv {
+  const profile = capabilityProfileOf(harness?.capabilityProfile);
+  const environment = buildLaunchEnvironment(process.env, harness ?? emptyHarness(profile), [
+    path.join(context.appRoot, "node_modules", ".bin"),
+    ...(context.runtimePath ? [path.dirname(context.runtimePath)] : [])
+  ]);
+  if (profile === "codex") applyCodexEnvironment(environment, agent, { homePath: context.codexHomePath, tempPath: context.codexTempPath });
+  if (profile === "deepseek") applyDeepSeekEnvironment(environment, harness, agent, { defaultHomePath: context.defaultDshHomePath });
+  return environment;
+}

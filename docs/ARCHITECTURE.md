@@ -91,15 +91,16 @@ renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、�
 
 ## 主要代码入口
 
-- `src/main/index.ts`：Electron 启动、user data 路径、主窗口生命周期。
-- `src/main/ipc/`：renderer 可调用的 IPC handler。
+- `src/main/index.ts`：Electron 启动、user data 路径、主窗口生命周期、`microlink-image://` 协议。
+- `src/main/ipc/`：renderer 可调用的 IPC handler（`registerHandlers.ts`）、载荷校验（`validate.ts`）、事件脱敏（`sanitizeEvent.ts`）。
 - `src/main/services/AppDatabase.ts`：SQLite schema 与持久化。
 - `src/main/services/WorkspaceService.ts`：工作区关联路径和文件访问边界。
-- `src/main/services/acp/AcpManager.ts`：Harness 与 Agent 生命周期、扩展清单、Agent 启动与 prompt 路由。
-- `src/main/services/acp/common/`：通用 ACP 实现，不依赖具体厂商——`AcpConnection.ts`（单 Agent ACP 会话）、`HarnessRegistry.ts`（配置校验与默认模板）、`HarnessProbe.ts`（连通测试）、`AgentCommunicationServer.ts`（本机 `list_agents`、`send_message`）、`AgentAuthenticationManager.ts`、`agentPrompts.ts`。
-- `src/main/services/acp/codex/`、`src/main/services/acp/dsh/`：厂商相关逻辑。Codex 设备码解析在 `codex/codexLogin.ts`；dsh 的 `DSH_HOME`、网页登录解析与补丁/能力策略资源在 `dsh/`。
+- `src/main/services/acp/AcpManager.ts`：Harness 与 Agent 的**编排**——配置校验与持久化、会话建立、prompt 与协作消息路由。具体能力都委托给下面的模块，本类不再直接解析厂商配置、管理子进程或持有大块缓存。
+- `src/main/services/acp/common/`：通用 ACP 实现，不依赖具体厂商——`AcpConnection.ts`（单 Agent ACP 会话）、`HarnessRegistry.ts`（配置校验与默认模板）、`HarnessProbe.ts`（连通测试）、`harnessEnvironment.ts`（子进程环境装配）、`extensionInventory.ts`（扩展清单）、`AgentCommunicationServer.ts`（本机 `list_agents`、`send_message`）、`AgentAuthenticationManager.ts`、`agentPrompts.ts`，以及三类可复用服务：`imagePreviews.ts`（`microlink-image://` 令牌与工作区路径校验）、`attachmentUploads.ts`（分块上传）、`loginProcess.ts`（登录子进程的启动与结束）。
+- `src/main/services/acp/codex/`、`src/main/services/acp/dsh/`：厂商相关逻辑。Codex 的设备码解析与登录流程在 `codex/codexLogin.ts`、`CodexLoginService.ts`，其环境与清单在 `codexEnvironment.ts`、`codexInventory.ts`；dsh 的 `DSH_HOME`、网页登录、补丁与环境在 `dsh/` 下同名职责的文件中。
 - `src/main/services/usage/HarnessUsageService.ts`：按 Harness 分派的用量门面；具体适配器在 `usage/codex/CodexUsageAdapter.ts` 与 `usage/dsh/DeepSeekUsageAdapter.ts`。
 - `src/main/utils/launchCommand.ts`：外部命令解析、Windows `.cmd` 启动器、PATH 与环境变量合并。
 - `src/shared/agentCapabilities.ts`：能力默认项、规范化和可用能力定义。
+- `src/renderer/src/hooks/useHarnessLogin.ts`：Codex / DeepSeek 两种登录流程共用的状态轮询 hook，差异只体现在各自的 adapter 上。
 - `src/renderer/src/i18n.tsx`：界面翻译字典。
 - `electron-builder.config.mjs`、`scripts/package-win.ps1`：Windows x64 打包配置与运行时准备。

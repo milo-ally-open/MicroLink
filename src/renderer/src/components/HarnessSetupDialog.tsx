@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, PlugZap, X } from "lucide-react";
 import type { HarnessConfiguration, HarnessId, HarnessProbeReport } from "@shared/types";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
-import { useCodexLogin } from "../hooks/useCodexLogin";
-import { useDeepSeekLogin } from "../hooks/useDeepSeekLogin";
+import { useCodexLogin, useDeepSeekLogin } from "../hooks/useHarnessLogin";
 import { readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 

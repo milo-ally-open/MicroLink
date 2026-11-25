@@ -7,8 +7,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
 import { ReasoningEffortField } from "./ReasoningEffortField";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
-import { useCodexLogin } from "../hooks/useCodexLogin";
-import { useDeepSeekLogin } from "../hooks/useDeepSeekLogin";
+import { useCodexLogin, useDeepSeekLogin } from "../hooks/useHarnessLogin";
 import { harnessName, readableIpcError } from "../model";
 import { useI18n } from "../i18n";
 
