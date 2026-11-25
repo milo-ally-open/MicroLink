@@ -17,9 +17,11 @@ interface Props {
   onEditAgent: (id: AgentId) => void;
   onDeleteAgent: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
+  permissionCounts: Record<AgentId, number>;
+  onOpenPermissions: (agentId: AgentId) => void;
 }
 
-export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, onStopAgent, onAddAgent, onEditAgent, onDeleteAgent, onOpenHarnessSettings }: Props) {
+export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, onStopAgent, onAddAgent, onEditAgent, onDeleteAgent, onOpenHarnessSettings, permissionCounts, onOpenPermissions }: Props) {
   const { t } = useI18n();
   const [collapsedHarnesses, setCollapsedHarnesses] = useState<Record<HarnessId, boolean>>({});
   const [expandedAgents, setExpandedAgents] = useState<Record<AgentId, boolean>>({});
@@ -50,12 +52,16 @@ export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, 
               {instances.map((agent) => {
                 const expanded = expandedAgents[agent.id] ?? false;
                 const isBusy = status?.live[agent.id]?.sessions.some((session) => session.roomId === roomId && session.status === "busy") ?? false;
+                const pendingPermissions = permissionCounts[agent.id] ?? 0;
                 return <section className={`member-agent${expanded ? " is-open" : ""}`} key={agent.id}>
                   <div className="member-agent-row">
                     <button type="button" className="member-agent-expand" aria-label={expanded ? t("collapseMember", { name: agent.name }) : t("expandMember", { name: agent.name })} aria-expanded={expanded} onClick={() => setExpandedAgents((current) => ({ ...current, [agent.id]: !current[agent.id] }))}>
                       {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                     </button>
-                    <AgentAvatar agent={agent} />
+                    <span className="member-avatar-wrap">
+                      <AgentAvatar agent={agent} />
+                      {pendingPermissions > 0 && <button type="button" className="member-permission-badge" onClick={() => onOpenPermissions(agent.id)} aria-label={t("permissionBadge", { count: pendingPermissions })} title={t("permissionBadge", { count: pendingPermissions })}>{pendingPermissions > 99 ? "99+" : pendingPermissions}</button>}
+                    </span>
                     <button type="button" className="member-agent-summary" onClick={() => setExpandedAgents((current) => ({ ...current, [agent.id]: !current[agent.id] }))}>
                       <b>{agent.name}</b>
                       <small>{agent.role}</small>

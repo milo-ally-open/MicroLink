@@ -558,18 +558,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 @keyframes spin { to { transform: rotate(360deg); } }
 .form-error { margin: 0 17px 10px; padding: 8px 10px; color: #444; background: #ededeb; border: 1px solid #dbdbd7; border-radius: 5px; font-size: 8px; }
 .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 17px; color: #999995; background: #f5f5f3; border-top: 1px solid #e8e8e5; font-size: 8px; }
-/* Floating, non-blocking approval card (same shape as the Harness approval cards). */
-.permission-toast { position: fixed; z-index: 30; right: 20px; bottom: 92px; width: min(372px, calc(100vw - 32px)); pointer-events: none; }
-.permission-card { pointer-events: auto; display: flex; flex-direction: column; gap: 7px; max-height: min(62vh, 470px); overflow: auto; padding: 13px 14px; color: #242422; background: #fbfbfa; border: 1px solid #dcdcd8; border-radius: 13px; box-shadow: 0 18px 46px #0000002b; animation: dialog-in .24s var(--ease) both; scrollbar-width: thin; }
-.permission-card-head { display: flex; align-items: center; gap: 7px; }
-.permission-card .permission-heading-icon { width: 26px; height: 26px; border-radius: 8px; }
-.permission-card h2 { margin: 2px 0 0; color: #20201f; font-size: 14px; font-weight: 600; line-height: 1.35; }
-.permission-card .permission-description { max-height: 96px; overflow: auto; }
-.permission-card .permission-detail { max-height: 130px; }
-.permission-card .permission-actions { margin-top: 4px; }
-.permission-close { margin-left: auto; }
-.permission-queue { margin-left: auto; padding: 2px 7px; color: #6d6d68; background: #f0f0ec; border: 1px solid #e2e2dd; border-radius: 999px; font-size: 8px; white-space: nowrap; }
-.permission-queue + .permission-close { margin-left: 0; }
+/* WeChat-style pending-approval badge on the member rail avatar. */
+.member-avatar-wrap { position: relative; display: inline-flex; flex: none; }
+.member-permission-badge { position: absolute; top: -5px; right: -6px; z-index: 1; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #e5484d; border: 2px solid #fbfbfa; border-radius: 999px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; cursor: pointer; }
+.member-permission-badge:hover { background: #d3363c; }
+/* Approval inbox opened from the badge. */
+.permission-inbox { display: flex; flex-direction: column; width: min(100%, 560px); max-height: min(84vh, 720px); }
+.permission-inbox-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 4px 18px 18px; }
+.permission-inbox-item { display: flex; flex-direction: column; gap: 7px; padding: 12px; background: #fafaf8; border: 1px solid #e7e7e3; border-radius: 9px; }
+.permission-inbox-item > header { display: flex; align-items: center; gap: 7px; }
+.permission-inbox-item > header .permission-heading-icon { width: 24px; height: 24px; border-radius: 7px; }
+.permission-inbox-item > header small { margin-left: auto; color: #85857f; font-size: 8px; }
+.permission-inbox-item h3 { margin: 0; color: #20201f; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.permission-inbox-item .permission-description { max-height: 96px; overflow: auto; }
+.permission-inbox-item .permission-actions { margin-top: 2px; }
+.permission-inbox-empty { margin: 0; padding: 20px; color: #8d8d87; text-align: center; font-size: 9px; }
 .permission-detail-toggle { margin: 2px 0 0; }
 .permission-detail-toggle summary { display: inline-flex; align-items: center; gap: 4px; color: #85857f; font-size: 8px; cursor: pointer; list-style: none; }
 .permission-detail-toggle summary::-webkit-details-marker { display: none; }

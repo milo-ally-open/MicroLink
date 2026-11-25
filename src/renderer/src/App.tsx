@@ -7,7 +7,7 @@ import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
 import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
 import { MessageList } from "./components/MessageList";
-import { PermissionDialog } from "./components/PermissionDialog";
+import { PermissionInbox } from "./components/PermissionInbox";
 import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { StartupSplash } from "./components/StartupSplash";
@@ -55,6 +55,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("microlink.inspector-width", "tongpin.inspector-width", 286, 240, 460));
   const [toastMessage, setToastMessage] = useState("");
   const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
+  const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
   const [runtimeError, setRuntimeError] = useState("");
   const [dataHydrated, setDataHydrated] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
@@ -68,7 +69,17 @@ function AppContent({ language }: { language: AppLanguage }) {
     ...userProfile,
     name: ["本机用户", "Local user", "ローカルユーザー"].includes(userProfile.name) ? t("localUser") : userProfile.name
   }), [userProfile, t]);
-  const activePermission = permissions[0] ?? null;
+  const permissionCounts = useMemo(() => {
+    const counts: Record<AgentId, number> = {};
+    for (const request of permissions) counts[request.agentId] = (counts[request.agentId] ?? 0) + 1;
+    return counts;
+  }, [permissions]);
+
+  // Close the inbox once its queue is empty.
+  useEffect(() => {
+    if (!permissionInboxAgentId) return;
+    if (!permissions.some((request) => request.agentId === permissionInboxAgentId)) setPermissionInboxAgentId(null);
+  }, [permissionInboxAgentId, permissions]);
   const busyAgents = useMemo(() => {
     if (!activeConversation || !status) return [];
     return status.agents.filter((agent) => status.live[agent.id]?.sessions.some((session) => session.roomId === activeConversation.id && session.status === "busy")).map((agent) => agent.id);
@@ -257,7 +268,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePermission]);
+  }, []);
 
   function handleRuntimeEvent(event: AcpEvent) {
     if (event.type === "auth_url") return;
@@ -831,10 +842,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     toast(t("profileSaved"));
   }
 
-  async function answerPermission(request: NonNullable<typeof activePermission>, optionId: string) {
+  async function answerPermission(approvalId: string, optionId: string) {
     try {
-      await window.microlink.respondPermission(request.approvalId, optionId);
-      setPermissions((current) => current.filter((item) => item.approvalId !== request.approvalId));
+      await window.microlink.respondPermission(approvalId, optionId);
+      setPermissions((current) => current.filter((item) => item.approvalId !== approvalId));
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error));
     }
@@ -862,14 +873,14 @@ function AppContent({ language }: { language: AppLanguage }) {
       </main>
 
       <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
-      {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={setHarnessSettingsId} />}
+      {inspectorOpen && <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={setHarnessSettingsId} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />}
 
       <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} />
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
       <SettingsDialog open={harnessSettingsId !== null} harnessId={harnessSettingsId} status={status} onClose={() => setHarnessSettingsId(null)} onSave={async (updates) => { await saveAgents(updates); setHarnessSettingsId(null); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
-      <PermissionDialog request={activePermission} agentName={agentName(activePermission?.agentId, status?.agents)} pendingCount={permissions.length} onAnswer={(optionId) => { if (activePermission) void answerPermission(activePermission, optionId); }} />
+      <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
       <Toast message={toastMessage} />
     </div>
   );

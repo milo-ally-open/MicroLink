@@ -154,6 +154,10 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     permissionReadOnlyCount: "{count} 个只读目录",
     permissionQueueCount: "还有 {count} 个待处理",
     viewDetails: "查看详情",
+    permissionBadge: "{count} 个待审批",
+    permissionInboxTitle: "待审批 · {count}",
+    permissionInboxHint: "处理之前，该 Agent 的任务会保持暂停；应用其余部分可以继续使用。",
+    permissionInboxEmpty: "没有待审批的请求。",
     slashPermissionTitle: "文件权限",
     slashPermissionDescription: "查看并切换 Agent 的文件权限"
   },
@@ -184,6 +188,10 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     permissionReadOnlyCount: "{count} read-only folders",
     permissionQueueCount: "{count} pending",
     viewDetails: "Details",
+    permissionBadge: "{count} pending approvals",
+    permissionInboxTitle: "Pending approvals · {count}",
+    permissionInboxHint: "The agent stays paused until you decide; the rest of the app remains usable.",
+    permissionInboxEmpty: "No pending approvals.",
     slashPermissionTitle: "File permissions",
     slashPermissionDescription: "Review and switch each Agent's file permissions"
   },
@@ -214,6 +222,10 @@ const permissionMessages: Record<AppLanguage, Record<string, string>> = {
     permissionReadOnlyCount: "読み取り専用 {count} 件",
     permissionQueueCount: "他 {count} 件保留中",
     viewDetails: "詳細",
+    permissionBadge: "承認待ち {count} 件",
+    permissionInboxTitle: "承認待ち · {count}",
+    permissionInboxHint: "判断するまでこの Agent のタスクは停止しますが、アプリの他の部分は使用できます。",
+    permissionInboxEmpty: "承認待ちのリクエストはありません。",
     slashPermissionTitle: "ファイル権限",
     slashPermissionDescription: "各 Agent のファイル権限を確認・切り替え"
   }
