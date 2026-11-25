@@ -49,8 +49,13 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
   const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
   const [harnessSetupOpen, setHarnessSetupOpen] = useState(false);
-  const [loginBrowser, setLoginBrowser] = useState<{ url: string; kind: "codex" | "deepseek"; harnessId: HarnessId; code?: string } | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<"members" | "browser">("members");
+  const [browserTabs, setBrowserTabs] = useState<Array<{
+    id: string;
+    url: string;
+    code?: string;
+    login?: { kind: "codex" | "deepseek"; harnessId: HarnessId };
+  }>>(() => [{ id: "browser-home", url: "" }]);
+  const [activeInspectorTab, setActiveInspectorTab] = useState<string>("agents");
   const harnessSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
@@ -846,24 +851,44 @@ function AppContent({ language }: { language: AppLanguage }) {
     setHarnessSettingsOpen(true);
   }
 
-  /** Shows the in-app browser tab for a sign-in page. */
+  /** Opens (or reuses) a browser tab for a sign-in page. */
   function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
-    setLoginBrowser({ url, kind, harnessId, ...(code ? { code } : {}) });
-    setInspectorTab("browser");
+    const owner = browserTabs.find((tab) => tab.login?.kind === kind && tab.login.harnessId === harnessId);
+    const target = owner ?? browserTabs.find((tab) => !tab.login && !tab.url);
+    if (target) {
+      setBrowserTabs((current) => current.map((tab) => tab.id === target.id
+        ? { ...tab, url, code, login: { kind, harnessId } }
+        : tab));
+      setActiveInspectorTab(target.id);
+    } else {
+      const id = `browser-${crypto.randomUUID()}`;
+      setBrowserTabs((current) => [...current, { id, url, code, login: { kind, harnessId } }]);
+      setActiveInspectorTab(id);
+    }
     setHarnessSettingsOpen(false);
     setHarnessSetupOpen(false);
     setRecruitMembersOpen(false);
     setInspectorOpen(true);
   }
 
-  async function closeLoginBrowser() {
-    const current = loginBrowser;
-    setLoginBrowser(null);
-    setInspectorTab("members");
-    if (!current) return;
+  function newBrowserTab() {
+    const id = `browser-${crypto.randomUUID()}`;
+    setBrowserTabs((current) => [...current, { id, url: "" }]);
+    setActiveInspectorTab(id);
+    setInspectorOpen(true);
+  }
+
+  async function closeBrowserTab(id: string) {
+    const tab = browserTabs.find((candidate) => candidate.id === id);
+    setBrowserTabs((current) => {
+      const next = current.filter((candidate) => candidate.id !== id);
+      return next.length ? next : [{ id: `browser-${crypto.randomUUID()}`, url: "" }];
+    });
+    if (activeInspectorTab === id) setActiveInspectorTab("agents");
+    if (!tab?.login) return;
     try {
-      if (current.kind === "codex") await window.microlink.cancelCodexLogin(current.harnessId);
-      else await window.microlink.cancelDeepSeekLogin(current.harnessId);
+      if (tab.login.kind === "codex") await window.microlink.cancelCodexLogin(tab.login.harnessId);
+      else await window.microlink.cancelDeepSeekLogin(tab.login.harnessId);
     } catch { /* already finished */ }
   }
 
@@ -938,20 +963,30 @@ function AppContent({ language }: { language: AppLanguage }) {
       <PanelResizer side="right" value={inspectorWidth} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - 520} />
       {inspectorOpen && <div className="inspector-panel">
         <InspectorTabs
-          active={loginBrowser ? inspectorTab : "members"}
-          onSelect={(id) => setInspectorTab(id === "browser" ? "browser" : "members")}
+          active={activeInspectorTab}
+          onSelect={setActiveInspectorTab}
+          onNewTab={newBrowserTab}
           tabs={[
-            { id: "members", label: t("membersTab") },
-            ...(loginBrowser ? [{ id: "browser", label: t("browserTab"), onClose: () => void closeLoginBrowser() }] : [])
+            { id: "agents", label: t("agentsTab"), kind: "agents" },
+            ...browserTabs.map((tab) => ({
+              id: tab.id,
+              label: t("browserTab"),
+              kind: "browser" as const,
+              onClose: () => void closeBrowserTab(tab.id)
+            }))
           ]}
         />
         <div className="inspector-panel-body">
-          <div className="inspector-pane" hidden={loginBrowser ? inspectorTab !== "members" : false}>
+          <div className="inspector-pane" hidden={activeInspectorTab !== "agents"}>
             <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} permissionCounts={permissionCounts} onOpenPermissions={setPermissionInboxAgentId} />
           </div>
-          {loginBrowser && <div className="inspector-pane" hidden={inspectorTab !== "browser"}>
-            <BrowserPanel url={loginBrowser.url} code={loginBrowser.code} />
-          </div>}
+          {browserTabs.map((tab) => <div className="inspector-pane" key={tab.id} hidden={activeInspectorTab !== tab.id}>
+            <BrowserPanel
+              url={tab.url}
+              code={tab.code}
+              onNavigate={(url) => setBrowserTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
+            />
+          </div>)}
         </div>
       </div>}
 

@@ -447,13 +447,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 
 /* Right inspector: a tab strip with one full-height panel per tab. */
 .inspector-panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: #fbfbfa; border-left: 1px solid var(--line); }
-.inspector-tabs { display: flex; align-items: center; flex: none; gap: 2px; min-height: 38px; padding: 5px 6px 0; overflow-x: auto; background: #f4f4f2; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.inspector-tabs { display: flex; align-items: center; flex: none; gap: 5px; min-height: 42px; padding: 6px 8px; overflow-x: auto; background: #f4f4f2; border-bottom: 1px solid var(--line); scrollbar-width: none; }
 .inspector-tabs::-webkit-scrollbar { display: none; }
-.inspector-tab { display: flex; align-items: center; flex: none; gap: 3px; height: 32px; padding: 0 4px 0 10px; color: #777773; background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; font-size: 10px; }
-.inspector-tab.is-active { color: #242423; background: #fbfbfa; border-color: #e3e3df; }
+.inspector-tab { display: flex; align-items: center; flex: none; gap: 5px; height: 30px; padding: 0 8px; color: #777773; background: transparent; border: 1px solid transparent; border-radius: 7px; font-size: 10px; }
+.inspector-tab.is-active { color: #242423; background: #fff; border-color: #dcdcd7; box-shadow: 0 1px 2px #00000008; }
+.inspector-tab:hover:not(.is-active) { color: #4a4a46; background: #ececea; }
+.inspector-tab-icon { flex: none; }
 .inspector-tab-label { padding: 0; color: inherit; background: transparent; border: 0; font: inherit; cursor: pointer; white-space: nowrap; }
-.inspector-tab-close { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; color: #8c8c87; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+.inspector-tab-close { display: grid; place-items: center; width: 17px; height: 17px; margin-left: 1px; padding: 0; color: #8c8c87; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
 .inspector-tab-close:hover { color: #242423; background: #e7e7e4; }
+.inspector-tab-new { display: grid; place-items: center; flex: none; width: 30px; height: 30px; padding: 0; color: #55554f; background: #fff; border: 1px solid #dcdcd7; border-radius: 7px; cursor: pointer; }
+.inspector-tab-new:hover { color: #242423; background: #fbfbfa; }
 .inspector-panel-body { display: flex; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .inspector-pane { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .inspector-pane[hidden] { display: none; }
@@ -470,6 +474,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .browser-code-row > code { color: #242423; font: 600 11px "Cascadia Mono", Consolas, monospace; letter-spacing: .05em; white-space: nowrap; }
 .browser-code-row .secondary-button { margin-left: auto; min-height: 26px; padding: 0 8px; font-size: 9px; }
 .browser-webview { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
+.browser-start { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; background: #fff; }
+.browser-start-mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 6px; color: #8c8c87; border: 1px solid #e3e3df; border-radius: 50%; }
+.browser-start h3 { margin: 0; color: #333330; font-size: 14px; font-weight: 600; }
+.browser-start p { margin: 0; max-width: 320px; color: #8c8c87; font-size: 10px; line-height: 1.6; }
 .trace-rail-heading { display: flex; align-items: center; justify-content: space-between; }
 .trace-rail-heading h2 { margin: 4px 0 0; color: #20201f; font-size: 14px; font-weight: 600; letter-spacing: -.02em; }
 .trace-rail-heading .icon-button { color: #7b7b77; }

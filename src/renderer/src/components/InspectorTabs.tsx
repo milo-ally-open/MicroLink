@@ -1,9 +1,10 @@
-import { X } from "lucide-react";
+import { Bot, Globe, Plus, X } from "lucide-react";
 import { useI18n } from "../i18n";
 
 export interface InspectorTab {
   id: string;
   label: string;
+  kind: "agents" | "browser";
   onClose?: () => void;
 }
 
@@ -11,14 +12,16 @@ interface Props {
   active: string;
   tabs: InspectorTab[];
   onSelect: (id: string) => void;
+  onNewTab: () => void;
 }
 
 /** The right inspector's tab strip: one full-height panel per tab. */
-export function InspectorTabs({ active, tabs, onSelect }: Props) {
+export function InspectorTabs({ active, tabs, onSelect, onNewTab }: Props) {
   const { t } = useI18n();
   return (
     <div className="inspector-tabs" role="tablist">
       {tabs.map((tab) => <div key={tab.id} className={`inspector-tab${active === tab.id ? " is-active" : ""}`}>
+        {tab.kind === "browser" ? <Globe size={12} className="inspector-tab-icon" /> : <Bot size={12} className="inspector-tab-icon" />}
         <button
           type="button"
           role="tab"
@@ -34,6 +37,9 @@ export function InspectorTabs({ active, tabs, onSelect }: Props) {
           onClick={(event) => { event.stopPropagation(); tab.onClose?.(); }}
         ><X size={11} /></button>}
       </div>)}
+      <button type="button" className="inspector-tab-new" aria-label={t("newBrowserTab")} title={t("newBrowserTab")} onClick={onNewTab}>
+        <Plus size={14} />
+      </button>
     </div>
   );
 }
