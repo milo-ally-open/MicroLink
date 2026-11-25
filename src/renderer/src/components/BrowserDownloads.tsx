@@ -1,4 +1,4 @@
-import { Download, ExternalLink, FileDown, FolderOpen, X } from "lucide-react";
+import { Download, FileDown, FolderOpen, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DownloadItem } from "@shared/types";
@@ -128,7 +128,6 @@ export function BrowserDownloads() {
                     {item.state === "progressing" &&
                       <button type="button" aria-label={t("downloadCancel")} title={t("downloadCancel")} onClick={() => void window.microlink.cancelDownload(item.id)}><X size={12} /></button>}
                     {item.state === "completed" && <>
-                      <button type="button" aria-label={t("downloadOpen")} title={t("downloadOpen")} onClick={() => void window.microlink.openDownload(item.id).catch(() => undefined)}><ExternalLink size={12} /></button>
                       <button type="button" aria-label={t("downloadShowInFolder")} title={t("downloadShowInFolder")} onClick={() => void window.microlink.showDownloadInFolder(item.id)}><FolderOpen size={12} /></button>
                     </>}
                   </div>

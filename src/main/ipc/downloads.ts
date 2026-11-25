@@ -54,18 +54,7 @@ export class DownloadManager {
     this.publish();
   }
 
-  async open(id: string): Promise<void> {
-    const transfer = this.transfers.get(id);
-    if (!transfer?.path || transfer.state !== "completed") return;
-    if (!existsSync(transfer.path)) {
-      this.markMissing(transfer);
-      return;
-    }
-    const error = await shell.openPath(transfer.path);
-    if (error) this.fail(transfer, error);
-  }
-
-  /** Opens the folder containing the file, so the action always has a visible effect. */
+  /** Opens the folder containing the file; launching an associated app is not possible from Low integrity. */
   async showInFolder(id: string): Promise<void> {
     const transfer = this.transfers.get(id);
     if (!transfer?.path) return;
@@ -196,7 +185,6 @@ export class DownloadManager {
 export function registerDownloadHandlers(manager: DownloadManager): void {
   ipcMain.handle(IPC.downloadsList, () => manager.list());
   ipcMain.handle(IPC.downloadsCancel, (_event, id) => manager.cancel(requireText(id, "无效的下载 ID。")));
-  ipcMain.handle(IPC.downloadsOpen, (_event, id) => manager.open(requireText(id, "无效的下载 ID。")));
   ipcMain.handle(IPC.downloadsShow, (_event, id) => manager.showInFolder(requireText(id, "无效的下载 ID。")));
   ipcMain.handle(IPC.downloadsClear, () => manager.clear());
 }

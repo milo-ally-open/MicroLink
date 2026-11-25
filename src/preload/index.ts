@@ -49,7 +49,6 @@ const api: DesktopApi = {
   respondPermission: (approvalId: string, optionId: string) => ipcRenderer.invoke(IPC.respondPermission, approvalId, optionId),
   listDownloads: () => ipcRenderer.invoke(IPC.downloadsList),
   cancelDownload: (id: string) => ipcRenderer.invoke(IPC.downloadsCancel, id),
-  openDownload: (id: string) => ipcRenderer.invoke(IPC.downloadsOpen, id),
   showDownloadInFolder: (id: string) => ipcRenderer.invoke(IPC.downloadsShow, id),
   clearDownloads: () => ipcRenderer.invoke(IPC.downloadsClear),
   onDownloads: (listener: (items: DownloadItem[]) => void) => {

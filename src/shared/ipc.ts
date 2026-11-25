@@ -40,7 +40,6 @@ export const IPC = {
   setTheme: "window:set-theme",
   downloadsList: "downloads:list",
   downloadsCancel: "downloads:cancel",
-  downloadsOpen: "downloads:open",
   downloadsShow: "downloads:show",
   downloadsClear: "downloads:clear",
   downloadsEvent: "downloads:event",

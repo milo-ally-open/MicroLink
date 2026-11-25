@@ -54,7 +54,7 @@ React renderer
 - Agent 会话按需启动。Harness 的认证、审批、隔离和沙箱规则仍由 Harness 控制。工作区作用域与审批的设计见 [DSH 工作区权限与作用域](DSH-PERMISSIONS-PLAN.md)。
 - Codex 登录使用设备码：Harness 级入口每次通过 Codex CLI 的 `login --device-auth` 新建一次流程，右侧检查器的「浏览器」标签页加载 `auth.openai.com` 并在标签栏显示一次性代码。即使已经登录也会重新走一遍，避免 ACP `authenticate` 在已登录时静默返回、看起来像按钮失效。登录状态写在 Harness 自己的 `CODEX_HOME` 中，同一 Harness 下的 Agent 共用。
 - DeepSeek Harness 的 ACP profile 没有登录方式：`authenticate` 立即成功，`authMethods` 为空。dsh 的 DeepSeek 登录是 Host Web UI 里的浏览器 OAuth，凭据落在 `$DSH_HOME/.credentials.yaml`。因此 Harness 级「登录 DeepSeek」会临时用同一份 Harness 配置启动 dsh 的 `web` profile（只绑定 `127.0.0.1`、随机端口、`--no-open`），在右侧「浏览器」标签页打开它打印出的本机地址；登录完成后凭据由 dsh 自己写入该 Harness 的 DSH_HOME，ACP 会话下一次请求即可使用。关闭标签页、Harness 配置变化或 10 分钟超时后关闭临时服务。MicroLink 不解析或转发 DeepSeek 令牌，只观察账号记录是否存在及是否变化。
-- 右侧检查器的「浏览器」标签页是普通网页容器：`webview` 只允许 http/https，不注入 preload、不开 Node。它触发的下载由主进程的 `DownloadManager` 接管——Chromium 自带的下载写入在受限令牌下会立刻中断，而且 Electron 没有下载栏；因此主进程用该 webview 的 session 重新发起请求（带上登录 Cookie），流式写入磁盘，并把进度广播给界面。工具栏上的下载按钮会显示活动数量和下载列表（进度、速度、打开文件、在文件夹中显示、取消、清除记录），新下载会自动展开气泡。文件优先写入系统「下载」文件夹；当当前账户对该目录没有写权限时，退回「文档/MicroLink Downloads」并在面板中说明原因。
+- 右侧检查器的「浏览器」标签页是普通网页容器：`webview` 只允许 http/https，不注入 preload、不开 Node。它触发的下载由主进程的 `DownloadManager` 接管——Chromium 自带的下载写入在受限令牌下会立刻中断，而且 Electron 没有下载栏；因此主进程用该 webview 的 session 重新发起请求（带上登录 Cookie），流式写入磁盘，并把进度广播给界面。工具栏上的下载按钮会显示活动数量和下载列表（进度、速度、打开所在文件夹、取消、清除记录），新下载会自动展开气泡。文件优先写入系统「下载」文件夹；当当前账户对该目录没有写权限时，退回「文档/MicroLink Downloads」并在面板中说明原因。下载项不提供「直接打开文件」：以低完整性运行的 Electron 无法通过 ShellExecute 启动关联程序（Windows 会报 `electron.exe` 没有权限），双击文件交给资源管理器更可靠。
 
 ## Tools、MCP、Skills、Plugins
 
