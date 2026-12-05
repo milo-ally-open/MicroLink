@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LoaderCircle, RefreshCw, Save, Trash2 } from "lucide-react";
-import type { HarnessCapabilityProfile, HarnessId, HarnessUsageSnapshot, HarnessUsageStatus } from "@shared/types";
+import type { HarnessCapabilityProfile, HarnessId, HarnessUsageSnapshot, HarnessUsageStatus } from "@shared/contracts/harness";
 import { useI18n } from "../i18n";
 
 interface Props {

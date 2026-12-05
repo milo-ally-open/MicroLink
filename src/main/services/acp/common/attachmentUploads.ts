@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import type { AttachmentReference, StartAttachmentUploadRequest } from "../../../../shared/types";
+import type { AttachmentReference, StartAttachmentUploadRequest } from "../../../../shared/contracts/acp";
 import { WorkspaceService } from "../../workspace/WorkspaceService";
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;

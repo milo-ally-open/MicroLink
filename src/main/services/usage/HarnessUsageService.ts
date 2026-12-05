@@ -1,31 +1,36 @@
-import type { HarnessId, HarnessUsageSnapshot } from "../../../shared/types";
+import type { HarnessConfiguration, HarnessUsageSnapshot } from "../../../shared/contracts/harness";
 import type { NodeRuntime } from "../../utils/nodeRuntime";
-import { CodexUsageAdapter, defaultCodexEntry } from "./codex/CodexUsageAdapter";
+import { CodexUsageAdapter } from "./codex/CodexUsageAdapter";
 import { DeepSeekUsageAdapter } from "./dsh/DeepSeekUsageAdapter";
 
 export class HarnessUsageService {
-  private readonly adapters: Record<string, { read: () => Promise<HarnessUsageSnapshot> }>;
+  private readonly codex: CodexUsageAdapter;
   private readonly deepSeek: DeepSeekUsageAdapter;
 
-  constructor(options: { userDataPath: string; runtime: NodeRuntime | null; adapterRoot: string; codexHomePath: string; codexTempPath: string; appRoot: string }) {
+  constructor(options: {
+    userDataPath: string;
+    runtime: NodeRuntime | null;
+    codexHomePath: string;
+    codexTempPath: string;
+    appRoot: string;
+    searchDirectories: () => string[];
+    environmentFor: (harness: HarnessConfiguration) => NodeJS.ProcessEnv;
+  }) {
     this.deepSeek = new DeepSeekUsageAdapter(options.userDataPath);
-    this.adapters = {
-      codex: new CodexUsageAdapter(
-        options.runtime,
-        defaultCodexEntry(options.adapterRoot),
-        options.codexHomePath,
-        options.codexTempPath,
-        options.appRoot
-      ),
-      deepseek: this.deepSeek
-    };
+    this.codex = new CodexUsageAdapter(
+      options.runtime,
+      options.codexHomePath,
+      options.codexTempPath,
+      options.appRoot,
+      options.searchDirectories,
+      options.environmentFor
+    );
   }
 
-  read(harnessId: HarnessId): Promise<HarnessUsageSnapshot> {
-    const adapter = this.adapters[harnessId];
-    // Only capability profiles with a usage adapter report usage; a user-defined
-    // Harness id must never dereference an adapter that does not exist.
-    return adapter ? adapter.read() : Promise.resolve({ harnessId, status: "notSupported", checkedAt: Date.now() });
+  read(harness: HarnessConfiguration): Promise<HarnessUsageSnapshot> {
+    if (harness.capabilityProfile === "codex") return this.codex.read(harness);
+    if (harness.capabilityProfile === "deepseek") return this.deepSeek.read();
+    return Promise.resolve({ harnessId: harness.id, status: "notSupported", checkedAt: Date.now() });
   }
 
   hasDeepSeekApiKey(): boolean {

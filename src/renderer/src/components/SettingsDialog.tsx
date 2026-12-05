@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, ImagePlus, LoaderCircle, RefreshCw, Save, Trash2, X } from "lucide-react";
-import type { AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate, HarnessConfiguration, HarnessId, HarnessProbeReport, RuntimeStatus } from "@shared/types";
+import type { AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
+import type { HarnessConfiguration, HarnessId, HarnessProbeReport } from "@shared/contracts/harness";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { AgentAvatar } from "./AgentAvatar";
 import { HarnessConnectionEditor } from "./HarnessConnectionEditor";
@@ -29,7 +30,8 @@ function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
     ...harness,
     args: [...harness.args],
     env: { ...harness.env },
-    ...(harness.verification ? { verification: { ...harness.verification } } : {})
+    ...(harness.verification ? { verification: { ...harness.verification } } : {}),
+    ...(harness.installation ? { installation: { ...harness.installation, ...(harness.installation.launchArgs ? { launchArgs: [...harness.installation.launchArgs] } : {}) } } : {})
   };
 }
 

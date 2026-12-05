@@ -2,10 +2,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
-import type { AgentId } from "../../../shared/types";
+import type { AgentId } from "../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../shared/contracts/application";
 import { McpCommunicationService, DEFAULT_MCP_TOOLS } from "./McpCommunicationService";
+import { McpWorkspaceService, WORKSPACE_MCP_SERVER_ID, type WorkspaceMcpContext } from "./McpWorkspaceService";
 import type { McpQuestionService } from "./McpQuestionService";
 import type { McpAgentHandlers } from "./types";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../application/ports/AgentToolServerPort";
 
 interface Registration {
   server: McpServer;
@@ -14,30 +17,22 @@ interface Registration {
   agentId: AgentId;
 }
 
-export interface McpAgentRegistration {
-  mcpServers: Array<{
-    name: string;
-    type: "http";
-    url: string;
-    headers: Array<{ name: string; value: string }>;
-  }>;
-  dispose(): void;
-}
+export type { AgentToolServerRegistration as McpAgentRegistration } from "../../application/ports/AgentToolServerPort";
 
-const MAX_REQUEST_BYTES = 1024 * 1024;
+const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 
 /**
  * Hosts the loopback-only MCP endpoint that gives each ACP session its tools:
- * `list_agents`, `send_message` and `ask_user_question`.
+ * collaboration and shared todo tools under one workspace MCP.
  */
-export class McpServerService {
+export class McpServerService implements AgentToolServerPort {
   private httpServer: Server | null = null;
   private listening: Promise<void> | null = null;
   private port: number | null = null;
   private readonly registrations = new Map<string, Registration>();
   private readonly communication: McpCommunicationService;
 
-  constructor(handlers: McpAgentHandlers, private readonly questions: McpQuestionService) {
+  constructor(handlers: McpAgentHandlers, private readonly questions: McpQuestionService, private readonly workspaceTools: McpWorkspaceService) {
     this.communication = new McpCommunicationService(handlers);
   }
 
@@ -54,19 +49,21 @@ export class McpServerService {
     return `http://127.0.0.1:${this.port}/mcp`;
   }
 
-  async registerAgent(roomId: string, agentId: AgentId, enabledTools: readonly string[] = DEFAULT_MCP_TOOLS): Promise<McpAgentRegistration> {
+  async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = DEFAULT_MCP_TOOLS, language: AppLanguage = "en"): Promise<AgentToolServerRegistration> {
     if (!enabledTools.length) return { mcpServers: [], dispose: () => undefined };
     await this.ensureListening();
     const token = randomBytes(32).toString("hex");
-    const server = new McpServer({ name: "microlink-mcp", version: "1.0.0" });
+    const server = new McpServer({ name: WORKSPACE_MCP_SERVER_ID, version: "1.0.0" });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       enableJsonResponse: true,
       keepAliveMs: 0
     });
 
-    this.communication.registerTools(server, roomId, agentId, enabledTools);
-    this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"));
+    const context: WorkspaceMcpContext = { roomId, workspaceId, agentId, language, registrationToken: token };
+    this.communication.registerTools(server, context, enabledTools, this.workspaceTools);
+    this.workspaceTools.registerTools(server, context, enabledTools);
+    this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"), language, token);
 
     try {
       await server.connect(transport);
@@ -79,7 +76,7 @@ export class McpServerService {
     let disposed = false;
     return {
       mcpServers: [{
-        name: "microlink_agent_communication",
+        name: WORKSPACE_MCP_SERVER_ID,
         type: "http",
         url: `http://127.0.0.1:${this.port}/mcp`,
         headers: [{ name: "Authorization", value: `Bearer ${token}` }]
@@ -124,7 +121,7 @@ export class McpServerService {
             this.httpServer = null;
             this.port = null;
             this.listening = null;
-            reject(new Error("无法获取本地 MCP 服务端口。"));
+            reject(new Error("Could not determine the local MCP server port."));
             return;
           }
           this.port = address.port;
@@ -199,13 +196,13 @@ export class McpServerService {
 
   private async readBody(request: IncomingMessage): Promise<string> {
     const contentLength = Number(request.headers["content-length"] ?? 0);
-    if (contentLength > MAX_REQUEST_BYTES) throw new Error("MCP 请求体过大。");
+    if (contentLength > MAX_REQUEST_BYTES) throw new Error("MCP request body is too large.");
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of request) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       size += buffer.length;
-      if (size > MAX_REQUEST_BYTES) throw new Error("MCP 请求体过大。");
+      if (size > MAX_REQUEST_BYTES) throw new Error("MCP request body is too large.");
       chunks.push(buffer);
     }
     return Buffer.concat(chunks).toString("utf8");

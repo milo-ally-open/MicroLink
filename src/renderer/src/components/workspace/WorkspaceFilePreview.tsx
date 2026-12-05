@@ -5,7 +5,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
-import type { WorkspaceFilePreview, WorkspaceNotebookDocument, WorkspaceNotebookOutput } from "@shared/types";
+import type { WorkspaceFilePreview, WorkspaceNotebookDocument, WorkspaceNotebookOutput } from "@shared/contracts/workspace";
 import { useI18n } from "../../i18n";
 import { safeUrlTransform } from "../MarkdownMedia";
 import "katex/dist/katex.min.css";

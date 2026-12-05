@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1040" viewBox="0 0 1600 1040" role="img" aria-labelledby="title description">
+  <title id="title">MicroLink target layered architecture</title>
+  <desc id="description">MicroLink GUI and application services connect to a local Harness through ACP. The Harness hosts an ACP server and an MCP client. The MCP client connects to a decoupled MicroLink MCP service, which calls application use cases through an authenticated API. Harness agents use MCP tools and skills and connect to model APIs and infrastructure.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#52647d"/></marker>
+    <marker id="arrow-blue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#3578e5"/></marker>
+    <marker id="arrow-violet" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#8157d5"/></marker>
+    <marker id="arrow-green" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4L0 8z" fill="#14856b"/></marker>
+    <style>
+      text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;fill:#182234}
+      .title{font-size:32px;font-weight:700}.subtitle{font-size:15px;fill:#64748b}
+      .zone-title{font-size:14px;font-weight:700;letter-spacing:1.3px;fill:#516178}
+      .box-title{font-size:19px;font-weight:700}.body{font-size:14px;fill:#455468}.small{font-size:12px;fill:#64748b}
+      .tag{font-size:12px;font-weight:600}.legend{font-size:12px;fill:#52647d}
+      .zone{fill:#f7f9fc;stroke:#d9e1ec;stroke-width:1.5}.box{fill:#fff;stroke:#cbd5e1;stroke-width:1.5;rx:14}
+      .blue{fill:#eef5ff;stroke:#8db5f5}.violet{fill:#f5f0ff;stroke:#b59ae8}.green{fill:#edf9f5;stroke:#8ed0bd}.amber{fill:#fff8e9;stroke:#e7c675}
+      .line{fill:none;stroke:#52647d;stroke-width:2.5;marker-end:url(#arrow)}
+      .line-blue{fill:none;stroke:#3578e5;stroke-width:3;marker-end:url(#arrow-blue)}
+      .line-violet{fill:none;stroke:#8157d5;stroke-width:3;marker-end:url(#arrow-violet)}
+      .line-green{fill:none;stroke:#14856b;stroke-width:3;marker-end:url(#arrow-green)}
+      .future{stroke-dasharray:8 7}
+      .separator{stroke:#e2e8f0;stroke-width:1}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1040" fill="#ffffff"/>
+  <text x="56" y="62" class="title">MicroLink 分层架构（目标形态）</text>
+  <text x="56" y="91" class="subtitle">GUI / 应用能力 / ACP / MCP 分别承担清晰职责；Harness 内同时运行 ACP 服务端与 MCP 客户端。</text>
+
+  <!-- Local MicroLink application boundary -->
+  <rect x="48" y="126" width="705" height="810" rx="20" class="zone"/>
+  <text x="76" y="160" class="zone-title">本机 · MICROLINK 应用</text>
+
+  <rect x="78" y="188" width="645" height="118" class="box blue"/>
+  <text x="106" y="222" class="box-title">GUI 展示层</text>
+  <text x="106" y="249" class="body">Electron Renderer · React</text>
+  <text x="106" y="274" class="small">界面状态、交互与可视化；通过受限 IPC 调用应用用例</text>
+
+  <rect x="78" y="342" width="645" height="222" class="box"/>
+  <text x="106" y="378" class="box-title">应用层与领域能力</text>
+  <text x="106" y="407" class="body">会话 / Agent 编排　·　工作区与文件　·　待办　·　协作消息</text>
+  <text x="106" y="435" class="body">命令与查询接口　·　工作区作用域校验　·　权限策略</text>
+  <line x1="106" y1="454" x2="694" y2="454" class="separator"/>
+  <text x="106" y="484" class="small">协议无关：GUI、ACP 事件处理、MCP 工具都复用同一组应用能力</text>
+  <text x="106" y="518" class="small">应用事件 → GUI 实时状态更新 / ACP 会话状态 / MCP 操作结果</text>
+
+  <rect x="78" y="600" width="308" height="135" class="box green"/>
+  <text x="104" y="636" class="box-title">ACP 客户端适配器</text>
+  <text x="104" y="666" class="body">启动本机 Harness</text>
+  <text x="104" y="692" class="small">ACP · stdio · 请求与通知转换</text>
+
+  <rect x="414" y="600" width="309" height="135" class="box violet"/>
+  <text x="440" y="636" class="box-title">独立 MCP 服务</text>
+  <text x="440" y="666" class="body">MicroLink 工作区 MCP</text>
+  <text x="440" y="692" class="small">工具注册 / 凭证 / 会话作用域</text>
+
+  <rect x="78" y="770" width="645" height="124" class="box amber"/>
+  <text x="106" y="807" class="box-title">基础设施适配器</text>
+  <text x="106" y="838" class="body">SQLite 持久化　·　文件系统　·　文件变更监控　·　进程与运行时</text>
+  <text x="106" y="866" class="small">由应用层通过接口使用；不把数据库或 Electron 对象传给协议服务</text>
+
+  <!-- Harness local process -->
+  <rect x="812" y="126" width="402" height="810" rx="20" class="zone"/>
+  <text x="840" y="160" class="zone-title">本机 · HARNESS 进程</text>
+  <rect x="846" y="220" width="334" height="121" class="box green"/>
+  <text x="872" y="258" class="box-title">ACP 服务端</text>
+  <text x="872" y="288" class="body">Harness 对 MicroLink 提供 ACP</text>
+  <text x="872" y="316" class="small">本机子进程 · stdio 传输（当前实现）</text>
+
+  <rect x="846" y="386" width="334" height="111" class="box blue"/>
+  <text x="872" y="424" class="box-title">Harness / Agent 运行时</text>
+  <text x="872" y="454" class="body">Codex · DeepSeek Harness · 其他兼容端</text>
+  <text x="872" y="478" class="small">维护 Agent 执行、工具调用与模型会话</text>
+
+  <rect x="846" y="548" width="334" height="107" class="box violet"/>
+  <text x="872" y="586" class="box-title">MCP 客户端</text>
+  <text x="872" y="616" class="body">由 Harness 连接已配置的 MCP 服务</text>
+  <text x="872" y="640" class="small">MicroLink 不代替 Harness 执行 MCP 客户端协议</text>
+
+  <rect x="846" y="706" width="334" height="157" class="box"/>
+  <text x="872" y="744" class="box-title">Agent 扩展与协作</text>
+  <text x="872" y="775" class="body">MCP 工具　·　Skills　·　Agent 间协作</text>
+  <text x="872" y="805" class="small">MCP 提供可调用能力</text>
+  <text x="872" y="829" class="small">Skills 提供任务指引；由 Harness 加载执行</text>
+
+  <!-- External model provider -->
+  <rect x="1273" y="126" width="279" height="810" rx="20" class="zone"/>
+  <text x="1301" y="160" class="zone-title">模型服务提供方</text>
+  <rect x="1304" y="248" width="217" height="112" class="box amber"/>
+  <text x="1330" y="287" class="box-title">模型 API</text>
+  <text x="1330" y="318" class="body">HTTPS / SDK</text>
+  <text x="1330" y="342" class="small">凭证由 Harness 管理</text>
+  <rect x="1304" y="430" width="217" height="112" class="box"/>
+  <text x="1330" y="469" class="box-title">LLM 基础设施</text>
+  <text x="1330" y="500" class="body">托管模型 / 私有部署</text>
+  <text x="1330" y="524" class="small">不属于 ACP 或 MCP</text>
+
+  <!-- Main protocol links -->
+  <path d="M570 600V564" class="line-violet"/>
+  <text x="584" y="588" class="tag" fill="#8157d5">应用服务 API</text>
+
+  <path d="M232 735L780 752V280H846" class="line-green"/>
+
+  <path d="M1013 341V386" class="line-green"/>
+  <path d="M1013 497V548" class="line-violet"/>
+  <path d="M1013 655V706" class="line-violet"/>
+
+  <path d="M846 603H723" class="line-violet"/>
+  <text x="735" y="582" class="tag" fill="#8157d5">MCP · Streamable HTTP</text>
+
+  <path d="M1180 442H1304" class="line"/>
+  <text x="1192" y="423" class="tag">模型请求</text>
+  <path d="M1412 360V430" class="line"/>
+
+  <!-- GUI to application, persistence -->
+  <path d="M400 306V342" class="line-blue"/>
+  <text x="414" y="330" class="small">IPC</text>
+  <path d="M400 564V600" class="line"/>
+  <path d="M570 735V770" class="line"/>
+  <path d="M570 564V770" class="line"/>
+
+  <!-- Deployment option -->
+  <rect x="1288" y="620" width="246" height="128" rx="14" fill="#fff" stroke="#b8c4d4" stroke-width="1.5" stroke-dasharray="7 6"/>
+  <text x="1312" y="656" class="box-title" style="font-size:16px">后续可远程部署</text>
+  <text x="1312" y="685" class="small">MCP 服务可以独立扩展到远端</text>
+  <text x="1312" y="710" class="small">需要认证、TLS、网络策略与审计</text>
+  <path d="M1180 602C1245 602 1230 671 1288 671" class="line-violet future"/>
+
+  <!-- Legend -->
+  <line x1="78" y1="974" x2="126" y2="974" class="line-green"/>
+  <text x="140" y="979" class="legend">ACP 协议</text>
+  <line x1="272" y1="974" x2="320" y2="974" class="line-violet"/>
+  <text x="334" y="979" class="legend">MCP 协议</text>
+  <line x1="467" y1="974" x2="515" y2="974" class="line-blue"/>
+  <text x="529" y="979" class="legend">GUI / IPC</text>
+  <line x1="653" y1="974" x2="701" y2="974" class="line future"/>
+  <text x="715" y="979" class="legend">未来部署选项（虚线）</text>
+  <text x="1002" y="979" class="small">边界原则：Harness 管理 Agent 与模型会话；MicroLink 提供应用能力与独立 MCP 接入。</text>
+</svg>

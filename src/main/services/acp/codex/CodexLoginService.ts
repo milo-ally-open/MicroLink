@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { CodexLoginStartResult, CodexLoginState, HarnessConfiguration, HarnessId } from "../../../../shared/types";
+import type { CodexLoginStartResult, CodexLoginState, HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
 import { buildLaunchCommand } from "../../../utils/launchCommand";
 import { captureStderrTail, spawnLoginProcess, terminateLoginProcess } from "../common/loginProcess";
+import { resolveCodexHome } from "../common/harnessAccountHome";
 import { parseCodexLogin, stripAnsi } from "./codexLogin";
 
 /** A Codex CLI device-code login waiting for the user to authorize it. */
@@ -20,8 +21,7 @@ interface RunningLogin {
 
 export interface CodexLoginOptions {
   appRoot: string;
-  /** Install tree that may ship a Codex CLI copy. */
-  adapterRoot: string;
+  userDataPath: string;
   codexHomePath: string;
   /** Working directory for a Harness that does not configure one. */
   fallbackCwd: () => string;
@@ -50,17 +50,16 @@ export class CodexLoginService {
     this.cancel(harness.id);
 
     const environment = this.options.environment(harness);
-    const runtime = this.options.nodeRuntimePath;
-    // Prefer the bundled adapter copy; fall back to the CLI the Harness resolved.
-    const bundledEntry = path.join(this.options.adapterRoot, "node_modules", "@openai", "codex", "bin", "codex.js");
-    const external = environment.CODEX_PATH && existsSync(environment.CODEX_PATH) ? environment.CODEX_PATH : "";
-    const resolution = runtime && existsSync(bundledEntry)
-      ? buildLaunchCommand({ ...harness, command: "node", args: [bundledEntry, "login", "--device-auth"] }, this.launchOptions(harness, runtime))
-      : external
-        ? buildLaunchCommand({ ...harness, command: external, args: ["login", "--device-auth"] }, this.launchOptions(harness, runtime))
-        : null;
-    if (!resolution) throw new Error("找不到 Codex CLI，无法开始登录。请确认 Codex 已安装，或在 Harness 环境变量中设置 CODEX_PATH。");
-    if (!resolution.launch) throw new Error(resolution.error);
+    const configuredCommand = environment.CODEX_PATH?.trim() || "codex";
+    const javascriptEntry = /\.(?:c|m)?js$/i.test(configuredCommand);
+    const loginCommand = javascriptEntry ? "node" : configuredCommand;
+    const loginArgs = javascriptEntry
+      ? [configuredCommand, "login", "--device-auth"]
+      : ["login", "--device-auth"];
+    const resolution = buildLaunchCommand({ ...harness, command: loginCommand, args: loginArgs }, this.launchOptions(harness, this.options.nodeRuntimePath));
+    if (!resolution.launch) {
+      throw new Error(`Could not resolve the Codex CLI: ${resolution.error} Install Codex and retry, or set CODEX_PATH in the Harness environment.`);
+    }
     const launch = resolution.launch;
     if (harness.cwd) launch.cwd = harness.cwd;
 
@@ -130,8 +129,7 @@ export class CodexLoginService {
   /** `auth.json` in the Harness Codex home is Codex's own signed-in marker. */
   private hasStoredGrant(harness: HarnessConfiguration): boolean {
     if (capabilityProfileOf(harness.capabilityProfile) !== "codex") return false;
-    const configured = Object.entries(harness.env).find(([key]) => key.toUpperCase() === "CODEX_HOME")?.[1]?.trim();
-    const home = configured || process.env.CODEX_HOME || this.options.codexHomePath;
+    const home = resolveCodexHome(harness, this.options.userDataPath).path || this.options.codexHomePath;
     return existsSync(path.join(home, "auth.json"));
   }
 

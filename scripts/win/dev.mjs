@@ -310,7 +310,6 @@ async function runDev() {
       (process.platform === "win32" ? compatibleNode.directory.toLowerCase() : compatibleNode.directory)
     );
     childEnvironment.PATH = [compatibleNode.directory, ...otherDirectories].join(path.delimiter);
-    childEnvironment.MICROLINK_NODE_RUNTIME = compatibleNode.path;
     console.info(`Using compatible Node.js ${compatibleNode.version}`);
   }
 

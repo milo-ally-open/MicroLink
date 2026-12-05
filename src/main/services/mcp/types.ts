@@ -1,10 +1,7 @@
-import type { AgentId } from "../../../shared/types";
+import type { AgentId } from "../../../shared/contracts/agent";
+import type { AgentChatMember } from "../../application/ports/AgentChatMember";
 
-export interface McpAgentInfo {
-  id: AgentId;
-  name: string;
-  status: string;
-}
+export type McpAgentInfo = AgentChatMember;
 
 export interface McpQuestionInput {
   question: string;
@@ -13,6 +10,6 @@ export interface McpQuestionInput {
 }
 
 export interface McpAgentHandlers {
-  listAgents(roomId: string, sourceAgentId: AgentId): McpAgentInfo[];
-  sendMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string): Promise<{ messageId: string }>;
+  listAgents(roomId: string, sourceAgentId: AgentId, registrationToken?: string): McpAgentInfo[] | Promise<McpAgentInfo[]>;
+  sendMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string, registrationToken?: string): Promise<{ messageId: string }>;
 }

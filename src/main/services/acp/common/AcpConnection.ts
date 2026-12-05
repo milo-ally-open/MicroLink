@@ -1,15 +1,21 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import { shell } from "electron";
-import type { AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/types";
+import type { AcpEvent } from "../../../../shared/contracts/events";
+import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../../shared/contracts/application";
+import type { WorkspaceFolderAssociation } from "../../../../shared/contracts/workspace";
 import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope";
+import { formatAgentPrompt, getAgentPromptMessages } from "../../../../shared/agentPromptI18n";
 import { PermissionService } from "../../PermissionService";
 import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
-import { McpServerService, type McpAgentRegistration } from "../../mcp/McpServerService";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../application/ports/AgentToolServerPort";
+import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../../shared/workspaceMcpTools";
+import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol";
 import { resolveAgentPrompt } from "./agentPrompts";
+import { mapAcpNotification } from "./AcpEventMapper";
 
 const CLIENT_INFO = { name: "microlink", title: "MicroLink", version: "0.2.0" };
 
@@ -54,7 +60,7 @@ export class AcpConnection {
   private busy = false;
   private closed = false;
   private intentionalClose = false;
-  private communicationRegistration: McpAgentRegistration | null = null;
+  private communicationRegistration: AgentToolServerRegistration | null = null;
   private authMethods: Array<Record<string, any>> = [];
   private agentCapabilities: Record<string, any> = {};
   private declaredScope: DeclaredSessionScope = { cwd: "", additionalDirectories: [], undeclaredDirectories: [] };
@@ -72,9 +78,13 @@ export class AcpConnection {
     private readonly launch: LaunchCommand,
     private readonly workspace: WorkspaceService,
     private readonly permissions: PermissionService,
-    private readonly communication: McpServerService,
+    private readonly communication: AgentToolServerPort,
     private readonly emit: (event: AcpEvent) => void,
-    private readonly environment: NodeJS.ProcessEnv
+    private readonly environment: NodeJS.ProcessEnv,
+    private readonly openExternal: (url: string) => Promise<void>,
+    private readonly workspaceId = "default-workspace",
+    readonly language: AppLanguage = "en",
+    private readonly workspaceAssociations: readonly WorkspaceFolderAssociation[] = []
   ) {
     this.roomId = roomId;
     this.agentId = agent.id;
@@ -94,13 +104,7 @@ export class AcpConnection {
 
   /** What the server advertised in `initialize`; empty before the first start. */
   getCapabilities(): AgentCapabilitiesReport {
-    const session = this.agentCapabilities?.sessionCapabilities ?? {};
-    return {
-      additionalDirectories: Boolean(session.additionalDirectories),
-      systemPrompt: Boolean(session.systemPrompt),
-      sessionList: Boolean(session.list),
-      sessionResume: Boolean(session.resume)
-    };
+    return readAcpCapabilities(this.agentCapabilities);
   }
 
   /**
@@ -110,15 +114,28 @@ export class AcpConnection {
    * decision, not a grant from MicroLink.
    */
   private workspaceScopeDescription(): string {
+    const prompts = getAgentPromptMessages(this.language).workspaceScope;
     const lines: string[] = [];
-    if (this.declaredScope.cwd) lines.push(`主工作目录：${this.declaredScope.cwd}`);
+    if (!this.declaredScope.cwd && !this.declaredScope.additionalDirectories.length && !this.declaredScope.undeclaredDirectories.length) {
+      lines.push(prompts.noLocalFolders);
+    }
+    if (this.declaredScope.cwd) lines.push(formatAgentPrompt(prompts.cwd, { path: this.declaredScope.cwd }));
     if (this.declaredScope.additionalDirectories.length) {
-      lines.push("已通过 ACP 声明给 Harness 的附加目录：");
+      lines.push(prompts.additional);
       lines.push(...this.declaredScope.additionalDirectories.map((folder) => `- ${folder}`));
     }
     if (this.declaredScope.undeclaredDirectories.length) {
-      lines.push("以下目录没有通过 ACP 声明；能否读取由 Harness 自己的策略决定，MicroLink 不视为已授权：");
+      lines.push(prompts.undeclared);
       lines.push(...this.declaredScope.undeclaredDirectories.map((folder) => `- ${folder}`));
+    }
+    const remoteFolders = this.workspaceAssociations.filter((folder) => folder.kind === "remote");
+    if (remoteFolders.length) {
+      lines.push(prompts.remoteFolders);
+      lines.push(...remoteFolders.map((folder) => formatAgentPrompt(prompts.remoteFolder, {
+        connection_id: JSON.stringify(folder.connectionId),
+        path: JSON.stringify(folder.path)
+      })));
+      lines.push(prompts.remoteInstruction);
     }
     return lines.join("\n");
   }
@@ -205,7 +222,7 @@ export class AcpConnection {
     this.emitStatus("connecting");
     const child = spawn(this.launch.command, this.launch.args, {
       cwd: this.launch.cwd || this.workspace.path,
-      env: this.environment,
+      env: { ...this.environment, ...this.launch.env },
       windowsHide: true,
       windowsVerbatimArguments: this.launch.windowsVerbatimArguments,
       shell: false,
@@ -238,17 +255,12 @@ export class AcpConnection {
 
     try {
       const initialized = await this.request("initialize", {
-        protocolVersion: 1,
+        protocolVersion: ACP_PROTOCOL_VERSION,
         clientInfo: CLIENT_INFO,
-        clientCapabilities: {
-          fs: { readTextFile: true, writeTextFile: true },
-          plan: {},
-          session: { configOptions: {} },
-          elicitation: { url: {} }
-        }
+        clientCapabilities: ACP_CLIENT_CAPABILITIES
       }, 60000);
-      if (initialized.protocolVersion !== 1) {
-        throw new Error("Agent 选择了协议版本 " + initialized.protocolVersion + "；当前客户端实现 v1。");
+      if (!supportsAcpProtocolVersion(initialized.protocolVersion)) {
+        throw new Error("Agent 选择了协议版本 " + initialized.protocolVersion + "；当前客户端实现 " + ACP_PROTOCOL_LABEL + "。");
       }
       this.authMethods = Array.isArray(initialized.authMethods) ? initialized.authMethods : [];
       this.agentCapabilities = initialized.agentCapabilities && typeof initialized.agentCapabilities === "object"
@@ -259,17 +271,17 @@ export class AcpConnection {
 
       const capabilities = this.agent.capabilities;
       const presetMode = !capabilities || capabilities.mode === "preset";
-      const communicationEnabled = presetMode || capabilities.mcpServers.includes("microlink_agent_communication");
+      const communicationEnabled = presetMode || capabilities.mcpServers.includes("microlink_workspace");
       if (communicationEnabled) {
         const tools = presetMode
-          ? ["list_agents", "send_message", "ask_user_question"]
-          : capabilities?.mcpTools.microlink_agent_communication ?? [];
-        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.agentId, tools);
+          ? DEFAULT_WORKSPACE_MCP_TOOLS
+          : capabilities?.mcpTools.microlink_workspace ?? [];
+        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, tools, this.language);
       }
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
       this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
       const created = await this.request("session/new", {
-        cwd: this.declaredScope.cwd,
+        cwd: this.declaredScope.cwd || this.launch.cwd || this.workspace.path,
         ...(this.declaredScope.additionalDirectories.length
           ? { additionalDirectories: this.declaredScope.additionalDirectories }
           : {}),
@@ -366,16 +378,11 @@ export class AcpConnection {
   }
 
   private onMessage(message: JsonRpcMessage): void {
-    if (message.method === "session/update") {
-      const update = message.params?.update || {};
-      if (update.sessionUpdate === "config_option_update") this.updateModelCatalog(update.configOptions);
-      this.emit({
-        type: "session_update",
-        roomId: this.roomId,
-        agentId: this.agentId,
-        sessionId: String(message.params?.sessionId ?? ""),
-        update
-      });
+    const notification = mapAcpNotification(message, { roomId: this.roomId, agentId: this.agentId });
+    if (notification) {
+      const update = notification.update;
+      if (update.kind === "config_options") this.updateModelCatalog(update.configOptions);
+      this.emit(notification);
       return;
     }
 
@@ -424,7 +431,7 @@ export class AcpConnection {
         message: params.message
       });
       this.respond(message.id!, { action: "accept" });
-      void shell.openExternal(url.toString()).catch((error: unknown) => {
+      void this.openExternal(url.toString()).catch((error: unknown) => {
         this.emit({
           type: "auth_url",
           roomId: this.roomId,
@@ -533,7 +540,7 @@ export class AcpConnection {
         agent_description: this.agent.description,
         workspace_folders: workspaceContext,
         user_name: userName
-      });
+      }, this.language);
       const prompt = [instructions, text].filter(Boolean).join("\n\n");
       await this.request("session/prompt", {
         sessionId: this.sessionId,
@@ -612,7 +619,7 @@ export class AcpConnection {
   }
 
   private async applyInitialConfiguration(): Promise<void> {
-    if (!this.sessionId || this.agent.harnessProfile !== "deepseek") return;
+    if (!this.sessionId) return;
     let catalog = this.modelCatalog;
     const requestedModel = this.agent.model.trim();
     if (requestedModel && catalog.optionId && catalog.currentValue !== requestedModel) {
@@ -632,7 +639,10 @@ export class AcpConnection {
     const requestedEffort = this.agent.reasoningEffort?.trim();
     if (!requestedEffort) return;
     const reasoningOption = catalog.reasoningOption;
-    if (!reasoningOption?.optionId || !reasoningOption.options.some((option) => option.value === requestedEffort)) {
+    // Model and reasoning configuration are optional ACP session capabilities.
+    // Leave the Harness default in place when the server does not advertise one.
+    if (!reasoningOption?.optionId) return;
+    if (!reasoningOption.options.some((option) => option.value === requestedEffort)) {
       throw new Error(`${this.agent.harnessName} 当前模型未公布推理档位「${requestedEffort}」，无法应用该设置。请为此模型选择服务端提供的推理档位，或使用服务端默认值。`);
     }
     const result = await this.request("session/set_config_option", {

@@ -1,6 +1,12 @@
-import type { AgentConfiguration, AgentId, AgentRuntimeState, AttachmentReference, HarnessConfiguration, HarnessId, PermissionRequestEvent, RuntimeStatus } from "@shared/types";
+import type { AgentConfiguration, AgentId, AgentRuntimeState, RuntimeStatus } from "../../shared/contracts/agent";
+import type { HarnessConfiguration, HarnessId } from "../../shared/contracts/harness";
+import type { AttachmentReference } from "../../shared/contracts/acp";
+import type { PermissionRequestEvent, WorkspaceMcpOperationEvent } from "../../shared/contracts/events";
+import type { AppLanguage } from "../../shared/contracts/application";
+import type { WorkspaceFolderAssociation } from "../../shared/contracts/workspace";
+import { formatAgentPrompt, getAgentPromptMessages } from "../../shared/agentPromptI18n.ts";
 
-export type MessageKind = "user" | "assistant" | "system" | "activity";
+export type MessageKind = "user" | "assistant" | "system" | "activity" | "workspace_mcp";
 
 export interface ChatMessage {
   id: string;
@@ -16,6 +22,7 @@ export interface ChatMessage {
   traceContent?: string;
   state?: string;
   attachments?: Array<AttachmentReference & { previewUrl?: string }>;
+  workspaceMcp?: WorkspaceMcpOperationEvent;
 }
 
 export interface Conversation {
@@ -29,11 +36,30 @@ export interface Conversation {
   messages: ChatMessage[];
 }
 
+/** Apply a lifecycle event only to its originating chat and workspace. */
+export function applyWorkspaceMcpOperation(conversations: Conversation[], event: WorkspaceMcpOperationEvent): Conversation[] {
+  return conversations.map((room) => {
+    if (room.id !== event.roomId || room.workspaceId !== event.workspaceId) return room;
+    const id = `workspace-mcp:${event.operationId}`;
+    const index = room.messages.findIndex((message) => message.id === id);
+    const operationMessage: ChatMessage = {
+      id, kind: "workspace_mcp", agentId: event.agentId, text: "", createdAt: event.startedAt,
+      state: event.status, workspaceMcp: event
+    };
+    if (index < 0) return { ...room, messages: [...room.messages, operationMessage], updatedAt: event.updatedAt };
+    const messages = [...room.messages];
+    messages[index] = { ...messages[index], ...operationMessage, createdAt: messages[index].createdAt };
+    return { ...room, messages, updatedAt: event.updatedAt };
+  });
+}
+
 export interface ProjectWorkspace {
   id: string;
   name: string;
   description: string;
   folders: string[];
+  /** Typed local/remote roots. `folders` remains the local-only ACP compatibility projection. */
+  folderAssociations?: WorkspaceFolderAssociation[];
   /** Agent instances recruited into this workspace. Missing means a legacy workspace. */
   memberAgentIds?: AgentId[];
   createdAt: number;
@@ -159,6 +185,7 @@ export function loadWorkspaces(): ProjectWorkspace[] {
         ...workspace,
         description: typeof workspace.description === "string" ? workspace.description : "",
         folders: uniqueWorkspaceFolders(workspace.folders.filter((folder): folder is string => typeof folder === "string")),
+        folderAssociations: normalizeFolderAssociations(workspace.folderAssociations, workspace.folders),
         memberAgentIds: Array.isArray(workspace.memberAgentIds) ? workspace.memberAgentIds.filter((id): id is AgentId => typeof id === "string") : undefined
       }));
   } catch {
@@ -167,9 +194,31 @@ export function loadWorkspaces(): ProjectWorkspace[] {
   return [];
 }
 
-export function createWorkspace(name: string, folders: string[] = [], id: string = crypto.randomUUID(), description = "", memberAgentIds: AgentId[] = []): ProjectWorkspace {
+export function createWorkspace(name: string, folders: string[] = [], id: string = crypto.randomUUID(), description = "", memberAgentIds: AgentId[] = [], folderAssociations?: WorkspaceFolderAssociation[]): ProjectWorkspace {
   const now = Date.now();
-  return { id, name: name.trim() || "新工作空间", description: description.trim(), folders: uniqueWorkspaceFolders(folders), memberAgentIds: [...new Set(memberAgentIds)], createdAt: now, updatedAt: now };
+  const localFolders = uniqueWorkspaceFolders(folders);
+  return { id, name: name.trim() || "新工作空间", description: description.trim(), folders: localFolders, folderAssociations: normalizeFolderAssociations(folderAssociations, localFolders), memberAgentIds: [...new Set(memberAgentIds)], createdAt: now, updatedAt: now };
+}
+
+function normalizeFolderAssociations(value: unknown, localFolders: unknown): WorkspaceFolderAssociation[] {
+  if (!Array.isArray(value)) return Array.isArray(localFolders)
+    ? localFolders.filter((folder): folder is string => typeof folder === "string").map((folder, index) => ({ id: `local-${index}`, kind: "local", path: folder }))
+    : [];
+  const associations = value.flatMap((entry, index): WorkspaceFolderAssociation[] => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const item = entry as Record<string, unknown>;
+    const id = typeof item.id === "string" ? item.id.slice(0, 120) : `folder-${index}`;
+    if (item.kind === "local" && typeof item.path === "string" && item.path.trim()) return [{ id, kind: "local", path: item.path }];
+    if (item.kind === "remote" && typeof item.connectionId === "string" && typeof item.path === "string" && item.path.startsWith("/")) return [{ id, kind: "remote", connectionId: item.connectionId, path: item.path }];
+    return [];
+  });
+  const keys = new Set<string>();
+  return associations.filter((association) => {
+    const key = association.kind === "local" ? `local:${workspaceFolderKey(association.path)}` : `remote:${association.connectionId}:${association.path}`;
+    if (keys.has(key)) return false;
+    keys.add(key);
+    return true;
+  });
 }
 
 export function workspaceNameFromPath(folder: string): string {
@@ -206,13 +255,14 @@ export function readableIpcError(reason: unknown): string {
   return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "").trim() || message;
 }
 
-export function readableContent(content: any): string {
+export function readableContent(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) return content.map(readableContent).join("");
   if (!content || typeof content !== "object") return "";
-  if (content.type === "text") return typeof content.text === "string" ? content.text : "";
-  if (content.type === "resource_link") return content.name || content.uri || "";
-  if (content.type === "resource" && typeof content.resource?.text === "string") return content.resource.text;
+  const record = content as Record<string, unknown>;
+  if (record.type === "text") return typeof record.text === "string" ? record.text : "";
+  if (record.type === "resource_link") return typeof record.name === "string" ? record.name : typeof record.uri === "string" ? record.uri : "";
+  if (record.type === "resource" && record.resource && typeof record.resource === "object" && "text" in record.resource && typeof record.resource.text === "string") return record.resource.text;
   return "";
 }
 
@@ -233,22 +283,25 @@ export function compactToolOutput(value: string, maxCharacters = 12_000): string
   return output;
 }
 
-export function createSharedContext(conversation: Conversation, currentText: string, userName = DEFAULT_USER_PROFILE.name, agents: AgentConfiguration[] = []): string {
+export function createSharedContext(conversation: Conversation, currentText: string, userName = DEFAULT_USER_PROFILE.name, agents: AgentConfiguration[] = [], language: AppLanguage = "en"): string {
+  const promptMessages = getAgentPromptMessages(language);
+  const messages = promptMessages.sharedContext;
+  const preferredName = userName === DEFAULT_USER_PROFILE.name ? promptMessages.defaultUserName : userName;
   const history = conversation.messages
     .filter((message) => message.kind === "user" || message.kind === "assistant")
     .slice(-14)
     .map((message) => {
-      const speaker = message.kind === "user" ? userName : agentName(message.agentId, agents);
+      const speaker = message.kind === "user" ? preferredName : agentName(message.agentId, agents);
       const attachmentPaths = message.attachments?.length
-        ? `\n${message.attachments.map((attachment) => `附件路径（${attachment.name}）：${attachment.path}`).join("\n")}`
+        ? `\n${message.attachments.map((attachment) => formatAgentPrompt(messages.attachmentPath, { name: attachment.name, path: attachment.path })).join("\n")}`
         : "";
-      return `${speaker}：${message.text.slice(0, 1800)}${attachmentPaths}`;
+      return `${speaker}: ${message.text.slice(0, 1800)}${attachmentPaths}`;
     })
     .join("\n\n");
   return [
-    `当前用户名称：${userName}。请在本次对话中把这个名称识别为用户的称呼。`,
-    history ? `最近的共享讨论：\n${history}` : "这是这个群聊的第一条消息。",
-    `当前消息：\n${currentText}`
+    formatAgentPrompt(messages.userName, { name: preferredName }),
+    history ? formatAgentPrompt(messages.recentDiscussion, { history }) : messages.firstMessage,
+    formatAgentPrompt(messages.currentMessage, { text: currentText })
   ].join("\n\n");
 }
 

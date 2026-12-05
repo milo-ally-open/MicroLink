@@ -1,10 +1,11 @@
 import path from "node:path";
 import { homedir } from "node:os";
-import type { HarnessConfiguration } from "../../../../shared/types";
+import type { HarnessConfiguration } from "../../../../shared/contracts/harness";
+import { resolveDshAccountHome } from "../common/harnessAccountHome";
 
 /** dsh resolves its data root from `$DSH_HOME`, defaulting to `~/.dsh`. */
 export const DSH_HOME_ENV = "DSH_HOME";
-/** Directory under MicroLink's user data that holds this app's own dsh state. */
+/** Legacy MicroLink DSH home retained as a non-destructive fallback. */
 export const DSH_HOME_DIRECTORY = "dsh-home";
 
 function envValue(environment: NodeJS.ProcessEnv | Record<string, string> | undefined, name: string): string {
@@ -13,17 +14,11 @@ function envValue(environment: NodeJS.ProcessEnv | Record<string, string> | unde
   return entry?.[1]?.trim() ?? "";
 }
 
-/**
- * The dsh home an Agent must use. A Harness-level `DSH_HOME` wins, so a user can
- * point MicroLink at an existing installation; otherwise MicroLink keeps its own
- * home beside its database, mirroring how `CODEX_HOME` is isolated.
- */
 export function resolveHarnessDshHome(harness: HarnessConfiguration | undefined, userDataPath: string): string {
-  const configured = envValue(harness?.env, DSH_HOME_ENV);
-  return configured ? path.resolve(configured) : path.join(userDataPath, DSH_HOME_DIRECTORY);
+  return resolveDshAccountHome(harness, userDataPath).path;
 }
 
-/** The user's own dsh home, used only as the one-time credential source. */
+/** The user's standard dsh profile unless an inherited DSH_HOME overrides it. */
 export function resolveUserDshHome(environment: NodeJS.ProcessEnv = process.env): string {
   const configured = envValue(environment, DSH_HOME_ENV);
   return configured ? path.resolve(configured) : path.join(homedir(), ".dsh");

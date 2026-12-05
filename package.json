@@ -6,10 +6,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "zrimo-copy-assets src/renderer/public/zrimo",
+    "predev": "zrimo-copy-assets src/renderer/public/zrimo && node scripts/prepare-terminal-runtime.mjs && node scripts/prepare-codex-acp-runtime.mjs",
     "postinstall": "node node_modules/electron/install.js",
     "dev": "node scripts/win/dev.mjs",
+    "postdev": "node scripts/prepare-codex-acp-runtime.mjs --clean",
     "typecheck": "tsc --noEmit",
+    "test:workspace-mcp": "node --experimental-strip-types --test src/main/services/mcp/McpWorkspaceService.test.mjs",
+    "test:architecture": "npm run build && node --experimental-strip-types --test src/shared/contracts/contractsBoundary.test.mjs src/shared/workspaceRemotePermission.test.mjs src/main/ipc/validate.test.mjs src/main/services/acp/AcpSessionRuntime.test.mjs src/main/services/acp/common/AcpEventMapper.test.mjs src/main/services/acp/common/AcpProtocolNegotiation.test.mjs src/main/services/acp/common/HarnessProbe.test.mjs src/main/services/acp/common/harnessAccountHome.test.mjs src/main/services/acp/common/HarnessRegistry.test.mjs src/main/domain/harness/harnessLaunchMigration.test.mjs src/main/services/acp/codex/CodexAcpBridgeService.test.mjs src/main/utils/launchCommand.test.mjs src/main/application/agent/AgentSettingsApplicationService.test.mjs src/main/application/state/ApplicationDataApplicationService.test.mjs src/main/application/workspace/WorkspaceTodoApplicationService.test.mjs src/main/application/workspace/WorkspaceFileApplicationService.test.mjs src/main/application/communication/ConversationApplicationService.test.mjs src/main/application/communication/AgentCollaborationApplicationService.test.mjs src/main/infrastructure/JsonlMcpAuditLog.test.mjs src/main/infrastructure/RemoteWorkspaceService.test.mjs src/main/infrastructure/SqliteDatabase.test.mjs src/main/infrastructure/deepSeekDesktopPaths.test.mjs src/main/infrastructure/windowsStoreCodex.test.mjs src/main/services/mcp/McpWorkspaceService.test.mjs src/main/services/mcp/McpHostProcessService.test.mjs src/renderer/src/workspaceRuntimeEvents.test.mjs src/renderer/src/runtimeEventHandler.test.mjs src/renderer/src/terminalClipboard.test.mjs src/renderer/src/messageActivityGroups.test.mjs scripts/package/packageValidation.test.mjs",
     "prebuild": "zrimo-copy-assets src/renderer/public/zrimo",
     "build": "npm run typecheck && electron-vite build",
     "start": "electron-vite preview",
@@ -21,7 +24,6 @@
     "package:linux": "node scripts/linux/package.mjs"
   },
   "dependencies": {
-    "@agentclientprotocol/codex-acp": "2.10.0",
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-css": "6.3.1",
@@ -36,18 +38,19 @@
     "@codemirror/language-data": "6.5.2",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.0",
-    "@deepseek-ai/dsh": "0.2.3-alpha.2",
     "@lezer/highlight": "1.2.5",
     "@milkdown/crepe": "7.23.0",
-    "@modelcontextprotocol/server": "2.3.0",
-    "@openai/codex": "0.172.0",
+    "@npmcli/arborist": "10.0.5",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "@zrimo/viewer": "0.1.2",
-    "codemirror": "6.0.2",
     "chokidar": "5.0.0",
+    "codemirror": "6.0.2",
     "diff": "9.0.0",
     "highlight.js": "^11.12.0",
     "katex": "^0.19.1",
     "lucide-react": "1.78.0",
+    "node-pty": "1.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
@@ -56,18 +59,22 @@
     "remark-gfm": "4.0.1",
     "remark-math": "^6.0.0",
     "sharp": "^0.35.5",
-    "zod": "4.6.7"
+    "ssh2": "^1.17.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.3.0",
+    "@modelcontextprotocol/server": "2.3.0",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/ssh2": "^1.15.6",
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.4.1",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "typescript": "5.9.3",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "zod": "4.6.7"
   },
   "overrides": {
     "@modelcontextprotocol/client": "2.3.0",
@@ -77,9 +84,8 @@
   "allowScripts": {
     "electron@45.4.1": true,
     "esbuild@0.28.2": true,
-    "@deepseek-ai/dsh-subprocess-local@0.2.3-alpha.2": true,
     "koffi@3.1.1": true,
-    "node-pty@1.2.0-beta.15": true,
+    "node-pty@1.1.0": true,
     "protobufjs@7.6.6": true
   }
 }

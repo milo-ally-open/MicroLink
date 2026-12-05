@@ -1,4 +1,4 @@
-import type { HarnessId } from "@shared/types";
+import type { HarnessId } from "@shared/contracts/harness";
 import codexMark from "../assets/openai-mark.svg";
 import deepseekMark from "../assets/deepseek-mark.svg";
 

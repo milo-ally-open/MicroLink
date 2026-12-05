@@ -1,6 +1,7 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, shell } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { createReadStream } from "node:fs";
+import { cp, lstat, mkdir, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,18 +9,112 @@ import sharp from "sharp";
 import { AcpManager } from "./services/acp/AcpManager";
 import { DownloadManager, registerDownloadHandlers } from "./ipc/downloads";
 import { registerIpcHandlers } from "./ipc/registerHandlers";
+import { registerWorkspaceTodoIpcHandlers } from "./ipc/workspaceTodoHandlers";
+import { registerTerminalIpcHandlers } from "./ipc/terminalHandlers";
+import { registerRemoteWorkspaceIpcHandlers } from "./ipc/remoteWorkspaceHandlers";
 import { sanitizeEventForRenderer } from "./ipc/sanitizeEvent";
 import { diagnosticError } from "./utils/diagnosticLog";
 import { IPC } from "../shared/ipc";
+import type { AcpEvent } from "../shared/contracts/events";
+import { SqliteDatabase } from "./infrastructure/SqliteDatabase";
+import { ApplicationEventBus } from "./application/events/ApplicationEventBus";
+import { WorkspaceTodoApplicationService } from "./application/workspace/WorkspaceTodoApplicationService";
+import { WorkspaceFileApplicationService } from "./application/workspace/WorkspaceFileApplicationService";
+import { AgentCollaborationApplicationService } from "./application/communication/AgentCollaborationApplicationService";
+import { ConversationApplicationService } from "./application/communication/ConversationApplicationService";
+import { ApplicationDataApplicationService } from "./application/state/ApplicationDataApplicationService";
+import { AgentSettingsApplicationService } from "./application/agent/AgentSettingsApplicationService";
+import { SqliteWorkspaceTodoRepository } from "./infrastructure/SqliteWorkspaceTodoRepository";
+import { SqliteApplicationStateRepository } from "./infrastructure/SqliteApplicationStateRepository";
+import { SqliteRemoteConnectionRepository } from "./infrastructure/SqliteRemoteConnectionRepository";
+import { RemoteWorkspaceService } from "./infrastructure/RemoteWorkspaceService";
+import { JsonlMcpAuditLog } from "./infrastructure/JsonlMcpAuditLog";
+import { findNodeRuntime } from "./utils/nodeRuntime";
+import { McpApplicationApiService } from "./services/mcp/McpApplicationApiService";
+import { McpHostProcessService } from "./services/mcp/McpHostProcessService";
+import { McpQuestionService } from "./services/mcp/McpQuestionService";
+import { UserQuestionApplicationService } from "./application/communication/UserQuestionApplicationService";
+import { FileWorkbenchService } from "./services/workspace/FileWorkbenchService";
+import { CompositeWorkspaceFileAccess } from "./infrastructure/CompositeWorkspaceFileAccess";
+import { HarnessInstallationApplicationService } from "./application/harness/HarnessInstallationApplicationService";
+import { LocalHarnessInstallationProvider } from "./infrastructure/LocalHarnessInstallationProvider";
+import { TerminalService } from "./services/terminal/TerminalService";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let manager: AcpManager | null = null;
 let downloads: DownloadManager | null = null;
+const terminalService = new TerminalService();
+let workspaceFiles: WorkspaceFileApplicationService | null = null;
+let stateRepository: SqliteApplicationStateRepository | null = null;
+let remoteWorkspaceService: RemoteWorkspaceService | null = null;
+let shutdownStarted = false;
+let shutdownCompleted = false;
 const generatedImageThumbnailCache = new Map<string, Buffer>();
 let generatedImageThumbnailCacheBytes = 0;
 const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_IMAGE_THUMBNAIL_CACHE_ENTRIES = 64;
+let packagedUserDataReady: Promise<void> = Promise.resolve();
+
+async function collectUserDataManifest(root: string): Promise<Map<string, string>> {
+  const manifest = new Map<string, string>();
+  const visit = async (directory: string): Promise<void> => {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const absolutePath = path.join(directory, entry.name);
+      const relativePath = path.relative(root, absolutePath).replaceAll(path.sep, "/");
+      if (entry.isSymbolicLink()) {
+        manifest.set(relativePath, `link:${await readlink(absolutePath)}`);
+      } else if (entry.isDirectory()) {
+        manifest.set(relativePath, "directory");
+        await visit(absolutePath);
+      } else if (entry.isFile()) {
+        manifest.set(relativePath, `file:${(await lstat(absolutePath)).size}`);
+      }
+    }
+  };
+  await visit(root);
+  return manifest;
+}
+
+async function preparePortableUserData(target: string, legacyPaths: string[]): Promise<void> {
+  const migrationMarker = path.join(target, ".microlink-portable-data.json");
+  const legacyPath = legacyPaths.find((candidate) => existsSync(candidate));
+  await mkdir(target, { recursive: true });
+
+  if (existsSync(migrationMarker)) {
+    if (legacyPath) {
+      try {
+        await rm(legacyPath, { recursive: true, force: false });
+        console.info(`Removed the already-migrated MicroLink data copy from ${legacyPath}.`);
+      } catch (error) {
+        console.warn(`MicroLink is using ${target}, but the old data copy remains at ${legacyPath}.`, error);
+      }
+    }
+    return;
+  }
+
+  if (legacyPath && path.resolve(legacyPath).toLowerCase() !== path.resolve(target).toLowerCase()) {
+    await cp(legacyPath, target, { recursive: true, force: true, preserveTimestamps: true });
+
+    const sourceManifest = await collectUserDataManifest(legacyPath);
+    const targetManifest = await collectUserDataManifest(target);
+    for (const [relativePath, expected] of sourceManifest) {
+      if (targetManifest.get(relativePath) !== expected) {
+        throw new Error(`User data migration verification failed at ${relativePath}; the original data remains at ${legacyPath}.`);
+      }
+    }
+  }
+
+  await writeFile(migrationMarker, JSON.stringify({ source: legacyPath ?? null, verifiedAt: new Date().toISOString() }, null, 2), "utf8");
+  if (legacyPath) {
+    try {
+      await rm(legacyPath, { recursive: true, force: false });
+      console.info(`Migrated MicroLink data from ${legacyPath} to ${target}; verified the copy and removed the old data directory.`);
+    } catch (error) {
+      console.warn(`MicroLink data is active at ${target}, but the old data copy could not be removed from ${legacyPath}.`, error);
+    }
+  }
+}
 
 function cacheImageThumbnail(key: string, data: Buffer): void {
   if (data.byteLength > 8 * 1024 * 1024) return;
@@ -57,20 +152,28 @@ if (!app.isPackaged) {
   }
   mkdirSync(developmentUserData, { recursive: true });
   app.setPath("userData", developmentUserData);
+} else if (process.env.MICROLINK_PACKAGE_SMOKE_TEST === "1" && process.env.MICROLINK_PACKAGE_SMOKE_DATA?.trim()) {
+  // Isolate package boot validation from the current user's real data and skip
+  // legacy-data migration/removal during automated install smoke tests.
+  const smokeDataPath = path.resolve(process.env.MICROLINK_PACKAGE_SMOKE_DATA);
+  packagedUserDataReady = Promise.resolve();
+  app.setPath("userData", smokeDataPath);
+  app.setPath("sessionData", path.join(smokeDataPath, "Session Data"));
+  app.setPath("crashDumps", path.join(smokeDataPath, "Crashpad"));
 } else {
   const appDataPath = app.getPath("appData");
-  const userDataPath = path.join(appDataPath, "MicroLink");
+  const installRoot = path.dirname(app.getPath("exe"));
+  const userDataPath = path.join(installRoot, "data");
   const legacyUserDataPaths = [
+    path.join(appDataPath, "MicroLink"),
     path.join(appDataPath, "同频开发版"),
     path.join(appDataPath, "同频"),
     path.join(appDataPath, "tongpin-electron")
   ].filter((candidate) => path.resolve(candidate) !== path.resolve(userDataPath));
-  if (!existsSync(path.join(userDataPath, "microlink.sqlite3"))) {
-    const legacyUserData = legacyUserDataPaths.find((candidate) => existsSync(candidate));
-    if (legacyUserData) cpSync(legacyUserData, userDataPath, { recursive: true, force: false });
-  }
-  mkdirSync(userDataPath, { recursive: true });
+  packagedUserDataReady = preparePortableUserData(userDataPath, legacyUserDataPaths);
   app.setPath("userData", userDataPath);
+  app.setPath("sessionData", userDataPath);
+  app.setPath("crashDumps", path.join(userDataPath, "Crashpad"));
 }
 
 /**
@@ -130,6 +233,7 @@ function createWindow(): void {
   let recoveryResetTimer: NodeJS.Timeout | undefined;
   window.once("ready-to-show", () => window.show());
   window.webContents.on("did-finish-load", () => {
+    console.info("MicroLink renderer ready.");
     window.show();
     if (recoveryResetTimer) clearTimeout(recoveryResetTimer);
     recoveryResetTimer = setTimeout(() => { rendererRecoveryAttempts = 0; }, 30_000);
@@ -185,6 +289,16 @@ ipcMain.on(IPC.setTheme, (_event, theme: unknown) => {
 });
 
 app.whenReady().then(async () => {
+  try {
+    await packagedUserDataReady;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("Could not prepare MicroLink's installation-local data directory.", error);
+    dialog.showErrorBox("MicroLink data migration failed", `MicroLink could not move its data into the installation folder. The original data was kept safe.\n\n${message}`);
+    app.quit();
+    return;
+  }
+  await mkdir(app.getPath("userData"), { recursive: true });
   // The renderer reports the persisted shell theme over `IPC.setTheme`; the
   // native frame, dialogs and embedded pages follow it from there.
   console.info("MicroLink Electron main ready.");
@@ -227,7 +341,7 @@ app.whenReady().then(async () => {
   protocol.handle("microlink-file", async (request) => {
     const url = new URL(request.url);
     const target = url.protocol === "microlink-file:" && url.hostname === "preview"
-      ? await manager?.resolveFilePreview(url.pathname.replace(/^\//, ""))
+      ? await workspaceFiles?.resolvePreviewToken(url.pathname.replace(/^\//, ""))
       : null;
     if (!target) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
 
@@ -271,16 +385,117 @@ app.whenReady().then(async () => {
     const stream = createReadStream(target.path, { start, end });
     return new Response(Readable.toWeb(stream) as ReadableStream, { status: statusCode, headers });
   });
-  manager = new AcpManager(app.getPath("userData"), (event) => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.event, sanitizeEventForRenderer(event));
+  const database = new SqliteDatabase(app.getPath("userData"));
+  const applicationState = new SqliteApplicationStateRepository(database);
+  stateRepository = applicationState;
+  const applicationData = new ApplicationDataApplicationService(applicationState);
+  const remoteWorkspace = new RemoteWorkspaceService(
+    new SqliteRemoteConnectionRepository(database),
+    safeStorage,
+    (workspaceId) => applicationData.getWorkspaceFolderAssociations(workspaceId),
+    () => applicationData.load()?.workspaces.flatMap((workspace) => {
+      const record = workspace as { folderAssociations?: unknown; folders?: unknown };
+      if (Array.isArray(record.folderAssociations)) return record.folderAssociations as import("../shared/contracts/workspace").WorkspaceFolderAssociation[];
+      return Array.isArray(record.folders) ? record.folders.filter((folder): folder is string => typeof folder === "string").map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder })) : [];
+    }) ?? []
+  );
+  remoteWorkspaceService = remoteWorkspace;
+  const agentSettings = new AgentSettingsApplicationService(applicationState);
+  const applicationEvents = new ApplicationEventBus();
+  const workspaceTodos = new WorkspaceTodoApplicationService(new SqliteWorkspaceTodoRepository(database), applicationEvents);
+  const fileWorkbench = new FileWorkbenchService((workspaceId) => applicationData.getWorkspaceFolders(workspaceId));
+  const workspaceFileAccess = new CompositeWorkspaceFileAccess(
+    fileWorkbench,
+    remoteWorkspace,
+    (workspaceId) => applicationData.getWorkspaceFolderAssociations(workspaceId),
+    () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())
+  );
+  workspaceFiles = new WorkspaceFileApplicationService(workspaceFileAccess, {
+    createImagePreviewToken: (imagePath) => manager?.workspaceImagePreview(imagePath) ?? Promise.resolve(null),
+    openPath: (filePath) => shell.openPath(filePath)
   });
+  const emit = (event: AcpEvent) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.event, sanitizeEventForRenderer(event));
+  };
+  applicationEvents.subscribe((event) => {
+    if (event.type === "WorkspaceMcpOperation") {
+      const { type: _eventType, ...operationEvent } = event;
+      emit({ type: "workspace_mcp_operation", ...operationEvent });
+      return;
+    }
+    const operation = event.type === "WorkspaceTodoCreated" ? "created"
+      : event.type === "WorkspaceTodoDeleted" ? "deleted"
+        : event.type === "WorkspaceTodoUpdated" ? "updated" : null;
+    if (!operation) return;
+    emit({ type: "workspace_todo_changed", workspaceId: event.workspaceId, todoId: event.todoId, operation });
+  });
+  const runtime = findNodeRuntime();
+  const questions = new UserQuestionApplicationService(emit);
+  const conversations = new ConversationApplicationService();
+  const collaboration = new AgentCollaborationApplicationService({
+    getAgentStatus: (roomId, agentId) => manager?.getCollaborationAgentStatus(roomId, agentId) ?? "offline",
+    deliverMessage: (input) => manager?.deliverCollaborationMessage(input) ?? Promise.resolve(false)
+  });
+  const applicationRoot = app.getAppPath();
+  const adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : applicationRoot;
+  const applicationApi = new McpApplicationApiService(workspaceTodos, {
+    listAgents: (roomId, sourceAgentId) => collaboration.listAgents(roomId, sourceAgentId),
+    sendMessage: async (roomId, sourceAgentId, targetAgentId, message) => collaboration.sendMessage(roomId, sourceAgentId, targetAgentId, message),
+    askUserQuestion: (input) => questions.ask(input)
+  }, applicationEvents, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")), {
+    listDirectory: (workspaceId, connectionId, remotePath) => remoteWorkspace.listWorkspaceDirectory(workspaceId, connectionId, remotePath),
+    readFile: (workspaceId, connectionId, remotePath) => remoteWorkspace.readWorkspaceFile(workspaceId, connectionId, remotePath),
+    writeFile: (workspaceId, connectionId, remotePath, content) => remoteWorkspace.writeWorkspaceFile(workspaceId, connectionId, remotePath, content),
+    executeCommand: (workspaceId, connectionId, cwd, command) => remoteWorkspace.executeWorkspaceCommand(workspaceId, connectionId, cwd, command),
+    assertPathLinked: (workspaceId, connectionId, remotePath) => {
+      if (!remoteWorkspace.isPathLinked(workspaceId, connectionId, remotePath)) throw new Error("The remote directory is outside folders linked to this workspace.");
+    },
+    getPermissionProfile: (agentId) => {
+      const agent = manager?.getStatus().agents.find((candidate) => candidate.id === agentId);
+      return agent ? { ...agent.permission, harnessProfile: agent.harnessProfile } : null;
+    },
+    approveCommand: async ({ roomId, agentId, language, connectionId, cwd, command }) => {
+      if (!manager) return false;
+      const commandPreview = command.length > 1000 ? `${command.slice(0, 1000)}…` : command;
+      const labels = language === "en"
+        ? { title: "Approve remote command", description: `Run on ${remoteWorkspace.listConnections().find((item) => item.id === connectionId)?.name ?? connectionId} from ${cwd}?\n\nCommand: ${commandPreview}`, allow: "Run once", reject: "Reject" }
+        : language === "ja"
+          ? { title: "リモートコマンドを承認", description: `${remoteWorkspace.listConnections().find((item) => item.id === connectionId)?.name ?? connectionId} の ${cwd} で実行しますか？\n\nコマンド: ${commandPreview}`, allow: "今回実行", reject: "拒否" }
+          : { title: "批准远程命令", description: `是否在 ${remoteWorkspace.listConnections().find((item) => item.id === connectionId)?.name ?? connectionId} 的 ${cwd} 中运行？\n\n命令：${commandPreview}`, allow: "仅执行一次", reject: "拒绝" };
+      const optionId = await manager.permissions.request({
+        roomId, agentId, source: "client-fs", scope: "once", title: labels.title,
+        description: labels.description, toolCall: { connectionId, cwd, command },
+        options: [{ optionId: "allow_once", name: labels.allow, kind: "allow_once" }, { optionId: "reject_once", name: labels.reject, kind: "reject_once" }]
+      });
+      return optionId === "allow_once";
+    }
+  });
+  const communication = new McpHostProcessService({
+    nodeRuntime: runtime,
+    entryPath: path.join(adapterRoot, "dist", "main", "mcpHost.mjs"),
+    applicationApi,
+    onUnexpectedExit: (registrations, exitCode) => manager?.handleMcpHostExit(registrations, exitCode)
+  });
+  const userDataPath = app.getPath("userData");
+  const harnessInstallations = new HarnessInstallationApplicationService(new LocalHarnessInstallationProvider({
+    userDataPath,
+    applicationRoot: app.isPackaged ? process.resourcesPath : applicationRoot,
+    codexAcpNodeModulesPath: app.isPackaged
+      ? path.join(process.resourcesPath, "codex-acp-runtime", "node_modules")
+      : path.join(applicationRoot, "build", "codex-acp-runtime", "node_modules"),
+    runtime
+  }));
+  manager = new AcpManager(userDataPath, emit, { agentSettings, applicationData, collaboration, conversations, communication, questions, runtime, installations: harnessInstallations });
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
   downloads = new DownloadManager((items) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
   registerDownloadHandlers(downloads);
-  registerIpcHandlers(manager);
+  registerIpcHandlers(manager, workspaceFiles, applicationData);
+  registerWorkspaceTodoIpcHandlers(workspaceTodos);
+  registerTerminalIpcHandlers(terminalService);
+  registerRemoteWorkspaceIpcHandlers(remoteWorkspace);
   createWindow();
   console.info("MicroLink window created.");
 
@@ -292,8 +507,24 @@ app.whenReady().then(async () => {
   app.quit();
 });
 
-app.on("before-quit", () => {
-  manager?.dispose();
+app.on("before-quit", (event) => {
+  if (shutdownCompleted) return;
+  event.preventDefault();
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  void (async () => {
+    try { await manager?.dispose(); }
+    catch (error) { console.error("Could not shut down Agent services cleanly:", diagnosticError(error)); }
+    finally {
+      terminalService.dispose();
+      workspaceFiles?.dispose();
+      remoteWorkspaceService?.dispose();
+      remoteWorkspaceService = null;
+      stateRepository?.close();
+      shutdownCompleted = true;
+      app.quit();
+    }
+  })();
 });
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

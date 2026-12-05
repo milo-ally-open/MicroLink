@@ -1,4 +1,5 @@
-import type { AgentModelCatalog, HarnessCapabilityProfile, ReasoningEffort } from "@shared/types";
+import type { AgentModelCatalog, ReasoningEffort } from "@shared/contracts/agent";
+import type { HarnessCapabilityProfile } from "@shared/contracts/harness";
 import { useI18n } from "../i18n";
 import { ChoicePicker, type ChoicePickerOption } from "./ChoicePicker";
 

@@ -28,16 +28,16 @@ npm.cmd run dev
 
 1. 左下角个人资料中设置名字和头像；名字会进入发给 Agent 的提示词。可在个人资料里切换简体中文、日语或英语。
 2. 创建工作空间并关联一个或多个本地文件夹。第一个文件夹是 Agent 会话工作目录，其余文件夹也会加入允许访问范围。
-3. 在 Agent 配置中管理 Harness 下的成员实例：模型、推理档位、提示词、头像和 Tools、MCP、Skills、Plugins。Harness 的启动命令与连通测试在同一入口的「连接配置」中完成。
+3. 在 Agent 配置中管理 Harness 下的成员实例：模型、推理档位、提示词、头像和 Tools、MCP、Skills、Plugins。Harness 默认自动发现本机安装；Codex 首次连接前，在「连接配置」中安装 ACP 桥接器并完成连通测试。需要时可切换为手动启动命令。
 4. Codex 首次使用时，在 Harness 的「连接配置」里点「登录 Codex」：右侧检查器会切到「浏览器」标签页，标签栏显示一次性代码并加载 `auth.openai.com`，在页面里输入代码完成授权；回到应用刷新模型列表即可。每次点击都会重新发起登录，已登录时也不会静默跳过。登录状态属于该 Harness 的 Codex 主目录，名下所有 Agent 共用，不需要为每个 Agent 分别登录。开发版 Codex Home 位于 `.dev-microlink-data/codex-home/`。
 5. DeepSeek Harness 使用其 `acp` profile。DeepSeek 登录由 dsh 自己的网页完成：在 Harness 的「连接配置」点「登录 DeepSeek」，登录状态写入该 Harness 的 `dsh-home/`，与桌面版的 `~/.dsh` 相互独立。
 6. 在工作空间成员列表里选择该会话要参与的 Agent。Agent 在首次收到消息时按需启动。
 
 ## Harness 连接配置与连通测试
 
-MicroLink 不自带 Harness，只负责启动用户已经安装好的 ACP 服务。因此每个 Harness 都要显式指定启动方式，并且由用户亲自测试一次。
+MicroLink 不自带 Harness，只负责启动用户已经安装好的 Harness。默认自动发现 Codex 与 DeepSeek Desktop；Codex ACP 桥接器由 MicroLink 按需从官方 registry 下载、校验并放入用户数据目录，不需要全局 Node.js 或 npm。用户也可以通过手动配置覆盖自动发现。
 
-- 首次启动且没有任何可用 Harness 时，会打开「连接你的 Harness」：每张卡片填写名称、能力类型、启动命令、参数（每行一个）、工作目录和环境变量（每行 `KEY=VALUE`），然后点「测试连接」。至少一个连接测试通过后「开始使用」才可用；也可以「稍后配置」，之后从 Agent 配置的齿轮或「添加 Harness」回到同一界面。命令和工作目录旁分别有「选择文件」「选择目录」，服务装在 PATH 之外时可以直接选。
+- 连接设置会自动检查 Harness 安装和账号目录。Codex 显示「ACP 桥接器未安装」时，点「安装 ACP 桥接器」从官方 registry 下载固定版本；无网络时可从官方 npm registry 下载对应 `.tgz` 后选择离线安装。DeepSeek 使用桌面应用自带的 `dsh --profile acp`。可在高级手动模式覆盖启动命令、参数、工作目录与环境变量。
 - 测试会真实启动一次服务并完成 ACP 握手（`initialize` + `session/new`），但不会发送消息、不会写入文件，也不消耗模型额度。成功时显示服务名与版本、协议、实际使用的可执行文件、模型与推理档位、能力清单和耗时；失败时显示原因、下一步和服务自己的错误输出。
 - 失败类型：PATH 中找不到命令、没有执行权限、进程启动后退出、协议版本不是 ACP v1、握手报错、能连接但无法创建会话、20 秒内未完成。按提示修改命令、路径或用该服务自己的方式登录后重测。
 - 结果会随 Harness 保存为「已验证 / 验证失败 + 时间」。它只是上次测试的快照，服务被卸载或账户失效后不会自动变化。修改命令、参数、工作目录、环境变量或能力类型后，旧结果自动作废，需要重新测试。
@@ -108,6 +108,6 @@ npm.cmd run build
 npm.cmd start
 ```
 
-`npm.cmd run build` 会先执行 TypeScript 静态检查，再生成 `dist/`。`npm.cmd start` 预览已构建的应用资源。Windows x64 安装包按顺序执行 `npm.cmd ci`、`npm.cmd run package:win`：单文件脚本 `scripts/win/package.mjs` 下载固定版本 Node.js 24.22.3 并校验官方 SHA-256，使用锁定的 electron-builder 和依赖锁文件打包。产物、SHA-256 校验文件和构建信息清单放在 `release/win/`。细节和发布前检查见[发布准备清单](RELEASE_CHECKLIST.md)。
+`npm.cmd run build` 会先执行 TypeScript 静态检查，再生成 `dist/`。`npm.cmd start` 预览已构建的应用资源。Windows x64 安装包从干净依赖开始时执行 `npm.cmd ci`、`npm.cmd run package:win`。共享打包流水线会运行类型检查与架构回归测试、验证 Codex ACP 运行依赖、使用锁定的 electron-builder 构建、检查当前产物中的所有关键资源，并在隔离用户数据目录下启动应用直到 renderer 就绪。无已安装 MicroLink 的机器还会静默安装并卸载刚生成的 NSIS 包；已有安装的本机不会更改自己的卸载注册项。产物、SHA-256、构建信息放在 `release/win/`，完整执行日志在 `release/logs/`。打包失败时命令返回非零状态，日志保留供定位。macOS/Linux 需在原生系统分别执行 `npm run package:mac`、`npm run package:linux`，原生 CI 同样会解包、启动和验收。细节见[发布准备清单](RELEASE_CHECKLIST.md)与[平台兼容说明](PLATFORM-COMPATIBILITY.md)。
 
 移除随包 Harness CLI、进一步缩小安装包的步骤和前置条件见[Harness 外部化与安装包瘦身](HARNESS-ROLLOUT.md)。

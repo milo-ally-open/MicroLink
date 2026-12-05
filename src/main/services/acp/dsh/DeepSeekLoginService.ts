@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId } from "../../../../shared/types";
+import type { DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
 import { buildLaunchCommand } from "../../../utils/launchCommand";
 import { captureStderrTail, spawnLoginProcess, terminateLoginProcess } from "../common/loginProcess";

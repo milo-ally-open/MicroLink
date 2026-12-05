@@ -1,6 +1,17 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
-import { IPC } from "../shared/ipc";
-import type { AcpEvent, AgentId, AgentUpdate, DesktopApi, DownloadItem, HarnessConfiguration, HarnessId, PersistedAppData, PromptRequest, StartAttachmentUploadRequest } from "../shared/types";
+import { IPC, type IpcContract } from "../shared/ipc";
+import type { AcpEvent } from "../shared/contracts/events";
+import type { AgentId, AgentUpdate } from "../shared/contracts/agent";
+import type { HarnessConfiguration, HarnessId } from "../shared/contracts/harness";
+import type { DesktopApi } from "../shared/contracts/ipc";
+import type { DownloadItem } from "../shared/contracts/downloads";
+import type { PersistedAppData } from "../shared/contracts/application";
+import type { PromptRequest, StartAttachmentUploadRequest } from "../shared/contracts/acp";
+import type { RemoteConnectionInput, WorkspaceFileChange, WorkspaceTodoStatus, WorkspaceWatchTarget } from "../shared/contracts/workspace";
+
+function invokeIpc<K extends keyof IpcContract>(channel: K, ...args: IpcContract[K]["args"]): Promise<IpcContract[K]["result"]> {
+  return ipcRenderer.invoke(channel, ...args) as Promise<IpcContract[K]["result"]>;
+}
 
 const api: DesktopApi = {
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
@@ -13,6 +24,7 @@ const api: DesktopApi = {
   cancelAgent: (roomId: string, agentId: AgentId) => ipcRenderer.invoke(IPC.cancelAgent, roomId, agentId),
   configureAgents: (agents: AgentUpdate[]) => ipcRenderer.invoke(IPC.configureAgents, agents),
   configureHarnesses: (harnesses: HarnessConfiguration[]) => ipcRenderer.invoke(IPC.configureHarnesses, harnesses),
+  refreshHarnessInstallations: (harnesses?: HarnessConfiguration[]) => ipcRenderer.invoke(IPC.refreshHarnessInstallations, harnesses),
   testHarnessConfiguration: (harness: HarnessConfiguration) => ipcRenderer.invoke(IPC.testHarnessConfiguration, harness),
   chooseHarnessExecutable: () => ipcRenderer.invoke(IPC.chooseHarnessExecutable),
   chooseHarnessDirectory: () => ipcRenderer.invoke(IPC.chooseHarnessDirectory),
@@ -41,10 +53,10 @@ const api: DesktopApi = {
   createWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string) => ipcRenderer.invoke(IPC.workspaceTextCreate, workspaceId, folderIndex, relativeDirectory, fileName),
   readWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceTextRead, workspaceId, folderIndex, relativePath),
   writeWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal = false) => ipcRenderer.invoke(IPC.workspaceTextWrite, workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal),
-  startWorkspaceWatch: (workspaceId: string, subscriptionId: string, targets: import("../shared/types").WorkspaceWatchTarget[]) => ipcRenderer.invoke(IPC.workspaceWatchStart, workspaceId, subscriptionId, targets),
+  startWorkspaceWatch: (workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]) => ipcRenderer.invoke(IPC.workspaceWatchStart, workspaceId, subscriptionId, targets),
   stopWorkspaceWatch: (subscriptionId: string) => ipcRenderer.invoke(IPC.workspaceWatchStop, subscriptionId),
-  onWorkspaceFileChange: (listener: (subscriptionId: string, change: import("../shared/types").WorkspaceFileChange) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, subscriptionId: string, change: import("../shared/types").WorkspaceFileChange) => listener(subscriptionId, change);
+  onWorkspaceFileChange: (listener: (subscriptionId: string, change: WorkspaceFileChange) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, subscriptionId: string, change: WorkspaceFileChange) => listener(subscriptionId, change);
     ipcRenderer.on(IPC.workspaceFileChanged, handler);
     return () => ipcRenderer.removeListener(IPC.workspaceFileChanged, handler);
   },
@@ -53,6 +65,10 @@ const api: DesktopApi = {
   importWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) => ipcRenderer.invoke(IPC.workspaceMarkdownImageImport, workspaceId, folderIndex, markdownPath, fileName, content),
   previewWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string) => ipcRenderer.invoke(IPC.workspaceMarkdownImagePreview, workspaceId, folderIndex, markdownPath, imageSource),
   openWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFileOpen, workspaceId, folderIndex, relativePath),
+  listWorkspaceTodos: (workspaceId: string) => invokeIpc(IPC.workspaceTodosList, workspaceId),
+  createWorkspaceTodo: (workspaceId: string, title: string, description = "") => invokeIpc(IPC.workspaceTodoCreate, workspaceId, title, description),
+  updateWorkspaceTodo: (workspaceId: string, todoId: string, patch: { title?: string; description?: string; status?: WorkspaceTodoStatus }) => invokeIpc(IPC.workspaceTodoUpdate, workspaceId, todoId, patch),
+  deleteWorkspaceTodo: (workspaceId: string, todoId: string) => invokeIpc(IPC.workspaceTodoDelete, workspaceId, todoId),
   copyGeneratedImage: (path: string) => ipcRenderer.invoke(IPC.copyGeneratedImage, path),
   startCommunication: () => ipcRenderer.invoke(IPC.startCommunication),
   setZoomLevel: (level: number) => {
@@ -61,7 +77,28 @@ const api: DesktopApi = {
   setTheme: (theme: "light" | "dark") => {
     if (theme === "light" || theme === "dark") ipcRenderer.send(IPC.setTheme, theme);
   },
+  createTerminal: (sessionId: string, cwd?: string) => invokeIpc(IPC.terminalCreate, sessionId, cwd),
+  writeTerminal: (sessionId: string, data: string) => invokeIpc(IPC.terminalWrite, sessionId, data),
+  resizeTerminal: (sessionId: string, columns: number, rows: number) => invokeIpc(IPC.terminalResize, sessionId, columns, rows),
+  closeTerminal: (sessionId: string) => invokeIpc(IPC.terminalClose, sessionId),
+  readTerminalClipboard: () => invokeIpc(IPC.terminalClipboardRead),
+  writeTerminalClipboard: (text: string) => invokeIpc(IPC.terminalClipboardWrite, text),
+  onTerminalData: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof listener>[0]) => listener(payload);
+    ipcRenderer.on(IPC.terminalData, handler);
+    return () => ipcRenderer.removeListener(IPC.terminalData, handler);
+  },
+  onTerminalExit: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof listener>[0]) => listener(payload);
+    ipcRenderer.on(IPC.terminalExit, handler);
+    return () => ipcRenderer.removeListener(IPC.terminalExit, handler);
+  },
   chooseWorkspaceFolders: () => ipcRenderer.invoke(IPC.chooseWorkspaceFolders),
+  listRemoteConnections: () => invokeIpc(IPC.remoteConnectionsList),
+  testRemoteConnection: (input: RemoteConnectionInput, trustedFingerprint?: string) => invokeIpc(IPC.remoteConnectionTest, input, trustedFingerprint),
+  saveRemoteConnection: (input: RemoteConnectionInput, trustedFingerprint: string) => invokeIpc(IPC.remoteConnectionSave, input, trustedFingerprint),
+  deleteRemoteConnection: (connectionId: string) => invokeIpc(IPC.remoteConnectionDelete, connectionId),
+  browseRemoteDirectory: (connectionId: string, remotePath: string) => invokeIpc(IPC.remoteDirectoryBrowse, connectionId, remotePath),
   respondPermission: (approvalId: string, optionId: string) => ipcRenderer.invoke(IPC.respondPermission, approvalId, optionId),
   answerQuestion: (questionId: string, action: "accept" | "cancel", answer?: string) => ipcRenderer.invoke(IPC.answerQuestion, questionId, action, answer),
   listDownloads: () => ipcRenderer.invoke(IPC.downloadsList),

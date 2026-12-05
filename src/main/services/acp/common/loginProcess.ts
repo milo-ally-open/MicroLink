@@ -6,7 +6,7 @@ import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 export function spawnLoginProcess(launch: LaunchCommand, options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcessWithoutNullStreams {
   return spawn(launch.command, launch.args, {
     cwd: launch.cwd || options.cwd,
-    env: options.env,
+    env: { ...options.env, ...launch.env },
     windowsHide: true,
     windowsVerbatimArguments: launch.windowsVerbatimArguments,
     shell: false,

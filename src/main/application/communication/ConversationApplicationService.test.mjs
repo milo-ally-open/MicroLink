@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ConversationApplicationService } from "./ConversationApplicationService.ts";
+
+const agents = [
+  { id: "agent-a", name: "Writer", configured: true, setupHint: "" },
+  { id: "agent-b", name: "Reviewer", configured: true, setupHint: "" },
+  { id: "agent-c", name: "Disabled", configured: false, setupHint: "Configure this Agent first." }
+];
+
+test("conversation use case normalizes a turn and shares its selected workspace roster", () => {
+  const service = new ConversationApplicationService();
+  const turn = service.prepare({
+    roomId: "room-a",
+    workspaceId: "workspace-a",
+    workspaceName: "Research",
+    workspaceAgentIds: ["agent-a", "agent-b", "agent-c", "outsider"],
+    agentIds: ["agent-a", "agent-b", "agent-a"],
+    text: "  Review the draft  ",
+    userName: "\n",
+    language: "en",
+    workspaceFolders: ["C:/workspace"]
+  }, agents);
+
+  assert.equal(turn.text, "Review the draft");
+  assert.equal(turn.workspaceName, "Research");
+  assert.equal(turn.language, "en");
+  assert.equal(turn.userName, "Local user");
+  assert.deepEqual(turn.agentIds, ["agent-a", "agent-b"]);
+  assert.deepEqual(turn.workspaceAgentIds, ["agent-a", "agent-b"]);
+  const prompt = service.withWorkspaceRoster("Review the draft", [
+    { id: "agent-a", name: "Writer" },
+    { id: "agent-b", name: "Reviewer" }
+  ], "agent-a", turn.workspaceName, turn.language);
+  assert.match(prompt, /Research/);
+  assert.match(prompt, /Writer/);
+  assert.match(prompt, /Reviewer/);
+  assert.match(prompt, /Review the draft/);
+});
+
+test("conversation use case rejects unconfigured or cross-workspace Agents", () => {
+  const service = new ConversationApplicationService();
+  const base = { roomId: "room-a", workspaceId: "workspace-a", text: "Work", workspaceFolders: ["C:/workspace"] };
+  assert.throws(() => service.prepare({ ...base, agentIds: ["agent-c"] }, agents), /Configure this Agent first/);
+  assert.throws(() => service.prepare({ ...base, workspaceAgentIds: ["agent-a"], agentIds: ["agent-b"] }, agents), /not a member/);
+  assert.throws(() => service.prepare({ ...base, agentIds: [] }, agents), /valid chat ID/);
+});
+
+test("conversation dispatch owns roster fan-out and flushes collaboration after each turn", async () => {
+  const service = new ConversationApplicationService();
+  const calls = [];
+  let roomContext;
+  const runtime = {
+    async prepareWorkspace(turn) { calls.push(["workspace", turn.workspaceId]); },
+    async ensureSession(turn, agentId) {
+      calls.push(["session", turn.roomId, agentId]);
+      return { agentId, status: "online", async prompt(text, userName) { calls.push(["prompt", agentId, text, userName]); } };
+    },
+    async flushCollaboration(roomId, agentId) { calls.push(["flush", roomId, agentId]); }
+  };
+  const collaboration = { setRoomContext(roomId, context) { roomContext = { roomId, ...context }; } };
+
+  const result = await service.dispatch({
+    roomId: "room-a", workspaceId: "workspace-a", workspaceName: "Research", workspaceAgentIds: ["agent-a", "agent-b"],
+    agentIds: ["agent-a", "agent-b"], text: "Summarize the findings", userName: "Milo", language: "en", workspaceFolders: ["C:/workspace"]
+  }, agents, collaboration, runtime);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.deepEqual(result, { accepted: true });
+  assert.equal(roomContext.workspaceId, "workspace-a");
+  assert.deepEqual(roomContext.members.map((member) => member.name), ["Writer", "Reviewer"]);
+  assert.equal(calls.filter(([kind]) => kind === "prompt").length, 2);
+  assert.equal(calls.filter(([kind]) => kind === "flush").length, 2);
+  assert.ok(calls.filter(([kind]) => kind === "prompt").every(([, , prompt]) => /Research/.test(prompt) && /Summarize the findings/.test(prompt)));
+});
+
+test("conversation dispatch rejects a busy session before sending to any selected Agent", async () => {
+  const service = new ConversationApplicationService();
+  const prompted = [];
+  const runtime = {
+    async prepareWorkspace() {},
+    async ensureSession(_turn, agentId) {
+      return { agentId, status: agentId === "agent-b" ? "busy" : "online", async prompt() { prompted.push(agentId); } };
+    },
+    async flushCollaboration() {}
+  };
+  const collaboration = { setRoomContext() { assert.fail("Room context must not be published for a rejected turn."); } };
+
+  await assert.rejects(service.dispatch({
+    roomId: "room-a", workspaceId: "workspace-a", agentIds: ["agent-a", "agent-b"], text: "Work", workspaceFolders: ["C:/workspace"]
+  }, agents, collaboration, runtime), /agent-b is processing the previous message/);
+  assert.deepEqual(prompted, []);
+});

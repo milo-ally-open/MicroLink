@@ -1,4 +1,5 @@
 import type { AgentCapabilitySettings, CapabilityKind, HarnessCapabilityProfile } from "./types";
+import { WORKSPACE_MCP_TOOLS } from "./workspaceMcpTools.ts";
 
 export interface AgentCapabilityOption {
   id: string;
@@ -19,9 +20,9 @@ export function capabilityProfileOf(value: unknown): HarnessCapabilityProfile {
 }
 
 const MICROLINK_COMMUNICATION_SERVER: AgentCapabilityOption = {
-  id: "microlink_agent_communication",
-  label: "MicroLink Agent communication",
-  tools: [{ id: "list_agents", label: "list_agents" }, { id: "send_message", label: "send_message" }, { id: "ask_user_question", label: "ask_user_question" }]
+  id: "microlink_workspace",
+  label: "MicroLink Workspace MCP",
+  tools: WORKSPACE_MCP_TOOLS.map((id) => ({ id, label: id }))
 };
 
 export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<CapabilityKind, AgentCapabilityOption[]>> = {
@@ -40,7 +41,7 @@ export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<C
       // omitted until MicroLink can discover and configure them for this process.
       ...[
         "apply_patch", "create_goal", "edit", "get_goal", "glob", "grep", "interrupt_agent",
-        "job_kill", "job_list", "job_output", "list_agents",
+        "job_kill", "job_list", "job_output",
         "list_subagent_models", "read", "read_image", "send_message", "skill", "subagent",
         "team_task_create", "team_task_get", "team_task_list", "team_task_update", "todo_write", "update_goal",
         "wait_agent", "web_fetch", "web_search", "workflow", "write"
@@ -93,6 +94,8 @@ export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapa
     : [];
   const selectedTools = ids("tools");
   const selectedServers = ids("mcpServers");
+  const legacyCommunicationEnabled = Array.isArray(candidate.mcpServers) && candidate.mcpServers.includes("microlink_agent_communication");
+  if (legacyCommunicationEnabled && !selectedServers.includes("microlink_workspace")) selectedServers.push("microlink_workspace");
   const legacyCommunicationTools = rawToolSelection.filter((id) => id === "list_agents" || id === "send_message" || id === "ask_user_question");
   const dshMcpResourceToolIds = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
   const legacyDshMcpResourceTools = profile === "deepseek" ? rawToolSelection.filter((id) => (dshMcpResourceToolIds as readonly string[]).includes(id)) : [];
@@ -105,21 +108,20 @@ export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapa
   if (migrateDshMcpResourceTools && !selectedServers.includes("deepseek_mcp_resources")) selectedServers.push("deepseek_mcp_resources");
   const hasLegacyToolsSelection = Array.isArray(candidate.tools);
   const mcpTools = Object.fromEntries(options.mcpServers.flatMap((server) => {
-    const configured = storedMcpTools[server.id];
+    const configured = storedMcpTools[server.id] ?? (server.id === "microlink_workspace" ? storedMcpTools.microlink_agent_communication : undefined);
     const prior = Array.isArray(configured)
       ? configured.filter((id): id is string => typeof id === "string" && server.tools?.some((tool) => tool.id === id) === true)
       : server.id === "deepseek_mcp_resources"
         ? legacyDshMcpResourceTools.filter((id) => server.tools?.some((tool) => tool.id === id))
         : legacyCommunicationTools.filter((id) => server.tools?.some((tool) => tool.id === id));
-    const selected = hasMcpToolsSettings || hasLegacyToolsSelection ? prior : server.tools?.map(({ id }) => id) ?? [];
+    const migratedWorkspaceTools = server.id === "microlink_workspace" && legacyCommunicationEnabled
+      ? server.tools?.map(({ id }) => id).filter((id) => (legacyCommunicationTools as readonly string[]).includes(id)) ?? []
+      : [];
+    const selected = hasMcpToolsSettings || hasLegacyToolsSelection
+      ? [...new Set([...prior, ...migratedWorkspaceTools])]
+      : server.tools?.map(({ id }) => id) ?? [];
     return [[server.id, [...new Set(selected)]]];
   }));
-  // Agents that already enabled the communication server pick up the question
-  // tool automatically; it is an additive capability of the same MCP server.
-  const communicationTools = mcpTools["microlink_agent_communication"];
-  if (communicationTools?.length && !communicationTools.includes("ask_user_question")) {
-    communicationTools.push("ask_user_question");
-  }
   return { mode, tools, mcpServers: selectedServers, mcpTools, skills: ids("skills"), plugins: ids("plugins") };
 }
 

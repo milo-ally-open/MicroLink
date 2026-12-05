@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AgentConfiguration } from "@shared/types";
+import type { AgentConfiguration } from "@shared/contracts/agent";
 import type { UserProfile } from "../model";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, Copy, KeyRound, LoaderCircle, PlugZap } from "lucide-react";
-import type { CodexLoginState, DeepSeekLoginState, HarnessConfiguration, HarnessProbeReport } from "@shared/types";
+import { AlertCircle, CheckCircle2, ChevronDown, Copy, KeyRound, LoaderCircle, PlugZap, RefreshCw } from "lucide-react";
+import type { CodexLoginState, DeepSeekLoginState, HarnessConfiguration, HarnessInstallationInfo, HarnessProbeReport } from "@shared/contracts/harness";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";
 
@@ -63,6 +63,8 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
   const [argsText, setArgsText] = useState(harness.args.join("\n"));
   const [envText, setEnvText] = useState(formatEnvText(harness.env));
   const [copiedCode, setCopiedCode] = useState(false);
+  const [refreshingInstallation, setRefreshingInstallation] = useState(false);
+  const [installationError, setInstallationError] = useState("");
   const cardRef = useRef<HTMLDetailsElement>(null);
   const reportRef = useRef<HTMLDivElement>(null);
   const loginRef = useRef<HTMLDivElement>(null);
@@ -93,17 +95,31 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
       : t("harnessUntested");
 
   const capabilityItems = [
-    report?.capabilities?.additionalDirectories ? t("harnessCapAdditionalDirectories") : "",
-    report?.capabilities?.sessionList ? t("harnessCapSessionList") : "",
-    report?.capabilities?.sessionResume ? t("harnessCapSessionResume") : "",
-    report?.capabilities?.systemPrompt ? t("harnessCapSystemPrompt") : ""
+    (report?.capabilities ?? verification?.capabilities)?.additionalDirectories ? t("harnessCapAdditionalDirectories") : "",
+    (report?.capabilities ?? verification?.capabilities)?.sessionList ? t("harnessCapSessionList") : "",
+    (report?.capabilities ?? verification?.capabilities)?.sessionResume ? t("harnessCapSessionResume") : "",
+    (report?.capabilities ?? verification?.capabilities)?.systemPrompt ? t("harnessCapSystemPrompt") : ""
   ].filter(Boolean);
 
   const pickExecutable = async () => {
     try {
       const selected = await window.microlink.chooseHarnessExecutable();
-      if (selected) onChange({ command: selected });
+      if (selected) onChange({ launchMode: "manual", command: selected });
     } catch { /* the native picker is optional */ }
+  };
+
+  const refreshInstallation = async () => {
+    setRefreshingInstallation(true);
+    setInstallationError("");
+    try {
+      const harnesses = await window.microlink.refreshHarnessInstallations([harness]);
+      const refreshed = harnesses.find((entry) => entry.id === harness.id)?.installation;
+      if (refreshed) onChange({ installation: refreshed });
+    } catch (error) {
+      setInstallationError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRefreshingInstallation(false);
+    }
   };
 
   const pickDirectory = async () => {
@@ -119,17 +135,26 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
   const codexUpdatedLabel = codexLogin?.state?.updatedAt
     ? t("codexLoginUpdated", { time: new Date(codexLogin.state.updatedAt).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit" }) })
     : "";
+  const automatic = harness.launchMode !== "manual";
+  const installation: HarnessInstallationInfo | undefined = harness.installation;
+  const installationSource = installation?.source === "desktop" ? t("harnessSourceDesktop")
+    : installation?.source === "path" ? t("harnessSourcePath")
+      : installation?.source === "managed" ? t("harnessSourceManaged")
+        : installation?.source === "manual" ? t("harnessSourceManual") : "";
+  const summaryCommand = automatic
+    ? installation?.executablePath || t("harnessNotDetected")
+    : [harness.command || t("harnessCommandMissing"), ...harness.args].join(" ");
 
   return (
     <details className="harness-connection-card" ref={cardRef} open={defaultOpen || undefined}>
       <summary className="harness-connection-summary">
         {compactSummary ? <>
-          <span className="harness-connection-summary-copy"><b>{t("harnessConnectionSection")}</b><small>{[harness.command || t("harnessCommandMissing"), ...harness.args].join(" ")}</small></span>
+          <span className="harness-connection-summary-copy"><b>{t("harnessConnectionSection")}</b><small>{summaryCommand}</small></span>
         </> : <>
           <span className={`harness-connection-logo provider-${harness.id}`}><AgentBrandLogo harnessId={harness.id} name={harness.name} /></span>
           <span className="harness-connection-summary-copy">
             <b>{harness.name || t("harnessDefaultName")}</b>
-            <small>{[harness.command || t("harnessCommandMissing"), ...harness.args].join(" ")}</small>
+            <small>{summaryCommand}</small>
           </span>
         </>}
         <span className={`harness-status is-${state}`}><i className="status-led" />{statusLabel}</span>
@@ -139,11 +164,43 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
       <div className="harness-connection-body">
         <p className="harness-connection-help">{t("harnessConnectionHelp")}</p>
 
+        <div className="harness-launch-mode" role="group" aria-label={t("harnessConnectionMode")}>
+          <button type="button" className={automatic ? "is-selected" : ""} onClick={() => onChange({ launchMode: "auto" })}>{t("harnessModeAuto")}</button>
+          <button type="button" className={!automatic ? "is-selected" : ""} onClick={() => onChange({ launchMode: "manual" })}>{t("harnessModeManual")}</button>
+        </div>
+
+        {automatic && <section className="harness-installation-card">
+          <header>
+            <b className={`is-${installation?.state ?? "missing"}`}>{installation?.state === "ready" ? t("harnessDetected") : installation?.state === "bridgeMissing" ? t("harnessBridgeMissing") : t("harnessNotDetected")}</b>
+            <div className="harness-installation-actions">
+              <button type="button" className="secondary-button" onClick={() => void refreshInstallation()} disabled={refreshingInstallation}>
+                {refreshingInstallation ? <LoaderCircle size={13} className="spin" /> : <RefreshCw size={13} />}
+                {refreshingInstallation ? t("harnessRefreshing") : t("harnessRefreshInstall")}
+              </button>
+            </div>
+          </header>
+          {installation?.executablePath && <div className="harness-installation-row"><span>{t("harnessExecutable")}</span><code title={installation.executablePath}>{installation.executablePath}</code></div>}
+          {installationSource && <div className="harness-installation-row"><span>{t("harnessInstallSource")}</span><small>{installationSource}</small></div>}
+          {installation?.version && <div className="harness-installation-row"><span>{t("harnessInstalledVersion")}</span><code>{installation.version}{installation.adapterVersion ? ` · ACP ${installation.adapterVersion}` : ""}</code></div>}
+          {installation && <div className="harness-installation-row"><span>{t("harnessAccountHome")}</span><code title={installation.accountHomePath}>{installation.accountHomePath}</code></div>}
+          {installation && <div className="harness-installation-row"><span>{t("harnessAccountState")}</span><small>{installation.signedIn ? t("harnessSignedIn") : t("harnessSignedOut")}</small></div>}
+          {(installation?.detail || installationError) && <p className="harness-installation-detail">{installationError || installation?.detail}</p>}
+        </section>}
+
+        {!report && verification?.ok && <div className="harness-test-report is-ok harness-saved-verification">
+          <dl>
+            <dt>{t("harnessAgent")}</dt><dd>{[verification.agentName, verification.agentVersion].filter(Boolean).join(" ") || t("harnessAgentUnknown")}</dd>
+            <dt>{t("harnessProtocol")}</dt><dd>ACP v{verification.protocolVersion ?? 1}</dd>
+            <dt>{t("harnessCapabilities")}</dt><dd>{capabilityItems.length ? capabilityItems.join(" · ") : t("harnessCapNone")}</dd>
+          </dl>
+        </div>}
+
         <div className="harness-connection-fields">
+          {!automatic && <>
           <label className="harness-connection-field-wide">
             <span>{t("harnessCommand")}</span>
             <div className="harness-field-row">
-              <input value={harness.command} spellCheck={false} placeholder={harness.capabilityProfile === "deepseek" ? "dsh" : "codex-acp"} onChange={(event) => onChange({ command: event.target.value })} />
+              <input value={harness.command} spellCheck={false} placeholder={harness.capabilityProfile === "deepseek" ? "dsh" : "codex-acp"} onChange={(event) => onChange({ launchMode: "manual", command: event.target.value })} />
               <button type="button" className="secondary-button" onClick={() => void pickExecutable()}>{t("harnessChooseFile")}</button>
             </div>
           </label>
@@ -157,10 +214,11 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
               onChange={(event) => {
                 setArgsText(event.target.value);
                 // One argument per line keeps paths with spaces intact.
-                onChange({ args: event.target.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) });
+                onChange({ launchMode: "manual", args: event.target.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) });
               }}
             />
           </label>
+          </>}
           <label className="harness-connection-field-wide">
             <span>{t("harnessWorkingDirectory")}</span>
             <div className="harness-field-row">

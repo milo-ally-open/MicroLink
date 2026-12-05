@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { FolderPlus, Plus, X } from "lucide-react";
-import type { AgentConfiguration, HarnessConfiguration } from "@shared/types";
+import type { AgentConfiguration } from "@shared/contracts/agent";
+import type { HarnessConfiguration } from "@shared/contracts/harness";
 import { uniqueWorkspaceFolders, type ProjectWorkspace } from "../model";
 import { useI18n } from "../i18n";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
+import { RemoteWorkspacePicker } from "./workspace/RemoteWorkspacePicker";
+import type { WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 
 interface Props {
   open: boolean;
@@ -13,8 +16,8 @@ interface Props {
   harnesses: HarnessConfiguration[];
   onClose: () => void;
   onChooseFolders: () => Promise<string[] | null>;
-  onCreate: (name: string, description: string, folders: string[], memberAgentIds: string[]) => void;
-  onSave: (id: string, name: string, description: string, folders: string[], memberAgentIds: string[]) => void;
+  onCreate: (name: string, description: string, folders: string[], memberAgentIds: string[], folderAssociations: WorkspaceFolderAssociation[]) => void;
+  onSave: (id: string, name: string, description: string, folders: string[], memberAgentIds: string[], folderAssociations: WorkspaceFolderAssociation[]) => void;
 }
 
 export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, onChooseFolders, onCreate, onSave }: Props) {
@@ -24,6 +27,9 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [folders, setFolders] = useState<string[]>([]);
+  const [folderAssociations, setFolderAssociations] = useState<WorkspaceFolderAssociation[]>([]);
+  const [remoteHostNames, setRemoteHostNames] = useState<Record<string, string>>({});
+  const [remotePickerOpen, setRemotePickerOpen] = useState(false);
   const [memberAgentIds, setMemberAgentIds] = useState<string[]>([]);
   const [error, setError] = useState("");
 
@@ -33,6 +39,12 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
       setName(workspace?.name ?? "");
       setDescription(workspace?.description ?? "");
       setFolders(workspace ? [...workspace.folders] : []);
+      const associations = workspace?.folderAssociations?.length
+        ? workspace.folderAssociations
+        : (workspace?.folders ?? []).map((path, index) => ({ id: `local-${index}`, kind: "local" as const, path }));
+      setFolderAssociations(associations);
+      setRemotePickerOpen(false);
+      void window.microlink.listRemoteConnections().then((profiles) => setRemoteHostNames(Object.fromEntries(profiles.map((profile) => [profile.id, profile.name])))).catch(() => undefined);
       setMemberAgentIds(workspace?.memberAgentIds ? workspace.memberAgentIds.filter((id) => existingAgentIds.includes(id)) : existingAgentIds);
       setError("");
     }
@@ -42,14 +54,25 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
 
   const addFolders = async () => {
     const selected = await onChooseFolders();
-    if (selected?.length) setFolders((current) => uniqueWorkspaceFolders([...current, ...selected]));
+    if (selected?.length) {
+      const unique = uniqueWorkspaceFolders([...folders, ...selected]);
+      const currentLocal = folderAssociations.filter((association) => association.kind === "local").length;
+      const additions = unique.length - currentLocal;
+      if (folderAssociations.length + additions > 20) { setError(t("workspaceFolderLimit")); return; }
+      setFolders(unique);
+      setFolderAssociations((current) => {
+        const known = new Set(current.filter((association) => association.kind === "local").map((association) => association.path.toLowerCase()));
+        return [...current, ...selected.filter((path) => !known.has(path.toLowerCase())).map((path) => ({ id: crypto.randomUUID(), kind: "local" as const, path }))];
+      });
+    }
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) { setError(t("workspaceNameRequired")); return; }
-    if (workspace) onSave(workspace.id, name.trim(), description.trim(), folders, memberAgentIds);
-    else onCreate(name.trim(), description.trim(), folders, memberAgentIds);
+    const localFolders = uniqueWorkspaceFolders(folderAssociations.filter((association) => association.kind === "local").map((association) => association.path));
+    if (workspace) onSave(workspace.id, name.trim(), description.trim(), localFolders, memberAgentIds, folderAssociations);
+    else onCreate(name.trim(), description.trim(), localFolders, memberAgentIds, folderAssociations);
     onClose();
   };
 
@@ -60,11 +83,16 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
         <div className="workspace-dialog-body">
           <label className="workspace-name-field"><span>{t("workspaceNameLabel")}</span><input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder={t("workspaceNamePlaceholder")} maxLength={60} /></label>
           <label className="workspace-description-field"><span>{t("workspaceDescriptionLabel")} <small>{t("optional")}</small></span><textarea rows={2} value={description} onChange={(event) => setDescription(event.target.value)} placeholder={t("workspacePurpose")} maxLength={240} /></label>
-          <div className="workspace-folders-heading"><div><b>{t("linkedFolders")}</b><small>{t("multipleFoldersHint")}</small></div><button type="button" className="secondary-button" onClick={() => void addFolders()}><FolderPlus size={14} />{t("chooseFolders")}</button></div>
+          <div className="workspace-folders-heading"><div><b>{t("linkedLocalPaths")}</b><small>{t("multipleFoldersHint")}</small></div><button type="button" className="secondary-button" onClick={() => void addFolders()}><FolderPlus size={14} />{t("chooseFolders")}</button></div>
           <div className="workspace-folder-picker-list">
-            {folders.length ? folders.map((folder) => (
-              <div className="workspace-folder-chip" key={folder}><span title={folder}>{folder}</span><button type="button" aria-label={`${t("delete")} ${folder}`} onClick={() => setFolders((current) => current.filter((item) => item !== folder))}><X size={13} /></button></div>
+            {folderAssociations.filter((association) => association.kind === "local").length ? folderAssociations.filter((association): association is Extract<WorkspaceFolderAssociation, { kind: "local" }> => association.kind === "local").map((folder) => (
+              <div className="workspace-folder-chip" key={folder.id}><span title={folder.path}>{folder.path}</span><button type="button" aria-label={`${t("delete")} ${folder.path}`} onClick={() => { setFolderAssociations((current) => current.filter((item) => item.id !== folder.id)); setFolders((current) => current.filter((item) => item !== folder.path)); }}><X size={13} /></button></div>
             )) : <div className="workspace-folder-placeholder"><Plus size={15} /><span>{t("createThenAddFolders")}</span></div>}
+          </div>
+          <div className="workspace-folders-heading remote-associations-heading"><div><b>{t("linkedRemotePaths")}</b><small>{t("remoteSelectHost")}</small></div><button type="button" className="secondary-button" onClick={() => setRemotePickerOpen(true)}><Plus size={14} />{t("remoteWorkspaceAdd")}</button></div>
+          <div className="workspace-folder-picker-list remote-associated-list">
+            {folderAssociations.filter((association) => association.kind === "remote").map((folder) => folder.kind === "remote" ? <div className="workspace-folder-chip remote-folder-chip" key={folder.id}><span title={`${remoteHostNames[folder.connectionId] ?? folder.connectionId}:${folder.path}`}><b>{remoteHostNames[folder.connectionId] ?? folder.connectionId}</b><small>{folder.path}</small></span><button type="button" aria-label={`${t("delete")} ${folder.path}`} onClick={() => setFolderAssociations((current) => current.filter((item) => item.id !== folder.id))}><X size={13} /></button></div> : null)}
+            {!folderAssociations.some((association) => association.kind === "remote") && <div className="workspace-folder-placeholder"><Plus size={15} /><span>{t("remoteNoFolders")}</span></div>}
           </div>
           <p className="workspace-scope-hint">{t("workspaceScopeHint")}</p>
           <div className="workspace-members-heading"><div><b>{t("workspaceMembers")}</b><small>{t("workspaceMembersHint")}</small></div><span>{t("workspaceMemberCount", { count: memberAgentIds.length })}</span></div>
@@ -92,6 +120,21 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
         {error && <div className="form-error">{error}</div>}
         <footer className="workspace-dialog-footer"><span>{workspace ? t("saveWorkspaceNow") : t("createWorkspaceAndChat")}</span><button className="primary-button" type="submit">{workspace ? t("saveChanges") : t("createWorkspaceAction")}</button></footer>
       </form>
+      <RemoteWorkspacePicker open={remotePickerOpen} onClose={() => setRemotePickerOpen(false)} onAttach={(associations) => {
+        type RemoteAssociation = Extract<WorkspaceFolderAssociation, { kind: "remote" }>;
+        const remoteKey = (item: RemoteAssociation) => `${item.connectionId}\0${item.path}`;
+        const existingAssociations = folderAssociations.filter((item): item is RemoteAssociation => item.kind === "remote");
+        const existing = new Set(existingAssociations.map(remoteKey));
+        const additions = associations.filter((item): item is RemoteAssociation => item.kind === "remote" && !existing.has(remoteKey(item)));
+        if (folderAssociations.length + additions.length > 20) { setError(t("workspaceFolderLimit")); return false; }
+        setFolderAssociations((current) => {
+          const known = new Set(current.filter((item): item is RemoteAssociation => item.kind === "remote").map(remoteKey));
+          return [...current, ...additions.filter((item) => !known.has(remoteKey(item)))];
+        });
+        void window.microlink.listRemoteConnections().then((profiles) => setRemoteHostNames(Object.fromEntries(profiles.map((profile) => [profile.id, profile.name])))).catch(() => undefined);
+        setError("");
+        return true;
+      }} />
     </div>
   );
 }

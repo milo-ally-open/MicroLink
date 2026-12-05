@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, Pencil, Plus, Settings2, Trash2, UsersRound, X } from "lucide-react";
-import type { AgentConfiguration, HarnessConfiguration, HarnessId } from "@shared/types";
+import type { AgentConfiguration } from "@shared/contracts/agent";
+import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { useI18n } from "../i18n";

@@ -1,24 +1,36 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import path from "node:path";
-import type { HarnessUsageSnapshot, HarnessUsageWindow } from "../../../../shared/types";
+import type { HarnessConfiguration, HarnessUsageSnapshot, HarnessUsageWindow } from "../../../../shared/contracts/harness";
 import type { NodeRuntime } from "../../../utils/nodeRuntime";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
+import { buildLaunchCommand, type LaunchCommand } from "../../../utils/launchCommand";
 
 type JsonRpcResponse = { id?: number; result?: unknown; error?: { message?: string } };
 
 export class CodexUsageAdapter {
   constructor(
     private readonly runtime: NodeRuntime | null,
-    private readonly codexEntry: string,
     private readonly codexHomePath: string,
     private readonly tempPath: string,
-    private readonly appRoot: string
+    private readonly appRoot: string,
+    private readonly searchDirectories: () => string[],
+    private readonly environmentFor: (harness: HarnessConfiguration) => NodeJS.ProcessEnv
   ) {}
 
-  async read(): Promise<HarnessUsageSnapshot> {
+  async read(harness: HarnessConfiguration): Promise<HarnessUsageSnapshot> {
     const checkedAt = Date.now();
-    if (!this.runtime) return { harnessId: "codex", status: "error", checkedAt };
+    const environment = this.environmentFor(harness);
+    const configuredCommand = environment.CODEX_PATH?.trim() || "codex";
+    const javascriptEntry = /\.(?:c|m)?js$/i.test(configuredCommand);
+    const command = javascriptEntry ? "node" : configuredCommand;
+    const args = javascriptEntry ? [configuredCommand, "app-server"] : ["app-server"];
+    const resolution = buildLaunchCommand({ ...harness, command, args }, {
+      searchDirectories: this.searchDirectories(),
+      baseDirectory: harness.cwd || this.appRoot,
+      nodeRuntimePath: this.runtime?.path ?? null
+    });
+    if (!resolution.launch) return { harnessId: "codex", status: "error", checkedAt };
+    const launch: LaunchCommand = resolution.launch;
 
     let child: ChildProcessWithoutNullStreams | null = null;
     let requestId = 0;
@@ -32,12 +44,20 @@ export class CodexUsageAdapter {
     };
 
     try {
-      child = spawn(this.runtime.path, [this.codexEntry, "app-server"], {
-        cwd: this.appRoot,
-        env: { ...process.env, CODEX_HOME: this.codexHomePath, TEMP: this.tempPath, TMP: this.tempPath, TMPDIR: this.tempPath },
+      child = spawn(launch.command, launch.args, {
+        cwd: launch.cwd || harness.cwd || this.appRoot,
+        env: {
+          ...environment,
+          ...launch.env,
+          CODEX_HOME: environment.CODEX_HOME || this.codexHomePath,
+          TEMP: environment.TEMP || this.tempPath,
+          TMP: environment.TMP || this.tempPath,
+          TMPDIR: environment.TMPDIR || this.tempPath
+        },
         stdio: ["pipe", "pipe", "pipe"],
         detached: process.platform !== "win32",
-        windowsHide: true
+        windowsHide: true,
+        windowsVerbatimArguments: launch.windowsVerbatimArguments
       });
 
       const lines = createInterface({ input: child.stdout });
@@ -143,8 +163,4 @@ function parseRateLimitWindows(result: Record<string, unknown>): HarnessUsageWin
     }
   }
   return [...windows.values()].sort((left, right) => left.windowDurationMinutes - right.windowDurationMinutes);
-}
-
-export function defaultCodexEntry(adapterRoot: string): string {
-  return path.join(adapterRoot, "node_modules", "@openai", "codex", "bin", "codex.js");
 }

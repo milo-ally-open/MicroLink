@@ -1,12 +1,12 @@
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { app } from "electron";
 import { defaultPathDirectories } from "./launchCommand";
 
 export interface NodeRuntime {
   path: string;
   version: string;
+  source: "electron" | "bundled" | "path";
 }
 
 function supportsHarness(version: string): boolean {
@@ -23,15 +23,18 @@ function probe(candidate: string): NodeRuntime | null {
     windowsHide: true
   });
   const version = result.stdout?.trim() ?? "";
-  return result.status === 0 && supportsHarness(version) ? { path: candidate, version } : null;
+  return result.status === 0 && supportsHarness(version) ? { path: candidate, version, source: "path" } : null;
 }
 
 export function findNodeRuntime(): NodeRuntime | null {
   const binary = process.platform === "win32" ? "node.exe" : "node";
-  const bundledRuntime = path.join(process.resourcesPath, "node-runtime", "bin", binary);
+  // Electron already ships a Node runtime. Prefer it so a normal MicroLink
+  // installation does not need a second, separately packaged Node.js tree.
+  const electronVersion = process.versions.node;
+  if (supportsHarness(electronVersion)) return { path: process.execPath, version: electronVersion, source: "electron" };
+
   const candidates = [
     ...(process.env.MICROLINK_NODE_RUNTIME ? [process.env.MICROLINK_NODE_RUNTIME] : []),
-    ...(app.isPackaged ? [bundledRuntime] : []),
     ...[
       ...(process.env.PATH ?? process.env.Path ?? "").split(path.delimiter),
       ...defaultPathDirectories()
@@ -52,7 +55,7 @@ export function findNodeRuntime(): NodeRuntime | null {
 
   for (const candidate of new Set(candidates)) {
     const runtime = probe(candidate);
-    if (runtime) return runtime;
+    if (runtime) return { ...runtime, source: "path" };
   }
   return null;
 }

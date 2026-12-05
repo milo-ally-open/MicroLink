@@ -1,10 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
-import type {
-  AgentCapabilitiesReport, HarnessConfiguration, HarnessProbeErrorCode, HarnessProbeReport
-} from "../../../../shared/types";
-import { buildLaunchCommand, type LaunchCommand } from "../../../utils/launchCommand";
-import { terminateProcessTree } from "../../../utils/terminateProcessTree";
+import type { HarnessConfiguration, HarnessProbeErrorCode, HarnessProbeReport } from "../../../../shared/contracts/harness";
+import { buildLaunchCommand, type LaunchCommand } from "../../../utils/launchCommand.ts";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree.ts";
+import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol.ts";
 
 /**
  * How long a single "test connection" may take. The probe launches the same
@@ -18,6 +17,10 @@ const MAX_LISTED_OPTIONS = 20;
 
 export interface HarnessProbeInput {
   harness: HarnessConfiguration;
+  /** Resolved automatic launch; manual configs continue through normal resolution. */
+  launchOverride?: LaunchCommand;
+  /** Harness executable path to report when an adapter launches through a runtime. */
+  reportExecutable?: string;
   /** Working directory for the ACP session; usually the primary workspace folder. */
   workspace: string;
   /** PATH entries used to resolve a bare command. */
@@ -46,16 +49,24 @@ interface PendingRequest {
 
 /** A failure that already knows which user-facing category it belongs to. */
 class ProbeFailure extends Error {
-  constructor(readonly code: HarnessProbeErrorCode, message: string, readonly nextStep: string) {
+  readonly code: HarnessProbeErrorCode;
+  readonly nextStep: string;
+
+  constructor(code: HarnessProbeErrorCode, message: string, nextStep: string) {
     super(message);
+    this.code = code;
+    this.nextStep = nextStep;
   }
 }
 
 class ProbeTimeoutError extends Error {}
 
 class ProbeExitError extends Error {
-  constructor(message: string, readonly stderr: string) {
+  readonly stderr: string;
+
+  constructor(message: string, stderr: string) {
     super(message);
+    this.stderr = stderr;
   }
 }
 
@@ -79,16 +90,6 @@ function selectOptions(configOptions: unknown, category: string, pattern: RegExp
   const match = entries.find((entry) => entry?.type === "select" &&
     (String(entry.category ?? "") === category || pattern.test(`${entry.id ?? ""} ${entry.name ?? ""}`)));
   return flattenOptionNames(match?.options);
-}
-
-function capabilitiesOf(initialized: Record<string, any>): AgentCapabilitiesReport {
-  const session = initialized.agentCapabilities?.sessionCapabilities ?? {};
-  return {
-    additionalDirectories: Boolean(session.additionalDirectories),
-    systemPrompt: Boolean(session.systemPrompt),
-    sessionList: Boolean(session.list),
-    sessionResume: Boolean(session.resume)
-  };
 }
 
 /**
@@ -116,7 +117,7 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
 
   const harness = input.harness;
   const command = harness.command.trim();
-  if (!command) {
+  if (!command && !input.launchOverride) {
     return fail("invalid-config", "还没有填写启动命令。", "填写可执行文件名称，例如 codex-acp 或 dsh。");
   }
   if (harness.cwd && !existsSync(harness.cwd)) {
@@ -127,11 +128,13 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
     return fail("invalid-config", `工作目录不存在：${baseDirectory}`, "先为当前工作区添加本地文件夹，再测试连接。");
   }
 
-  const resolution = buildLaunchCommand(harness, {
-    searchDirectories: input.searchDirectories,
-    baseDirectory,
-    nodeRuntimePath: input.nodeRuntimePath ?? null
-  });
+  const resolution = input.launchOverride
+    ? { launch: input.launchOverride, executablePath: input.reportExecutable ?? input.launchOverride.command, error: "" }
+    : buildLaunchCommand(harness, {
+      searchDirectories: input.searchDirectories,
+      baseDirectory,
+      nodeRuntimePath: input.nodeRuntimePath ?? null
+    });
   if (!resolution.launch) {
     const missing = /PATH/.test(resolution.error);
     return fail(
@@ -227,7 +230,7 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
     phase = "launch";
     child = spawn(launch.command, launch.args, {
       cwd: harness.cwd || baseDirectory,
-      env: input.environment,
+      env: { ...input.environment, ...launch.env },
       windowsHide: true,
       windowsVerbatimArguments: launch.windowsVerbatimArguments,
       shell: false,
@@ -275,14 +278,14 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
 
     phase = "initialize";
     const initialized = await request("initialize", {
-      protocolVersion: 1,
+      protocolVersion: ACP_PROTOCOL_VERSION,
       clientInfo: CLIENT_INFO,
-      clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, plan: {}, session: { configOptions: {} } }
+      clientCapabilities: ACP_CLIENT_CAPABILITIES
     });
-    if (initialized.protocolVersion !== 1) {
+    if (!supportsAcpProtocolVersion(initialized.protocolVersion)) {
       throw new ProbeFailure(
         "protocol-mismatch",
-        `该服务使用 ACP 版本 ${String(initialized.protocolVersion)}，MicroLink 目前只支持 v1。`,
+        `该服务使用 ACP 版本 ${String(initialized.protocolVersion)}，MicroLink 目前只支持 ${ACP_PROTOCOL_LABEL}。`,
         "升级或降级这个 ACP 服务，使它支持 ACP v1。"
       );
     }
@@ -309,7 +312,7 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
       protocolVersion: initialized.protocolVersion,
       models: selectOptions(created.configOptions, "model", /model|模型/i),
       reasoningEfforts: selectOptions(created.configOptions, "thought_level", /reasoning|thought|推理/i),
-      capabilities: capabilitiesOf(initialized)
+      capabilities: readAcpCapabilities(initialized.agentCapabilities)
     });
   } catch (error) {
     if (timedOut) {

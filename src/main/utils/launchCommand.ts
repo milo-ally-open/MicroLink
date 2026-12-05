@@ -1,6 +1,6 @@
 import path from "node:path";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import type { HarnessConfiguration } from "../../shared/types";
+import type { HarnessConfiguration } from "../../shared/contracts/harness";
 
 /**
  * A resolved spawn invocation. `windowsVerbatimArguments` is set when the
@@ -11,6 +11,8 @@ export interface LaunchCommand {
   command: string;
   args: string[];
   windowsVerbatimArguments?: boolean;
+  /** Additional process variables required by an app-owned runtime launcher. */
+  env?: NodeJS.ProcessEnv;
   /** Process working directory; empty means the ACP session workspace. */
   cwd?: string;
 }
@@ -114,14 +116,29 @@ export function buildLaunchCommand(
     return { launch: null, executablePath: null, error: `Harness「${harness.name}」还没有配置启动命令。` };
   }
   if (isNodeCommand(command)) {
-    if (!options.nodeRuntimePath) {
+    // Respect explicit Node paths and a real Node installed on PATH. The
+    // embedded Electron runtime is only a fallback for bare `node` commands;
+    // replacing an explicit node.exe with Electron breaks Node addon/runtime
+    // checks in Harness distributions.
+    const configuredNodePath = resolveExecutable(command, options.searchDirectories, options.baseDirectory);
+    const nodePath = configuredNodePath ?? options.nodeRuntimePath;
+    if (!nodePath) {
       return {
         launch: null,
         executablePath: null,
         error: `Harness「${harness.name}」以 node 启动，但未找到 Node.js 24.22.3+ 或 26.13.1+ 运行时。请安装兼容版本，或把启动命令改成 Harness 自带的可执行文件。`
       };
     }
-    return { launch: { command: options.nodeRuntimePath, args: [...harness.args] }, executablePath: options.nodeRuntimePath, error: "" };
+    const usesElectronRuntime = !configuredNodePath && path.resolve(nodePath) === path.resolve(process.execPath);
+    return {
+      launch: {
+        command: nodePath,
+        args: [...harness.args],
+        ...(usesElectronRuntime ? { env: { ELECTRON_RUN_AS_NODE: "1" } } : {})
+      },
+      executablePath: nodePath,
+      error: ""
+    };
   }
   const executablePath = resolveExecutable(command, options.searchDirectories, options.baseDirectory);
   if (!executablePath) {

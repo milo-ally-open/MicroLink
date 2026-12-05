@@ -1,5 +1,6 @@
 import path from "node:path";
-import type { AgentCapabilitySettings, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, ReasoningEffort } from "../../../../shared/types";
+import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/contracts/agent";
+import type { HarnessCapabilityProfile, HarnessConfiguration } from "../../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
 import { buildLaunchEnvironment } from "../../../utils/launchCommand";
 import { applyCodexEnvironment } from "../codex/codexEnvironment";
@@ -14,7 +15,6 @@ export interface AgentEnvironmentSettings {
 }
 
 export interface HarnessEnvironmentContext {
-  appRoot: string;
   runtimePath: string | null;
   codexHomePath: string;
   codexTempPath: string;
@@ -23,7 +23,7 @@ export interface HarnessEnvironmentContext {
 
 /** A Harness that has not been saved yet still needs a launch environment. */
 function emptyHarness(profile: HarnessCapabilityProfile): HarnessConfiguration {
-  return { id: profile, name: profile === "codex" ? "Codex" : "DeepSeek Harness", description: "", command: "", args: [], cwd: "", env: {}, capabilityProfile: profile, builtIn: true };
+  return { id: profile, name: profile === "codex" ? "Codex" : "DeepSeek Harness", description: "", command: "", args: [], cwd: "", env: {}, capabilityProfile: profile, launchMode: "manual", builtIn: true };
 }
 
 /**
@@ -38,10 +38,7 @@ export function buildHarnessEnvironment(
   context: HarnessEnvironmentContext
 ): NodeJS.ProcessEnv {
   const profile = capabilityProfileOf(harness?.capabilityProfile);
-  const environment = buildLaunchEnvironment(process.env, harness ?? emptyHarness(profile), [
-    path.join(context.appRoot, "node_modules", ".bin"),
-    ...(context.runtimePath ? [path.dirname(context.runtimePath)] : [])
-  ]);
+  const environment = buildLaunchEnvironment(process.env, harness ?? emptyHarness(profile), context.runtimePath ? [path.dirname(context.runtimePath)] : []);
   if (profile === "codex") applyCodexEnvironment(environment, agent, { homePath: context.codexHomePath, tempPath: context.codexTempPath });
   if (profile === "deepseek") applyDeepSeekEnvironment(environment, harness, agent, { defaultHomePath: context.defaultDshHomePath });
   return environment;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CodexLoginState, DeepSeekLoginState, HarnessId } from "@shared/types";
+import type { CodexLoginState, DeepSeekLoginState, HarnessId } from "@shared/contracts/harness";
 import { readableIpcError } from "../model";
 
 /** The fields every Harness sign-in dialect reports; the poll relies on these. */

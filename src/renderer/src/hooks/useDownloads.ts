@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DownloadItem } from "@shared/types";
+import type { DownloadItem } from "@shared/contracts/downloads";
 
 /**
  * Mirrors the download list the main process owns. Every browser tab shows the

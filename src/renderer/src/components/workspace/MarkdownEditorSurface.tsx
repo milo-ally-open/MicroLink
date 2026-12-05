@@ -4,7 +4,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { uploadConfig } from "@milkdown/kit/plugin/upload";
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
-import type { AppLanguage } from "@shared/types";
+import type { AppLanguage } from "@shared/contracts/application";
 import "@milkdown/crepe/theme/common/style.css";
 import "@milkdown/crepe/theme/frame.css";
 

@@ -4,10 +4,18 @@ import react from "@vitejs/plugin-react";
 
 export default defineConfig({
   main: {
+    // MCP SDK packages are development dependencies and get bundled into the
+    // MCP service process entry, so Node can run it without unpacked modules.
     plugins: [externalizeDepsPlugin()],
     build: {
       outDir: resolve("dist/main"),
-      rollupOptions: { input: { index: resolve("src/main/index.ts") } }
+      rollupOptions: {
+        input: { index: resolve("src/main/index.ts"), mcpHost: resolve("src/main/services/mcp/McpHostEntry.ts") },
+        output: {
+          entryFileNames: (chunk) => chunk.name === "mcpHost" ? "mcpHost.mjs" : "[name].js",
+          chunkFileNames: "[name]-[hash].mjs"
+        }
+      }
     }
   },
   preload: {

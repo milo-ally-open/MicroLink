@@ -1,85 +1,21 @@
-import type { AgentCapabilitySettings, AgentConfiguration, AgentPermissionProfile, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessVerification, ReasoningEffort } from "../../../../shared/types";
-import { capabilityProfileOf, defaultCapabilitiesFor, normalizeAgentCapabilities } from "../../../../shared/agentCapabilities";
-import { defaultPromptFor } from "./agentPrompts";
+import type { HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
+import { capabilityProfileOf, defaultCapabilitiesFor } from "../../../../shared/agentCapabilities.ts";
+import { defaultPromptFor } from "./agentPrompts.ts";
+import { capabilitiesForHarness, DEFAULT_AGENT_PERMISSION, isAgentId, isCodexReasoningEffort, isReasoningEffort, normalizeAgentPermission, type AgentTemplate, type StoredAgent } from "../../../domain/agent/AgentConfiguration.ts";
+import { defaultHarnessConfigurations, defaultProfileForHarnessId, isHarnessId, normalizeHarnessList } from "../../../domain/harness/HarnessConfiguration.ts";
+import { applyKnownLegacyLaunchMigrations, type HarnessLaunchMigrationBackup } from "../../../domain/harness/harnessLaunchMigration.ts";
+export type { HarnessLaunchMigrationBackup } from "../../../domain/harness/harnessLaunchMigration.ts";
+export type { AgentTemplate, StoredAgent } from "../../../domain/agent/AgentConfiguration";
+export { defaultHarnessConfigurations, defaultProfileForHarnessId, isHarnessId, normalizeHarnessList } from "../../../domain/harness/HarnessConfiguration";
 
-/** A stored agent. Harness name/profile are derived from the registry, never persisted. */
-export type StoredAgent = Omit<AgentConfiguration, "configured" | "setupHint" | "harnessName" | "harnessProfile">;
-export type AgentTemplate = Omit<AgentConfiguration, "configured" | "setupHint">;
-
-const AGENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
-const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MAX_ARGS = 40;
 const MAX_ARG_LENGTH = 4096;
 const MAX_COMMAND_LENGTH = 2048;
-const MAX_ENV_ENTRIES = 40;
-const MAX_ENV_VALUE_LENGTH = 4096;
 
-export function isHarnessId(value: unknown): value is HarnessId {
-  return value === "codex" || value === "deepseek";
-}
-
-export function isAgentId(value: string): value is string {
-  return AGENT_ID_PATTERN.test(value);
-}
-
-export function isReasoningEffort(value: unknown): value is ReasoningEffort {
-  return typeof value === "string" && value.length <= 120 && !/[\u0000-\u001f\u007f]/.test(value);
-}
-
-export function isCodexReasoningEffort(value: string): boolean {
-  return value === "" || value === "low" || value === "medium" || value === "high" || value === "xhigh";
-}
-
-export const DEFAULT_AGENT_PERMISSION: AgentPermissionProfile = { mode: "workspace-write", codexMode: "ask", readOnlyFolders: [] };
-
-const PERMISSION_MODES = ["read-only", "workspace-write", "danger-full-access"] as const;
-
-export function normalizeAgentPermission(value: unknown): AgentPermissionProfile {
-  if (!value || typeof value !== "object") return { ...DEFAULT_AGENT_PERMISSION, readOnlyFolders: [] };
-  const candidate = value as Record<string, unknown>;
-  // Legacy rows stored a coarse `scope`; both values map to the dsh default mode.
-  const mode = (PERMISSION_MODES as readonly string[]).includes(String(candidate.mode))
-    ? candidate.mode as AgentPermissionProfile["mode"]
-    : "workspace-write";
-  const readOnlyFolders = Array.isArray(candidate.readOnlyFolders)
-    ? [...new Set(candidate.readOnlyFolders.filter((entry): entry is string => typeof entry === "string" && entry.length > 0 && entry.length <= 4096))].slice(0, 32)
-    : [];
-  const codexMode = candidate.codexMode === "ask" || candidate.codexMode === "auto" || candidate.codexMode === "full"
-    ? candidate.codexMode
-    : mode === "danger-full-access" ? "full" : "ask";
-  return { mode, codexMode, readOnlyFolders };
-}
-
-/** Built-in Harnesses ship as configuration only; their CLIs are installed separately. */
-export function defaultHarnessConfigurations(): HarnessConfiguration[] {
-  return [
-    {
-      id: "codex",
-      name: "Codex",
-      description: "连接本机安装的 Codex ACP 适配器（codex-acp）。",
-      command: "codex-acp",
-      args: [],
-      cwd: "",
-      env: {},
-      capabilityProfile: "codex",
-      builtIn: true
-    },
-    {
-      id: "deepseek",
-      name: "DeepSeek Harness",
-      description: "连接本机 DeepSeek Harness 的 ACP profile（dsh --profile acp）。",
-      command: "dsh",
-      args: ["--profile", "acp"],
-      cwd: "",
-      env: {},
-      capabilityProfile: "deepseek",
-      builtIn: true
-    }
-  ];
-}
-
-export function defaultProfileForHarnessId(id: HarnessId): HarnessCapabilityProfile {
-  return id === "deepseek" ? "deepseek" : "codex";
+export interface SavedSettingsRead {
+  harnesses: HarnessConfiguration[];
+  legacyAgents: unknown[] | null;
+  migrations: HarnessLaunchMigrationBackup[];
 }
 
 export function agentTemplateForHarness(harness: HarnessConfiguration): AgentTemplate {
@@ -107,94 +43,6 @@ function normalizeArgs(value: unknown): string[] {
   return value.filter((arg): arg is string => typeof arg === "string" && arg.length <= MAX_ARG_LENGTH).slice(0, MAX_ARGS);
 }
 
-function normalizeEnv(value: unknown): Record<string, string> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  const entries = Object.entries(value as Record<string, unknown>)
-    .filter(([key, entry]) => ENV_KEY_PATTERN.test(key) && typeof entry === "string" && entry.length <= MAX_ENV_VALUE_LENGTH)
-    .slice(0, MAX_ENV_ENTRIES);
-  return Object.fromEntries(entries.map(([key, entry]) => [key, entry as string]));
-}
-
-function optionalText(value: unknown, limit: number): string | undefined {
-  return typeof value === "string" && value.trim() ? value.trim().slice(0, limit) : undefined;
-}
-
-/** Keeps only what a connectivity test is allowed to persist. */
-export function normalizeHarnessVerification(value: unknown): HarnessVerification | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const candidate = value as Record<string, unknown>;
-  if (typeof candidate.ok !== "boolean") return undefined;
-  if (typeof candidate.checkedAt !== "number" || !Number.isFinite(candidate.checkedAt) || candidate.checkedAt <= 0) return undefined;
-  const agentName = optionalText(candidate.agentName, 120);
-  const agentVersion = optionalText(candidate.agentVersion, 120);
-  const detail = optionalText(candidate.detail, 600);
-  return {
-    ok: candidate.ok,
-    checkedAt: candidate.checkedAt,
-    ...(agentName ? { agentName } : {}),
-    ...(agentVersion ? { agentVersion } : {}),
-    ...(detail ? { detail } : {})
-  };
-}
-
-/** The subset of a report that survives a restart; the rest stays in the dialog. */
-export function verificationFromReport(report: HarnessProbeReport): HarnessVerification {
-  return {
-    ok: report.ok,
-    checkedAt: report.checkedAt,
-    ...(report.agentName ? { agentName: report.agentName } : {}),
-    ...(report.agentVersion ? { agentVersion: report.agentVersion } : {}),
-    ...(report.error ? { detail: report.error.message.slice(0, 600) } : {})
-  };
-}
-
-/**
- * Identity of a launch configuration. Editing the command, arguments,
- * directory, environment or capability profile invalidates an earlier test;
- * renaming or writing a description does not.
- */
-export function harnessSignature(harness: HarnessConfiguration): string {
-  const env = Object.entries(harness.env).sort(([left], [right]) => left.localeCompare(right));
-  return JSON.stringify([harness.id, harness.command.trim(), harness.args, harness.cwd.trim(), env, harness.capabilityProfile]);
-}
-
-export function normalizeHarnessConfiguration(value: unknown): HarnessConfiguration | null {
-  if (!value || typeof value !== "object") return null;
-  const candidate = value as Record<string, unknown>;
-  const id = typeof candidate.id === "string" ? candidate.id : "";
-  if (!isHarnessId(id)) return null;
-  const command = typeof candidate.command === "string" ? candidate.command.trim().slice(0, MAX_COMMAND_LENGTH) : "";
-  const cwd = typeof candidate.cwd === "string" ? candidate.cwd.trim().slice(0, MAX_COMMAND_LENGTH) : "";
-  const defaults = defaultHarnessConfigurations().find((harness) => harness.id === id);
-  if (!defaults) return null;
-  const verification = normalizeHarnessVerification(candidate.verification);
-  return {
-    id,
-    name: defaults.name,
-    description: defaults.description,
-    command,
-    args: normalizeArgs(candidate.args),
-    cwd,
-    env: normalizeEnv(candidate.env),
-    capabilityProfile: defaults.capabilityProfile,
-    builtIn: true,
-    ...(verification ? { verification } : {})
-  };
-}
-
-export function normalizeHarnessList(value: unknown): HarnessConfiguration[] {
-  if (!Array.isArray(value)) return [];
-  const seen = new Set<string>();
-  const result: HarnessConfiguration[] = [];
-  for (const entry of value) {
-    const harness = normalizeHarnessConfiguration(entry);
-    if (!harness || seen.has(harness.id)) continue;
-    seen.add(harness.id);
-    result.push(harness);
-  }
-  return result;
-}
-
 /**
  * Recovers a Harness entry from a pre-v2 agent row, which used to carry its own
  * command and arguments. This keeps existing installations launching exactly the
@@ -211,6 +59,9 @@ export function harnessFromLegacyAgent(value: unknown): HarnessConfiguration | n
   const defaults = defaultHarnessConfigurations().find((harness) => harness.id === harnessId);
   if (!command) return defaults ?? null;
   const profile = defaultProfileForHarnessId(harnessId);
+  const launchMode = defaults && command === defaults.command && JSON.stringify(normalizeArgs(candidate.args)) === JSON.stringify(defaults.args)
+    ? "auto"
+    : "manual";
   return {
     id: harnessId,
     name: defaults?.name ?? harnessId,
@@ -220,12 +71,9 @@ export function harnessFromLegacyAgent(value: unknown): HarnessConfiguration | n
     cwd: "",
     env: {},
     capabilityProfile: profile,
+    launchMode,
     builtIn: Boolean(defaults)
   };
-}
-
-export function capabilitiesForHarness(value: unknown, harness: HarnessConfiguration): AgentCapabilitySettings {
-  return normalizeAgentCapabilities(value, capabilityProfileOf(harness.capabilityProfile));
 }
 
 function legacyEntriesToAgents(record: Record<string, unknown>): unknown[] {
@@ -249,24 +97,24 @@ function migrateHarnesses(legacyAgents: unknown[], defaults: HarnessConfiguratio
  * Reads every settings shape MicroLink has written: the bare agent array, the
  * legacy `{ workspace, agents }` object, and the versioned Harness envelope.
  */
-export function readSavedSettings(value: unknown): { harnesses: HarnessConfiguration[]; legacyAgents: unknown[] | null } {
+export function readSavedSettings(value: unknown): SavedSettingsRead {
   const defaults = defaultHarnessConfigurations();
   if (Array.isArray(value)) {
-    return { harnesses: migrateHarnesses(value, defaults), legacyAgents: value };
+    return { ...applyKnownLegacyLaunchMigrations(migrateHarnesses(value, defaults)), legacyAgents: value };
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
     if (Array.isArray(record.harnesses)) {
       const saved = new Map(normalizeHarnessList(record.harnesses).map((harness) => [harness.id, harness]));
       const harnesses = defaults.map((fallback) => ({ ...fallback, ...saved.get(fallback.id), id: fallback.id, name: fallback.name, description: fallback.description, capabilityProfile: fallback.capabilityProfile, builtIn: true }));
-      return { harnesses, legacyAgents: legacyEntriesToAgents(record) };
+      return { ...applyKnownLegacyLaunchMigrations(harnesses), legacyAgents: legacyEntriesToAgents(record) };
     }
     if (record.agents !== undefined) {
       const agents = legacyEntriesToAgents(record);
-      return { harnesses: migrateHarnesses(agents, defaults), legacyAgents: agents };
+      return { ...applyKnownLegacyLaunchMigrations(migrateHarnesses(agents, defaults)), legacyAgents: agents };
     }
   }
-  return { harnesses: defaults, legacyAgents: null };
+  return { harnesses: defaults, legacyAgents: null, migrations: [] };
 }
 
 /** Rebuilds stored agents from persisted rows, validating everything the UI could have sent. */

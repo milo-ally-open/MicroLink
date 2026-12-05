@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Search } from "lucide-react";
-import type { AgentCapabilitySettings, CapabilityKind, HarnessCapabilityProfile, HarnessExtensionInventory } from "@shared/types";
+import type { AgentCapabilitySettings } from "@shared/contracts/agent";
+import type { CapabilityKind, HarnessCapabilityProfile, HarnessExtensionInventory } from "@shared/contracts/harness";
 import { AGENT_CAPABILITY_OPTIONS, type AgentCapabilityOption } from "@shared/agentCapabilities";
 import { useI18n } from "../i18n";
 
@@ -21,7 +22,7 @@ const groups: Array<{ kind: CapabilityKind; titleKey: string }> = [
 function optionDescription(kind: CapabilityKind, id: string, profile: HarnessCapabilityProfile, t: (key: string) => string): string {
   if (kind === "mcpServers" && id === "deepseek_mcp_resources") return t("deepseekMcpResourcesDescription");
   if (kind === "mcpServers") return t("communicationMcpDescription");
-  if (profile === "deepseek" && kind === "tools" && ["list_agents", "send_message"].includes(id)) return t("deepseekNativeAgentToolDescription");
+  if (profile === "deepseek" && kind === "tools" && id === "send_message") return t("deepseekNativeAgentToolDescription");
   if (kind === "skills" && id === "bundled") return t("codexSkillsDescription");
   if (kind === "skills" && id === "skills") return t("deepseekSkillsDescription");
   if (kind === "plugins" && id === "installed") return t("codexPluginsDescription");

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, ChevronRight, ExternalLink, Eye, File, FileCode2, Folder, FolderOpen, LoaderCircle, Minus, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
-import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceWatchTarget } from "@shared/types";
+import type { RemoteConnectionProfile, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceWatchTarget, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { workspaceFolderKey, type ProjectWorkspace } from "../../model";
 import { useI18n } from "../../i18n";
 import { FileTypeIcon } from "../FileTypeIcon";
@@ -27,6 +27,25 @@ interface Props {
 function folderLabel(folder: string): string {
   const normalized = folder.replace(/[\\/]+$/, "");
   return normalized.split(/[\\/]/).at(-1) || folder;
+}
+
+function workspaceAssociations(workspace: ProjectWorkspace | null): WorkspaceFolderAssociation[] {
+  if (!workspace) return [];
+  return workspace.folderAssociations ?? workspace.folders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }));
+}
+
+function rootReference(association: WorkspaceFolderAssociation): string {
+  return association.kind === "local" ? association.path : `ssh://${association.connectionId}${association.path}#${association.id}`;
+}
+
+function rootReferences(workspace: ProjectWorkspace): string[] {
+  return workspaceAssociations(workspace).map(rootReference);
+}
+
+function rootDisplay(association: WorkspaceFolderAssociation, connections: RemoteConnectionProfile[]): string {
+  if (association.kind === "local") return association.path;
+  const connection = connections.find((item) => item.id === association.connectionId);
+  return `${connection?.name ?? association.connectionId.slice(0, 8)}:${association.path}`;
 }
 
 function absoluteFilePath(folder: string, relativePath: string): string {
@@ -173,6 +192,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
   const [newFileName, setNewFileName] = useState("");
   const [fileListScrollTop, setFileListScrollTop] = useState(0);
   const [fileListViewportHeight, setFileListViewportHeight] = useState(480);
+  const [remoteConnections, setRemoteConnections] = useState<RemoteConnectionProfile[]>([]);
   const fileListRef = useRef<HTMLDivElement>(null);
   const activeFileRowRef = useRef<HTMLButtonElement>(null);
   const directoryContextId = useRef(0);
@@ -196,11 +216,14 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
   const workspacesRef = useRef(workspaces);
   workspacesRef.current = workspaces;
   const activeWorkspaceIdRef = useRef(activeWorkspace?.id ?? "");
-  const workspaceFolderSnapshotsRef = useRef(new Map(workspaces.map((item) => [item.id, [...item.folders]])));
+  const workspaceFolderSnapshotsRef = useRef(new Map(workspaces.map((item) => [item.id, rootReferences(item)])));
 
   const workspace = useMemo(() => workspaces.find((item) => item.id === workspaceId) ?? null, [workspaces, workspaceId]);
-  const folders = workspace?.folders ?? [];
+  const associations = useMemo(() => workspaceAssociations(workspace), [workspace]);
+  const folders = useMemo(() => associations.map(rootReference), [associations]);
   const selectedFolder = folders[folderIndex] ?? "";
+  const selectedAssociation = associations[folderIndex] ?? null;
+  const selectedFolderDisplay = selectedAssociation ? rootDisplay(selectedAssociation, remoteConnections) : "";
   const folderWatchSignature = folders.map(folderKey).join("\0");
   const workspaceWatchTargets = useMemo<WorkspaceWatchTarget[]>(() => {
     const targets = new Map<string, WorkspaceWatchTarget>();
@@ -216,8 +239,11 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     return [...targets.values()];
   }, [workspaceId, folderWatchSignature, folderIndex, selectedFolder, expandedDirectories, activeFile?.relativePath]);
   const workspaceWatchTargetSignature = workspaceWatchTargets.map((target) => `${target.folderIndex}:${target.relativePath}`).join("\0");
+  const activeFileAssociation = activeFileLocationRef.current
+    ? associations.find((association) => folderKey(rootReference(association)) === folderKey(activeFileLocationRef.current!.folderPath)) ?? null
+    : null;
   const currentAbsoluteFilePath = activeFile && activeFileLocationRef.current
-    ? absoluteFilePath(activeFileLocationRef.current.folderPath, activeFile.relativePath)
+    ? absoluteFilePath(activeFileAssociation ? rootDisplay(activeFileAssociation, remoteConnections) : activeFileLocationRef.current.folderPath, activeFile.relativePath)
     : "";
   const treeRows = useMemo(() => flattenWorkspaceTree(entries, childEntries, expandedDirectories), [entries, childEntries, expandedDirectories]);
   const visibleTreeStart = Math.min(treeRows.length, Math.max(0, Math.floor((fileListScrollTop - WORKSPACE_TREE_TOP_OFFSET) / WORKSPACE_TREE_ROW_HEIGHT) - WORKSPACE_TREE_OVERSCAN));
@@ -230,6 +256,12 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
   saveTargetRef.current = activeFile && canSaveActiveFile && activeFileLocationRef.current
     ? activeFileLocationRef.current
     : null;
+
+  useEffect(() => {
+    let cancelled = false;
+    void window.microlink.listRemoteConnections().then((items) => { if (!cancelled) setRemoteConnections(items); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [workspaces]);
 
   const loadDirectory = useCallback(async (directoryPath: string) => {
     const id = ++directorySequence.current;
@@ -371,7 +403,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       const workspaceChanged = activeWorkspaceIdRef.current !== nextId;
       const targetWorkspaceId = workspaceChanged ? nextId : workspaceId;
       const selectedWorkspace = workspaces.find((item) => item.id === targetWorkspaceId);
-      const nextFolders = selectedWorkspace?.folders ?? [];
+      const nextFolders = selectedWorkspace ? rootReferences(selectedWorkspace) : [];
       const previousFolders = workspaceFolderSnapshotsRef.current.get(targetWorkspaceId) ?? [];
       const previousFolderKeys = new Set(previousFolders.map(folderKey));
       const addedFolderIndex = nextFolders.findIndex((folder) => !previousFolderKeys.has(folderKey(folder)));
@@ -387,19 +419,19 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       if (cancelled) return;
       if (workspaceChanged) {
         activeWorkspaceIdRef.current = nextId;
-        for (const item of workspaces) workspaceFolderSnapshotsRef.current.set(item.id, [...item.folders]);
+        for (const item of workspaces) workspaceFolderSnapshotsRef.current.set(item.id, rootReferences(item));
         setWorkspaceId(nextId);
         setFolderIndex(addedFolderIndex >= 0 ? addedFolderIndex : 0);
         resetOpenFile();
         return;
       }
       if (addedFolderIndex >= 0) {
-        for (const item of workspaces) workspaceFolderSnapshotsRef.current.set(item.id, [...item.folders]);
+        for (const item of workspaces) workspaceFolderSnapshotsRef.current.set(item.id, rootReferences(item));
         setFolderIndex(addedFolderIndex);
         resetOpenFile();
         return;
       }
-      for (const item of workspaces) workspaceFolderSnapshotsRef.current.set(item.id, [...item.folders]);
+      for (const item of workspaces) workspaceFolderSnapshotsRef.current.set(item.id, rootReferences(item));
       if (selectedFolderRemoved) {
         setFolderIndex(0);
         resetOpenFile();
@@ -679,7 +711,8 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     const target = saveTargetRef.current;
     if (!target) return;
     const targetWorkspaceId = target.workspaceId;
-    const targetFolderIndex = workspaces.find((item) => item.id === targetWorkspaceId)?.folders.findIndex((folder) => folderKey(folder) === folderKey(target.folderPath)) ?? -1;
+    const targetWorkspace = workspaces.find((item) => item.id === targetWorkspaceId);
+    const targetFolderIndex = targetWorkspace ? rootReferences(targetWorkspace).findIndex((folder) => folderKey(folder) === folderKey(target.folderPath)) : -1;
     const targetFilePath = target.filePath;
     if (targetFolderIndex < 0) {
       setFileError(t("workbenchFolderUnavailable"));
@@ -745,7 +778,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       await saveInFlightRef.current?.catch(() => undefined);
       if (!dirtyRef.current) return;
       const latestTarget = saveTargetRef.current ?? target;
-      const folderIndex = workspacesRef.current.find((item) => item.id === latestTarget.workspaceId)?.folders.findIndex((folder) => folderKey(folder) === folderKey(latestTarget.folderPath)) ?? -1;
+      const folderIndex = workspacesRef.current.find((item) => item.id === latestTarget.workspaceId) ? rootReferences(workspacesRef.current.find((item) => item.id === latestTarget.workspaceId)!).findIndex((folder) => folderKey(folder) === folderKey(latestTarget.folderPath)) : -1;
       if (folderIndex < 0) return;
       await window.microlink.writeWorkspaceTextFile(latestTarget.workspaceId, folderIndex, latestTarget.filePath, contentRef.current, revisionRef.current || undefined);
     })().catch(() => undefined);
@@ -838,7 +871,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     try {
       const location = activeFileLocationRef.current;
       const targetFolderIndex = location
-        ? workspaces.find((item) => item.id === location.workspaceId)?.folders.findIndex((folder) => folderKey(folder) === folderKey(location.folderPath)) ?? -1
+        ? (workspaces.find((item) => item.id === location.workspaceId) ? rootReferences(workspaces.find((item) => item.id === location.workspaceId)!).findIndex((folder) => folderKey(folder) === folderKey(location.folderPath)) : -1)
         : -1;
       if (!location || targetFolderIndex < 0) throw new Error(t("workbenchFolderUnavailable"));
       await window.microlink.openWorkspaceFile(location.workspaceId, targetFolderIndex, activeFile.relativePath);
@@ -858,7 +891,11 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       <WorkspacePicker
         label={t("workbenchSelectFolder")}
         value={String(folderIndex)}
-        options={folders.map((folder, index) => ({ value: String(index), label: folderLabel(folder), title: folder }))}
+        options={associations.map((association, index) => {
+          const display = rootDisplay(association, remoteConnections);
+          const connection = association.kind === "remote" ? remoteConnections.find((item) => item.id === association.connectionId) : undefined;
+          return { value: String(index), label: association.kind === "remote" ? `${folderLabel(association.path)} · ${connection?.name ?? association.connectionId.slice(0, 8)}` : folderLabel(association.path), title: display };
+        })}
         disabled={!folders.length}
         onSelect={(value) => void selectFolder(Number(value))}
       />
@@ -873,14 +910,14 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     </form>}
     <div className="workspace-workbench-body">
       <aside className="workspace-explorer">
-        <div className="workspace-explorer-title"><span>{t("workbenchExplorer")}</span><small title={selectedFolder}>{selectedFolder ? folderLabel(selectedFolder) : ""}</small></div>
+        <div className="workspace-explorer-title"><span>{t("workbenchExplorer")}</span><small title={selectedFolderDisplay}>{selectedAssociation ? folderLabel(selectedAssociation.path) : ""}</small></div>
         <div className="workspace-file-list" ref={fileListRef} onScroll={(event) => setFileListScrollTop(event.currentTarget.scrollTop)}>
           {loading && !entries.length && <div className="workspace-empty"><LoaderCircle size={15} className="spin" />{t("workbenchLoading")}</div>}
           {loadError && <div className="workspace-error">{loadError}</div>}
           {!loading && !loadError && !selectedFolder && <div className="workspace-empty">{t("workbenchNoFolders")}</div>}
           {!loading && !loadError && selectedFolder && !entries.length && <div className="workspace-empty">{t("workbenchNoFiles")}</div>}
-          {selectedFolder && !loadError && <button type="button" className={`workspace-root-row${createDirectory === "" ? " is-target" : ""}`} title={selectedFolder} onClick={() => setCreateDirectory("") }>
-            <FolderOpen size={13} /><span className="workspace-root-label">{folderLabel(selectedFolder)}</span>
+          {selectedFolder && !loadError && <button type="button" className={`workspace-root-row${createDirectory === "" ? " is-target" : ""}`} title={selectedFolderDisplay} onClick={() => setCreateDirectory("") }>
+            <FolderOpen size={13} /><span className="workspace-root-label">{selectedFolder ? folderLabel(selectedAssociation?.path ?? selectedFolder) : ""}</span>
           </button>}
           {visibleTreeStart > 0 && <div className="workspace-tree-spacer" aria-hidden="true" style={{ height: visibleTreeStart * WORKSPACE_TREE_ROW_HEIGHT }} />}
           {visibleTreeRows.map(({ entry, depth }, visibleIndex) => <button
@@ -926,7 +963,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
           {isNotebookFile && <button type="button" className="workspace-notebook-mode-toggle" disabled={opening} title={t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")} aria-label={t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")} onClick={() => void toggleNotebookSource()}>{notebookSourceMode ? <Eye size={13} /> : <Pencil size={13} />}<span>{t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")}</span></button>}
           {externalChange && <button type="button" disabled={opening || saving} title={t("workbenchReloadExternal")} aria-label={t("workbenchReloadExternal")} onClick={() => setConfirmRequest({ title: t("workbenchReloadExternalTitle"), message: t("workbenchReloadExternalConfirm"), confirmLabel: t("workbenchReloadExternal"), destructive: true, onConfirm: reloadActiveFileFromDisk })}><RefreshCw size={13} /></button>}
           {canSaveActiveFile && <button type="button" disabled={!dirty || saving} title={externalChange ? t("workbenchOverwriteExternal") : t("workbenchSaveShortcut")} aria-label={externalChange ? t("workbenchOverwriteExternal") : t("workbenchSaveShortcut")} onClick={() => void save(externalChange)}>{saving ? <LoaderCircle size={13} className="spin" /> : <Save size={13} />}</button>}
-          {activeFile.kind !== "text" && !notebookSourceMode && <button type="button" title={t("workbenchOpenSystem")} aria-label={t("workbenchOpenSystem")} onClick={() => void openInSystem()}><ExternalLink size={13} /></button>}
+          {activeFile.kind !== "text" && !notebookSourceMode && activeFileAssociation?.kind !== "remote" && <button type="button" title={t("workbenchOpenSystem")} aria-label={t("workbenchOpenSystem")} onClick={() => void openInSystem()}><ExternalLink size={13} /></button>}
           <button type="button" title={t("workbenchCloseFile")} aria-label={t("workbenchCloseFile")} onClick={() => void closeOpenFile()}><X size={13} /></button>
         </header>}
         <div className="workspace-file-content">
@@ -937,7 +974,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
           {activeFile?.kind === "text" && isMarkdownFile && !opening && <Suspense fallback={<div className="workspace-opening"><LoaderCircle size={17} className="spin" />{t("workbenchTextLoading")}</div>}><MarkdownEditorSurface key={`${workspaceId}-${folderIndex}-${activeFile.relativePath}-${revision}`} fileName={activeFile.name} workspaceId={workspaceId} folderIndex={folderIndex} relativePath={activeFile.relativePath} content={content} revision={revision} zoomPercent={zoomPercent} language={language} t={t} onError={setFileError} onChange={updateContent} /></Suspense>}
           {activeFile?.kind === "preview" && isNotebookFile && notebookSourceMode && preview?.kind === "notebook" && !opening && <Suspense fallback={<div className="workspace-opening"><LoaderCircle size={17} className="spin" />{t("workbenchTextLoading")}</div>}><NotebookEditorSurface key={`${workspaceId}-${folderIndex}-${activeFile.relativePath}-${revision}`} fileName={activeFile.name} content={content} revision={revision} zoomPercent={zoomPercent} preview={preview.notebook} t={t} onChange={updateContent} /></Suspense>}
           {activeFile?.kind === "preview" && preview && !notebookSourceMode && !opening && <PreviewSurface preview={preview} zoomPercent={zoomPercent} onZoomPercentChange={setZoomPercent} />}
-          {activeFile?.kind === "unsupported" && !opening && <div className="workspace-unsupported"><File size={26} /><p>{t("workbenchUnsupported")}</p><button type="button" onClick={() => void openInSystem()}>{t("workbenchOpenSystem")}</button></div>}
+          {activeFile?.kind === "unsupported" && !opening && <div className="workspace-unsupported"><File size={26} /><p>{t("workbenchUnsupported")}</p>{activeFileAssociation?.kind !== "remote" && <button type="button" onClick={() => void openInSystem()}>{t("workbenchOpenSystem")}</button>}</div>}
         </div>
         <footer className="workspace-file-status">
           <span className="workspace-current-file-path" title={currentAbsoluteFilePath}>{currentAbsoluteFilePath}</span>

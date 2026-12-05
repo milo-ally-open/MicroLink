@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Check, ChevronDown, ChevronUp, FileText, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
-import type { WorkspaceNotebookDocument, WorkspaceNotebookKernel } from "@shared/types";
+import type { WorkspaceNotebookDocument, WorkspaceNotebookKernel } from "@shared/contracts/workspace";
 import { CodeEditorSurface } from "./CodeEditorSurface";
 import { NotebookMarkdown, NotebookOutput } from "./WorkspaceFilePreview";
 

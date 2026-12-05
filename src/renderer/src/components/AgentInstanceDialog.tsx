@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
-import type { AgentCapabilitySettings, AgentConfiguration, AgentModelCatalog, AgentPermissionProfile, AgentUpdate, HarnessExtensionInventory, HarnessId, ReasoningEffort } from "@shared/types";
+import type { AgentCapabilitySettings, AgentConfiguration, AgentModelCatalog, AgentPermissionProfile, AgentUpdate, ReasoningEffort } from "@shared/contracts/agent";
+import type { HarnessExtensionInventory, HarnessId } from "@shared/contracts/harness";
+import type { RemoteConnectionProfile, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { defaultCapabilitiesFor } from "@shared/agentCapabilities";
+import { remoteFolderPermissionKey } from "@shared/workspaceRemotePermission";
 import { AgentAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
 import { ReasoningEffortField } from "./ReasoningEffortField";
 import { AgentCapabilitiesEditor } from "./AgentCapabilitiesEditor";
+import { getAgentPromptMessages, isDefaultAgentPrompt } from "@shared/agentPromptI18n";
 
 interface Props {
   open: boolean;
@@ -15,12 +19,13 @@ interface Props {
   baseAgent: AgentConfiguration | null;
   existingCount: number;
   workspaceFolders: string[];
+  workspaceAssociations: WorkspaceFolderAssociation[];
   onClose: () => void;
   onConfirm: (agent: AgentUpdate) => Promise<void>;
 }
 
-export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAgent, existingCount, workspaceFolders, onClose, onConfirm }: Props) {
-  const { t } = useI18n();
+export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAgent, existingCount, workspaceFolders, workspaceAssociations, onClose, onConfirm }: Props) {
+  const { t, language } = useI18n();
   const sourceAgent = mode === "edit" ? agentToEdit : baseAgent;
   const [name, setName] = useState("");
   const [role, setRole] = useState("");
@@ -37,6 +42,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   const [saving, setSaving] = useState(false);
   const [modelCatalog, setModelCatalog] = useState<AgentModelCatalog | null>(null);
   const [modelCatalogLoading, setModelCatalogLoading] = useState(false);
+  const [remoteConnections, setRemoteConnections] = useState<RemoteConnectionProfile[]>([]);
   const modelCatalogRequest = useRef(0);
   const modelCatalogLoadedFor = useRef<string | null>(null);
   const modelCatalogLoadingFor = useRef<string | null>(null);
@@ -52,6 +58,17 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     });
     return () => { current = false; };
   }, [open, harnessId]);
+
+  useEffect(() => {
+    if (!open || !workspaceAssociations.some((association) => association.kind === "remote")) return;
+    let current = true;
+    void window.microlink.listRemoteConnections().then((connections) => {
+      if (current) setRemoteConnections(connections);
+    }).catch(() => {
+      if (current) setRemoteConnections([]);
+    });
+    return () => { current = false; };
+  }, [open, workspaceAssociations]);
 
   const refreshModelCatalog = useCallback(async (agentId: string, modelId: string) => {
     const requestedModel = modelId.trim();
@@ -98,6 +115,13 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     if (sourceAgent.harnessProfile === "deepseek" && sourceAgent.configured) void refreshModelCatalog(sourceAgent.id, sourceAgent.model);
     else setModelCatalogLoading(false);
   }, [open, harnessId, mode, agentToEdit?.id, agentToEdit?.configured, agentToEdit?.model, baseAgent?.id, baseAgent?.configured, baseAgent?.model, existingCount, refreshModelCatalog, t]);
+
+  useEffect(() => {
+    if (!open || !sourceAgent || !isDefaultAgentPrompt(sourceAgent.instructions)) return;
+    setInstructions((current) => current === "" || isDefaultAgentPrompt(current)
+      ? getAgentPromptMessages(language).defaultAgentPrompt
+      : current);
+  }, [open, language, sourceAgent?.id]);
 
   if (!open || !harnessId || !sourceAgent) return null;
   const harnessLabel = sourceAgent.harnessName || harnessId;
@@ -186,9 +210,9 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
                 ? (["ask", "auto", "full"] as const).map((mode) => <button key={mode} type="button" className={(permission.codexMode ?? "ask") === mode ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, codexMode: mode }))}>{t(mode === "ask" ? "codexPermissionAsk" : mode === "auto" ? "codexPermissionAuto" : "codexPermissionFull")}</button>)
                 : (["read-only", "workspace-write", "danger-full-access"] as const).map((mode) => <button key={mode} type="button" className={permission.mode === mode ? "selected" : ""} onClick={() => setPermission((current) => ({ ...current, mode }))}>{t(mode === "read-only" ? "permissionModeReadOnly" : mode === "workspace-write" ? "permissionModeWorkspace" : "permissionModeFull")}</button>))}
             </div>
-            {sourceAgent.harnessProfile !== "codex" && workspaceFolders.length > 1 && <div className="permission-readonly-list">
+            {(sourceAgent.harnessProfile !== "codex" && workspaceFolders.length > 1 || workspaceAssociations.some((association) => association.kind === "remote")) && <div className="permission-readonly-list">
               <small>{t("permissionReadOnlyLabel")}</small>
-              {workspaceFolders.map((folder) => <label key={folder} className="permission-readonly-option">
+              {sourceAgent.harnessProfile !== "codex" && workspaceFolders.map((folder) => <label key={`local:${folder}`} className="permission-readonly-option">
                 <input type="checkbox" checked={permission.readOnlyFolders.includes(folder)} disabled={permission.mode !== "workspace-write"} onChange={(event) => {
                   const checked = event.currentTarget.checked;
                   setPermission((current) => ({
@@ -200,6 +224,23 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
                 }} />
                 <span title={folder}>{folder}</span>
               </label>)}
+              {workspaceAssociations.filter((association): association is Extract<WorkspaceFolderAssociation, { kind: "remote" }> => association.kind === "remote").map((association) => {
+                const connection = remoteConnections.find((item) => item.id === association.connectionId);
+                const permissionKey = remoteFolderPermissionKey(association.connectionId, association.path);
+                const label = `${connection?.name ?? association.connectionId}:${association.path}`;
+                return <label key={`remote:${association.id}`} className="permission-readonly-option">
+                  <input type="checkbox" checked={permission.readOnlyFolders.includes(permissionKey)} onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setPermission((current) => ({
+                      ...current,
+                      readOnlyFolders: checked
+                        ? [...new Set([...current.readOnlyFolders, permissionKey])]
+                        : current.readOnlyFolders.filter((entry) => entry !== permissionKey)
+                    }));
+                  }} />
+                  <span title={label}>{label}</span>
+                </label>;
+              })}
             </div>}
             <small className="permission-harness-note">{t("permissionHarnessNote")}</small>
           </section>

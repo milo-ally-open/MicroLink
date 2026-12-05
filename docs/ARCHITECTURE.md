@@ -70,7 +70,7 @@ React renderer
 
 用量只在 /harness 面板或 Harness 设置打开期间读取，每 30 秒轮询一次，窗口重新获得焦点时立即刷新；不写入 SQLite，也不保存历史。
 
-* Codex 通过随应用安装的 @openai/codex 启动 Codex App Server，并调用 account/read 与 account/rateLimits/read。界面只显示官方返回的 300 分钟和 10080 分钟窗口。ChatGPT 账户限额依赖 ChatGPT 登录；API Key 登录不提供 ChatGPT 订阅窗口。
+* Codex ACP bridge 及其锁定的 JavaScript 运行依赖随 MicroLink 安装包交付，由 Electron 内置 Node.js 启动；Codex CLI 本身仍需用户安装，`CODEX_PATH` 指向该 CLI。用量面板只显示 Codex App Server 返回的 300 分钟和 10080 分钟窗口。ChatGPT 账户限额依赖 ChatGPT 登录；API Key 登录不提供 ChatGPT 订阅窗口。
 * DeepSeek 通过官方 GET <https://api.deepseek.com/user/balance> 查询 API 账户余额。用户需单独提供 API Key；这不是 DeepSeek Harness ACP 或其浏览器 OAuth 账户额度，且 MicroLink 不读取或解密 Harness 凭据。
 * 两个请求均由主进程发起，不将认证令牌发送到 renderer。DeepSeek API Key 使用 Electron safeStorage 加密，并可在设置中删除。
 
@@ -96,7 +96,8 @@ renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、�
 * `src/main/ipc/`：renderer 可调用的 IPC handler（`registerHandlers.ts`）、载荷校验（`validate.ts`）、事件脱敏（`sanitizeEvent.ts`）、内嵌浏览器下载管理器（`downloads.ts`）。
 * `src/main/services/AppDatabase.ts`：SQLite schema 与持久化。
 * `src/main/services/WorkspaceService.ts`：工作区关联路径和文件访问边界。
-* `src/main/services/acp/AcpManager.ts`：Harness 与 Agent 的**编排**——配置校验与持久化、会话建立、prompt 与协作消息路由。具体能力都委托给下面的模块，本类不再直接解析厂商配置、管理子进程或持有大块缓存。
+* `src/main/services/acp/AcpManager.ts`：Harness 与 Agent 的**编排**——配置校验与持久化、会话建立、prompt 与协作消息路由。具体能力都委托给下面的模块，本类不直接扫描系统目录或解析安装包。
+* `src/main/application/harness/` 与 `src/main/infrastructure/LocalHarnessInstallationProvider.ts`：固定 Harness 的发现用例与平台适配。自动模式将 Codex 桥接器映射到用户安装的 Codex CLI，将 DeepSeek 连接到桌面应用提供的 `dsh`；手动模式仍走通用命令解析。安装路径和登录状态仅为实时结果，不持久化。
 * `src/main/services/acp/common/`：通用 ACP 实现，不依赖具体厂商——`AcpConnection.ts`（单 Agent ACP 会话）、`HarnessRegistry.ts`（配置校验与默认模板）、`HarnessProbe.ts`（连通测试）、`harnessEnvironment.ts`（子进程环境装配）、`extensionInventory.ts`（扩展清单）、`AgentCommunicationServer.ts`（本机 `list_agents`、`send_message`）、`AgentAuthenticationManager.ts`、`agentPrompts.ts`，以及三类可复用服务：`imagePreviews.ts`（`microlink-image://` 令牌与工作区路径校验）、`attachmentUploads.ts`（分块上传）、`loginProcess.ts`（登录子进程的启动与结束）。
 * `src/main/services/acp/codex/`、`src/main/services/acp/dsh/`：厂商相关逻辑。Codex 的设备码解析与登录流程在 `codex/codexLogin.ts`、`CodexLoginService.ts`，其环境与清单在 `codexEnvironment.ts`、`codexInventory.ts`；dsh 的 `DSH_HOME`、网页登录、补丁与环境在 `dsh/` 下同名职责的文件中。
 * `src/main/services/usage/HarnessUsageService.ts`：按 Harness 分派的用量门面；具体适配器在 `usage/codex/CodexUsageAdapter.ts` 与 `usage/dsh/DeepSeekUsageAdapter.ts`。
@@ -105,4 +106,4 @@ renderer 的文案集中在 `src/renderer/src/i18n.tsx`，支持简体中文、�
 * `src/shared/agentCapabilities.ts`：能力默认项、规范化和可用能力定义。
 * `src/renderer/src/hooks/useHarnessLogin.ts`：Codex / DeepSeek 两种登录流程共用的状态轮询 hook，差异只体现在各自的 adapter 上。
 * `src/renderer/src/i18n.tsx`：界面翻译字典。
-* `electron-builder.config.mjs` 与 `scripts/{win,mac,linux}/package.mjs`：分别构建 Windows NSIS、macOS DMG、Linux AppImage/DEB；产物按系统写入 `release/{win,mac,linux}/`。Windows 包随附固定 Node 运行时；macOS/Linux 包使用系统兼容 Node，除非构建前已准备平台匹配的 `build/app-runtime/bin/node`。
+* `electron-builder.config.mjs` 与 `scripts/{win,mac,linux}/package.mjs`：分别构建 Windows NSIS、macOS DMG、Linux AppImage/DEB；产物按系统写入 `release/{win,mac,linux}/`。各平台都使用 Electron 内置 Node.js，不再单独捆绑 Node runtime；Codex ACP 桥接器按需从官方 registry 下载、校验并安装到用户数据目录，不计入安装包。

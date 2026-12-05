@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { AppLanguage, PersistedAppData } from "../../shared/types";
+import type { AppLanguage, PersistedAppData } from "../../shared/contracts/application";
 
 const DEFAULT_APP_DATA: PersistedAppData = {
   workspaces: [],
@@ -9,6 +9,8 @@ const DEFAULT_APP_DATA: PersistedAppData = {
   userProfile: { name: "本机用户", avatar: "" },
   language: "zh-CN"
 };
+
+const CURRENT_SCHEMA_VERSION = 1;
 
 function isLanguage(value: unknown): value is AppLanguage {
   return value === "zh-CN" || value === "ja" || value === "en";
@@ -24,8 +26,9 @@ function parseJson(value: unknown, fallback: unknown): any {
 }
 
 /** The renderer's durable application state lives here; files are reserved for attachments and auth profiles. */
-export class AppDatabase {
+export class SqliteDatabase {
   private readonly database: DatabaseSync;
+  readonly connection: DatabaseSync;
 
   constructor(userDataPath: string) {
     mkdirSync(userDataPath, { recursive: true });
@@ -41,15 +44,27 @@ export class AppDatabase {
       copyFileSync(legacyDatabasePath, databasePath);
     }
     this.database = new DatabaseSync(databasePath);
+    this.connection = this.database;
     this.database.exec(`
       PRAGMA foreign_keys = ON;
       PRAGMA journal_mode = WAL;
       PRAGMA busy_timeout = 5000;
+    `);
+    const currentVersion = this.database.prepare("PRAGMA user_version").get() as { user_version?: number };
+    if ((currentVersion.user_version ?? 0) > CURRENT_SCHEMA_VERSION) {
+      this.database.close();
+      throw new Error(`MicroLink database schema ${currentVersion.user_version} is newer than this application supports.`);
+    }
+    this.database.exec("BEGIN IMMEDIATE");
+    try {
+      this.database.exec(`
       CREATE TABLE IF NOT EXISTS app_workspaces (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
         folders_json TEXT NOT NULL,
+        folder_associations_json TEXT,
+        member_agent_ids_json TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -83,14 +98,54 @@ export class AppDatabase {
         agents_json TEXT NOT NULL,
         workspace_path TEXT NOT NULL DEFAULT ''
       );
+      CREATE TABLE IF NOT EXISTS workspace_todos (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL CHECK (status IN ('open', 'in_progress', 'done')),
+        created_by_agent_id TEXT NOT NULL,
+        updated_by_agent_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS workspace_todos_by_workspace ON workspace_todos(workspace_id, updated_at DESC);
+      CREATE TABLE IF NOT EXISTS workspace_todo_audit (
+        event_id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        todo_id TEXT NOT NULL,
+        operation TEXT NOT NULL,
+        actor_agent_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        snapshot_json TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS workspace_todo_audit_by_todo ON workspace_todo_audit(workspace_id, todo_id, at);
+      CREATE TABLE IF NOT EXISTS remote_connections (
+        id TEXT PRIMARY KEY,
+        profile_json TEXT NOT NULL,
+        encrypted_secret BLOB
+      );
     `);
+      const workspaceColumns = this.database.prepare("PRAGMA table_info(app_workspaces)").all() as Array<{ name?: string }>;
+      if (!workspaceColumns.some((column) => column.name === "member_agent_ids_json")) {
+        this.database.exec("ALTER TABLE app_workspaces ADD COLUMN member_agent_ids_json TEXT");
+      }
+      if (!workspaceColumns.some((column) => column.name === "folder_associations_json")) {
+        this.database.exec("ALTER TABLE app_workspaces ADD COLUMN folder_associations_json TEXT");
+      }
+      this.database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}; COMMIT;`);
+    } catch (error) {
+      this.database.exec("ROLLBACK");
+      this.database.close();
+      throw error;
+    }
   }
 
   loadAppData(): PersistedAppData | null {
     const marker = this.database.prepare("SELECT value FROM app_preferences WHERE key = 'app-data-initialized'").get() as { value?: string } | undefined;
     if (marker?.value !== "1") return null;
 
-    const workspaces = this.database.prepare("SELECT id, name, description, folders_json AS foldersJson, created_at AS createdAt, updated_at AS updatedAt FROM app_workspaces ORDER BY rowid").all() as Array<Record<string, unknown>>;
+    const workspaces = this.database.prepare("SELECT id, name, description, folders_json AS foldersJson, folder_associations_json AS folderAssociationsJson, member_agent_ids_json AS memberAgentIdsJson, created_at AS createdAt, updated_at AS updatedAt FROM app_workspaces ORDER BY rowid").all() as Array<Record<string, unknown>>;
     const conversations = this.database.prepare("SELECT id, workspace_id AS workspaceId, title, title_manually_set AS titleManuallySet, created_at AS createdAt, updated_at AS updatedAt, agent_ids_json AS agentIdsJson FROM app_conversations ORDER BY updated_at DESC").all() as Array<Record<string, unknown>>;
     const messages = this.database.prepare("SELECT conversation_id AS conversationId, payload_json AS payloadJson FROM app_messages ORDER BY conversation_id, position").all() as Array<{ conversationId: string; payloadJson: string }>;
     const messagesByConversation = new Map<string, unknown[]>();
@@ -103,14 +158,21 @@ export class AppDatabase {
     const languageRow = this.database.prepare("SELECT value FROM app_preferences WHERE key = 'language'").get() as { value?: string } | undefined;
 
     return {
-      workspaces: workspaces.map((workspace) => ({
-        id: workspace.id,
-        name: workspace.name,
-        description: workspace.description,
-        folders: parseJson(workspace.foldersJson, []),
-        createdAt: workspace.createdAt,
-        updatedAt: workspace.updatedAt
-      })),
+      workspaces: workspaces.map((workspace) => {
+        const memberAgentIds = parseJson(workspace.memberAgentIdsJson, null);
+        const folders = parseJson(workspace.foldersJson, []);
+        const associations = parseJson(workspace.folderAssociationsJson, null);
+        return {
+          id: workspace.id,
+          name: workspace.name,
+          description: workspace.description,
+          folders,
+          folderAssociations: Array.isArray(associations) ? associations : (Array.isArray(folders) ? folders.map((folder, index) => ({ id: `local-${index}`, kind: "local", path: folder })) : []),
+          ...(Array.isArray(memberAgentIds) ? { memberAgentIds: memberAgentIds.filter((id): id is string => typeof id === "string") } : {}),
+          createdAt: workspace.createdAt,
+          updatedAt: workspace.updatedAt
+        };
+      }),
       conversations: conversations.map((conversation) => ({
         id: conversation.id,
         workspaceId: conversation.workspaceId,
@@ -134,12 +196,17 @@ export class AppDatabase {
       this.database.prepare("DELETE FROM app_conversations").run();
       this.database.prepare("DELETE FROM app_workspaces").run();
 
-      const insertWorkspace = this.database.prepare("INSERT INTO app_workspaces (id, name, description, folders_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)");
+      const insertWorkspace = this.database.prepare("INSERT INTO app_workspaces (id, name, description, folders_json, folder_associations_json, member_agent_ids_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
       for (const value of data.workspaces) {
         const workspace = value as Record<string, any>;
         if (typeof workspace.id !== "string") continue;
-        insertWorkspace.run(workspace.id, String(workspace.name ?? ""), String(workspace.description ?? ""), json(workspace.folders ?? []), Number(workspace.createdAt) || 0, Number(workspace.updatedAt) || 0);
+        const memberAgentIds = Array.isArray(workspace.memberAgentIds) ? workspace.memberAgentIds.filter((id: unknown): id is string => typeof id === "string") : null;
+        const folders = Array.isArray(workspace.folders) ? workspace.folders : [];
+        const associations = Array.isArray(workspace.folderAssociations) ? workspace.folderAssociations : folders.map((folder: unknown, index: number) => ({ id: `local-${index}`, kind: "local", path: folder }));
+        const localFolders = associations.filter((folder: any) => folder?.kind === "local" && typeof folder.path === "string").map((folder: any) => folder.path);
+        insertWorkspace.run(workspace.id, String(workspace.name ?? ""), String(workspace.description ?? ""), json(localFolders), json(associations), json(memberAgentIds), Number(workspace.createdAt) || 0, Number(workspace.updatedAt) || 0);
       }
+      this.database.prepare("DELETE FROM workspace_todos WHERE workspace_id NOT IN (SELECT id FROM app_workspaces)").run();
 
       const insertConversation = this.database.prepare("INSERT INTO app_conversations (id, workspace_id, title, title_manually_set, created_at, updated_at, agent_ids_json) VALUES (?, ?, ?, ?, ?, ?, ?)");
       const insertMessage = this.database.prepare("INSERT INTO app_messages (id, conversation_id, position, payload_json) VALUES (?, ?, ?, ?)");

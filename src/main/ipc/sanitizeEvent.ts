@@ -1,4 +1,4 @@
-import type { AcpEvent } from "../../shared/types";
+import type { AcpEvent } from "../../shared/contracts/events";
 
 /**
  * ACP events can carry tool output, images and whole file contents. The renderer

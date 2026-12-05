@@ -1,0 +1,65 @@
+name: Native desktop packages
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64 installer
+            runner: windows-2025
+            script: win
+            platform: win
+          - name: macOS Intel DMG
+            runner: macos-15-intel
+            script: mac
+            platform: mac
+          - name: macOS Apple Silicon DMG
+            runner: macos-15
+            script: mac
+            platform: mac
+          - name: Linux x64 AppImage and DEB
+            runner: ubuntu-24.04
+            script: linux
+            platform: linux
+          - name: Linux ARM64 AppImage and DEB
+            runner: ubuntu-24.04-arm
+            script: linux
+            platform: linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build, install/extract, and smoke-test package
+        run: npm run package:${{ matrix.script }}
+
+      - name: Upload validated installers and logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: MicroLink-${{ matrix.platform }}-${{ runner.arch }}
+          path: |
+            release/${{ matrix.platform }}/MicroLink-*
+            release/logs/package-${{ matrix.script }}-*.log
+          if-no-files-found: error
+          retention-days: 14

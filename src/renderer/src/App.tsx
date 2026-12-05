@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import type { AcpEvent, AgentId, AgentUpdate, AppLanguage, AttachmentReference, HarnessConfiguration, HarnessId, PersistedAppData, RuntimeStatus } from "@shared/types";
+import type { AcpEvent } from "@shared/contracts/events";
+import type { AgentId, AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
+import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness";
+import type { AppLanguage } from "@shared/contracts/application";
+import type { WorkspaceFolderAssociation } from "@shared/contracts/workspace";
+import type { AttachmentReference } from "@shared/contracts/acp";
 import { AgentRail } from "./components/AgentRail";
 import { BrowserPanel } from "./components/BrowserPanel";
 import { FileWorkbench } from "./components/workspace/FileWorkbench";
@@ -18,11 +23,15 @@ import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
 import { SettingsDialog } from "./components/SettingsDialog";
 import { StartupSplash } from "./components/StartupSplash";
 import { Toast } from "./components/Toast";
+import { TerminalPanel } from "./components/TerminalPanel";
 import { UserProfileDialog } from "./components/UserProfileDialog";
 import { WorkspaceDialog } from "./components/WorkspaceDialog";
 import { I18nProvider, useI18n } from "./i18n";
+import { useApplicationData } from "./hooks/useApplicationData";
+import { useWorkspaceTodoRevisions } from "./hooks/useWorkspaceTodoRevisions";
+import { createRuntimeEventHandler, isActivityInProgress } from "./runtimeEventHandler";
 import {
-  agentName, clearLegacyApplicationStorage, compactToolOutput, createConversation, createSharedContext, createWorkspace, DEFAULT_WORKSPACE_ID, loadConversations, loadUserProfile, loadWorkspaces, readLegacyLanguage, readableContent, uniqueWorkspaceFolders, workspaceNameFromPath
+  agentName, createConversation, createSharedContext, createWorkspace, DEFAULT_WORKSPACE_ID, uniqueWorkspaceFolders, workspaceNameFromPath
 } from "./model";
 import type { ChatMessage, Conversation, PlanItem, ProjectWorkspace, UserProfile } from "./model";
 
@@ -30,7 +39,7 @@ const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
 const CONNECTION_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
 
-type InspectorTabKind = "start" | "agents" | "browser" | "files";
+type InspectorTabKind = "start" | "agents" | "browser" | "files" | "terminal";
 interface InspectorTabState {
   id: string;
   kind: InspectorTabKind;
@@ -80,16 +89,11 @@ export function App() {
 
 function AppContent({ language }: { language: AppLanguage }) {
   const { t, setLanguage } = useI18n();
-  const [workspaces, setWorkspaces] = useState<ProjectWorkspace[]>(loadWorkspaces);
-  const workspacesRef = useRef(workspaces);
-  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
-  const [activeId, setActiveId] = useState(conversations[0]?.id ?? "");
-  const activeWorkspaceIdRef = useRef(conversations[0]?.workspaceId ?? DEFAULT_WORKSPACE_ID);
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const statusRef = useRef<RuntimeStatus | null>(null);
+  const runtimeEventHandlerRef = useRef<(event: AcpEvent) => void>(() => undefined);
   const agentCreationWorkspaceRef = useRef<string | null>(null);
   const [plans, setPlans] = useState<Record<AgentId, PlanItem[]>>(EMPTY_PLANS);
-  const [userProfile, setUserProfile] = useState<UserProfile>(loadUserProfile);
   const [agentDialogHarnessId, setAgentDialogHarnessId] = useState<HarnessId | null>(null);
   const [editingAgentId, setEditingAgentId] = useState<AgentId | null>(null);
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
@@ -105,6 +109,11 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
   const [confirmDialogRequest, setConfirmDialogRequest] = useState<ConfirmDialogRequest | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("microlink.theme", "tongpin.theme") === "dark" ? "dark" : "light");
+  const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem("microlink.terminal-open") === "true");
+  const [terminalHeight, setTerminalHeight] = useState(() => {
+    const stored = Number(localStorage.getItem("microlink.terminal-height"));
+    return Number.isFinite(stored) && stored >= 180 ? Math.min(900, stored) : 280;
+  });
   const [zoomLevel, setZoomLevel] = useState(loadZoomLevel);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -119,8 +128,12 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [questions, setQuestions] = useState<Extract<AcpEvent, { type: "question_request" }>[]>([]);
   const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
   const [runtimeError, setRuntimeError] = useState("");
-  const [dataHydrated, setDataHydrated] = useState(false);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const {
+    workspaces, setWorkspaces, workspacesRef, conversations, setConversations,
+    activeId, setActiveId, activeWorkspaceIdRef, userProfile, setUserProfile,
+    dataHydrated, persistSnapshot
+  } = useApplicationData({ language, setLanguage, translate: t, statusRef, setRuntimeError });
+  const { revisions: workspaceTodoRevisions, markWorkspaceTodoChanged } = useWorkspaceTodoRevisions();
 
   const activeConversation = useMemo(
     () => conversations.find((room) => room.id === activeId) ?? conversations[0],
@@ -188,67 +201,22 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
   }
 
-  const persistSnapshot = useCallback((snapshot: PersistedAppData): Promise<void> => {
-    const task = saveQueue.current.then(() => window.microlink.saveAppData(snapshot));
-    saveQueue.current = task.catch((error: unknown) => {
-      setRuntimeError(t("databaseSaveError", { error: error instanceof Error ? error.message : String(error) }));
-    });
-    return task;
-  }, [t]);
-
-  useEffect(() => {
-    let disposed = false;
-    const hydrate = async () => {
-      try {
-        const stored = await window.microlink.loadAppData();
-        const data: PersistedAppData = stored ?? {
-          workspaces: loadWorkspaces(),
-          conversations: loadConversations(),
-          userProfile: loadUserProfile(),
-          language: readLegacyLanguage()
-        };
-        let restoredWorkspaces = Array.isArray(data.workspaces) ? data.workspaces as ProjectWorkspace[] : [];
-        let restoredConversations = Array.isArray(data.conversations) && data.conversations.length ? data.conversations as Conversation[] : [createConversation(DEFAULT_WORKSPACE_ID)];
-        if (!restoredWorkspaces.length && statusRef.current) {
-          restoredWorkspaces = [createWorkspace(workspaceNameFromPath(statusRef.current.workspace), [statusRef.current.workspace], DEFAULT_WORKSPACE_ID)];
-        }
-        if (restoredWorkspaces.length) {
-          const workspaceIds = new Set(restoredWorkspaces.map((workspace) => workspace.id));
-          restoredConversations = restoredConversations.map((room) => workspaceIds.has(room.workspaceId) ? room : { ...room, workspaceId: restoredWorkspaces[0].id });
-        }
-        const restoredProfile = data.userProfile && typeof data.userProfile.name === "string" ? data.userProfile : loadUserProfile();
-        if (!stored) {
-          await window.microlink.saveAppData({ ...data, workspaces: restoredWorkspaces, conversations: restoredConversations, userProfile: restoredProfile });
-          clearLegacyApplicationStorage();
-        }
-        if (disposed) return;
-        workspacesRef.current = restoredWorkspaces;
-        setWorkspaces(restoredWorkspaces);
-        setConversations(restoredConversations);
-        setActiveId(restoredConversations[0]?.id ?? "");
-        activeWorkspaceIdRef.current = restoredConversations[0]?.workspaceId ?? restoredWorkspaces[0]?.id ?? DEFAULT_WORKSPACE_ID;
-        setUserProfile(restoredProfile);
-        setLanguage(data.language === "ja" || data.language === "en" ? data.language : "zh-CN");
-        setDataHydrated(true);
-      } catch (error) {
-        if (disposed) return;
-        setRuntimeError(t("databaseLoadError", { error: error instanceof Error ? error.message : String(error) }));
-        setDataHydrated(true);
-      }
-    };
-    void hydrate();
-    return () => { disposed = true; };
-  }, [setLanguage]);
-
-  useEffect(() => {
-    workspacesRef.current = workspaces;
-  }, [workspaces]);
-
-  useEffect(() => {
-    if (!dataHydrated) return;
-    const snapshot: PersistedAppData = { workspaces, conversations, userProfile, language };
-    void persistSnapshot(snapshot).catch(() => undefined);
-  }, [conversations, workspaces, userProfile, language, dataHydrated, persistSnapshot]);
+  // Keep the IPC subscription stable while refreshing its state adapter after
+  // each render so events always use the current language and workspace.
+  runtimeEventHandlerRef.current = createRuntimeEventHandler({
+    agents: () => status?.agents,
+    status: setStatus,
+    conversations: setConversations,
+    updateConversation,
+    appendMessage,
+    settleAgentActivityMessages,
+    plans: setPlans,
+    permissions: setPermissions,
+    questions: setQuestions,
+    workspaceTodoChanged: markWorkspaceTodoChanged,
+    toast,
+    t
+  });
 
   useEffect(() => {
     localStorage.setItem("microlink.theme", theme);
@@ -262,6 +230,8 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   useEffect(() => { localStorage.setItem("microlink.sidebar-width", String(sidebarWidth)); }, [sidebarWidth]);
   useEffect(() => { localStorage.setItem("microlink.inspector-width", String(inspectorWidth)); }, [inspectorWidth]);
+  useEffect(() => { localStorage.setItem("microlink.terminal-open", String(terminalOpen)); }, [terminalOpen]);
+  useEffect(() => { localStorage.setItem("microlink.terminal-height", String(terminalHeight)); }, [terminalHeight]);
 
   useEffect(() => {
     const fitPanelWidths = () => {
@@ -314,7 +284,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     }).catch((error: unknown) => {
       if (!disposed) setRuntimeError(error instanceof Error ? error.message : String(error));
     });
-    const unsubscribe = window.microlink.onEvent((event) => handleRuntimeEvent(event));
+    const unsubscribe = window.microlink.onEvent((event) => runtimeEventHandlerRef.current(event));
     return () => { disposed = true; unsubscribe(); };
     // Event handling uses the current React setters and is registered once per window lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -369,173 +339,6 @@ function AppContent({ language }: { language: AppLanguage }) {
     return () => window.removeEventListener("keydown", onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  function handleRuntimeEvent(event: AcpEvent) {
-    if (event.type === "auth_url") return;
-    if (event.type === "question_request") { setQuestions((current) => [...current, event]); return; }
-    if (event.type === "permission_request") {
-      setPermissions((current) => [...current, event]);
-      return;
-    }
-    if (event.type === "permission_result") {
-      // Persist the decision in the conversation so it is clear who allowed or
-      // denied the request, independent of the transient dialog.
-      const decisionLabel = event.decision === "session" ? t("permissionAllowedSession")
-        : event.decision === "allow" ? t("permissionAllowedOnce")
-          : event.decision === "deny" ? t("permissionDenied")
-            : t("permissionCancelled");
-      appendMessage(event.roomId, {
-        id: crypto.randomUUID(),
-        kind: "activity",
-        agentId: event.agentId,
-        title: decisionLabel,
-        text: event.target,
-        detail: [t("permissionAuditSource", { source: t(event.source === "client-fs" ? "permissionSourceClientFs" : "permissionSourceHarnessTool") }), event.target].filter(Boolean).join("\n"),
-        createdAt: event.at,
-        state: event.decision === "deny" || event.decision === "cancelled" ? "cancelled" : "completed"
-      });
-      return;
-    }
-    if (event.type === "agent_status") {
-      setStatus((current) => {
-        if (!current) return current;
-        const previous = current.live[event.agentId];
-        const sessions = previous.sessions.filter((session) => session.roomId !== event.roomId);
-        sessions.push({ roomId: event.roomId, status: event.status });
-        const allStatuses = sessions.map((session) => session.status);
-        const state = allStatuses.includes("busy") ? "busy" : allStatuses.includes("online") ? "online" : allStatuses.includes("connecting") ? "connecting" : allStatuses.includes("error") ? "error" : "offline";
-        return { ...current, live: { ...current.live, [event.agentId]: { ...previous, state, sessions } } };
-      });
-      if (event.status === "online") settleAgentActivityMessages(event.roomId, event.agentId, "completed");
-      else if (event.status === "offline" || event.status === "error" || event.status === "connecting") settleAgentActivityMessages(event.roomId, event.agentId, "failed");
-      return;
-    }
-    if (event.type === "session_update") {
-      handleSessionUpdate(event.roomId, event.agentId, event.update);
-      return;
-    }
-    if (event.type === "turn_complete") {
-      setStatus((current) => {
-        if (!current) return current;
-        const previous = current.live[event.agentId];
-        const sessions = previous.sessions.map((session) => session.roomId === event.roomId ? { ...session, status: "online" as const } : session);
-        const state = sessions.some((session) => session.status === "busy") ? "busy" : sessions.some((session) => session.status === "online") ? "online" : "offline";
-        return { ...current, live: { ...current.live, [event.agentId]: { ...previous, state, sessions } } };
-      });
-      updateConversation(event.roomId, (room) => ({
-        ...room,
-        messages: room.messages.map((message) => {
-          if (message.agentId !== event.agentId) return message;
-          if (message.kind === "assistant" && message.state === "streaming") return { ...message, state: "complete" };
-          if (message.kind === "activity" && isActivityInProgress(message)) return { ...message, state: "completed" };
-          return message;
-        }),
-        updatedAt: Date.now()
-      }));
-      return;
-    }
-    if (event.type === "agent_error") {
-      appendMessage(event.roomId, { id: crypto.randomUUID(), kind: "system", agentId: event.agentId, text: event.message, createdAt: Date.now(), state: "error" });
-      updateConversation(event.roomId, (room) => ({
-        ...room,
-        messages: room.messages.map((message) => {
-          if (message.agentId !== event.agentId) return message;
-          if (message.kind === "assistant" && message.state === "streaming") return { ...message, state: "error" };
-          if (message.kind === "activity" && isActivityInProgress(message)) return { ...message, state: "failed" };
-          return message;
-        })
-      }));
-      toast(t("requestFailed", { name: agentName(event.agentId, status?.agents) }));
-      return;
-    }
-    if (event.type === "file_written") {
-      appendMessage(event.roomId, { id: crypto.randomUUID(), kind: "system", agentId: event.agentId, text: t("fileWritten", { path: event.path }), createdAt: Date.now(), state: "complete" });
-      toast(t("agentWroteFile", { path: event.path }));
-    }
-  }
-
-  function handleSessionUpdate(roomId: string, agentId: AgentId, update: Record<string, any>) {
-    const kind = update.sessionUpdate;
-    if (kind === "agent_message_chunk" || kind === "agent_message") {
-      const streamKey = `${roomId}:${agentId}:${update.messageId || "stream"}`;
-      const chunk = readableContent(update.content);
-      updateConversation(roomId, (room) => {
-        const index = room.messages.findIndex((message) => message.streamKey === streamKey);
-        if (index < 0) {
-          const message: ChatMessage = { id: streamKey, streamKey, kind: "assistant", agentId, text: chunk, createdAt: Date.now(), state: "streaming" };
-          return { ...room, messages: [...room.messages, message], updatedAt: Date.now() };
-        }
-        const messages = [...room.messages];
-        const previous = messages[index];
-        messages[index] = { ...previous, text: kind === "agent_message" ? chunk : previous.text + chunk, state: "streaming" };
-        return { ...room, messages, updatedAt: Date.now() };
-      });
-      return;
-    }
-
-    if (kind === "tool_call" || kind === "tool_call_update") {
-      const id = `tool:${roomId}:${agentId}:${update.toolCallId || update.name || "activity"}`;
-      const generatedImages = extractGeneratedImageAttachments(update.rawOutput, update.content);
-      updateConversation(roomId, (room) => {
-        const existing = room.messages.findIndex((message) => message.id === id);
-        const previous = existing >= 0 ? room.messages[existing] : undefined;
-        const traceInput = update.rawInput !== undefined ? compactToolOutput(formatTraceValue(update.rawInput), 5000) : previous?.traceInput;
-        const traceOutput = update.rawOutput !== undefined ? compactToolOutput(hideSavedImagePaths(formatTraceValue(update.rawOutput), generatedImages.map((image) => image.path)), 5000) : previous?.traceOutput;
-        const traceContent = update.content !== undefined
-          ? compactToolOutput(hideSavedImagePaths(sanitizeTraceText(readableContent(update.content) || formatTraceValue(update.content)), generatedImages.map((image) => image.path)), 5000)
-          : previous?.traceContent;
-        const detail = compactToolOutput([
-          traceInput ? `${t("traceInput")}\n${traceInput}` : "",
-          traceOutput ? `${t("traceOutput")}\n${traceOutput}` : "",
-          traceContent ? `${t("traceContent")}\n${traceContent}` : ""
-        ].filter(Boolean).join("\n\n") || t("traceNoDetail"), 12_000);
-        const incomingState = typeof update.status === "string" ? update.status : previous?.state;
-        const wasTerminal = previous?.kind === "activity" && isActivityTerminal(previous);
-        const requestedState = incomingState || "in_progress";
-        const state = wasTerminal && isActivityInProgress({ ...previous, state: requestedState }) ? previous.state : requestedState;
-        const activity: ChatMessage = {
-          id,
-          kind: "activity",
-          agentId,
-          title: toolCallDisplayName(update, previous?.title, t),
-          detail,
-          traceInput,
-          traceOutput,
-          traceContent,
-          state,
-          text: "",
-          createdAt: previous?.createdAt ?? Date.now()
-        };
-        if (existing < 0) return { ...room, messages: [...room.messages, activity], updatedAt: Date.now() };
-        const messages = [...room.messages];
-        messages[existing] = { ...messages[existing], ...activity };
-        return { ...room, messages, updatedAt: Date.now() };
-      });
-      if (generatedImages.length) {
-        const toolId = typeof update.toolCallId === "string" ? update.toolCallId : typeof update.name === "string" ? update.name : "image-generation";
-        updateConversation(roomId, (room) => {
-          const existingIds = new Set(room.messages.map((message) => message.id));
-          const additions = generatedImages.map((attachment, index): ChatMessage => ({
-            id: `generated-image:${roomId}:${agentId}:${toolId}:${index}:${attachment.name}`,
-            kind: "assistant",
-            agentId,
-            text: "",
-            createdAt: Date.now(),
-            state: "complete",
-            attachments: [attachment]
-          })).filter((message) => !existingIds.has(message.id));
-          return additions.length ? { ...room, messages: [...room.messages, ...additions], updatedAt: Date.now() } : room;
-        });
-      }
-      return;
-    }
-
-    if (kind === "plan" || kind === "plan_update") {
-      const entries = Array.isArray(update.entries) ? update.entries : [];
-      const items = entries.map((entry: any) => ({ text: typeof entry.content === "string" ? entry.content : entry.content?.text, done: entry.status === "completed" })).filter((item: PlanItem) => Boolean(item.text));
-      setPlans((current) => ({ ...current, [agentId]: items }));
-    }
-  }
 
   function appendMessage(roomId: string, message: ChatMessage) {
     updateConversation(roomId, (room) => ({ ...room, messages: [...room.messages, message], updatedAt: Date.now() }));
@@ -651,8 +454,8 @@ function AppContent({ language }: { language: AppLanguage }) {
     else createConversationInWorkspace(workspaceId);
   }
 
-  function createNewWorkspace(name: string, description: string, folders: string[], memberAgentIds: AgentId[]) {
-    const workspace = createWorkspace(name, folders, crypto.randomUUID(), description, memberAgentIds);
+  function createNewWorkspace(name: string, description: string, folders: string[], memberAgentIds: AgentId[], folderAssociations: WorkspaceFolderAssociation[]) {
+    const workspace = createWorkspace(name, folders, crypto.randomUUID(), description, memberAgentIds, folderAssociations);
     const next = [...workspacesRef.current, workspace];
     workspacesRef.current = next;
     setWorkspaces(next);
@@ -664,11 +467,11 @@ function AppContent({ language }: { language: AppLanguage }) {
     setWorkspaceDialogOpen(true);
   }
 
-  async function saveWorkspace(workspaceId: string, name: string, description: string, folders: string[], memberAgentIds: AgentId[]) {
+  async function saveWorkspace(workspaceId: string, name: string, description: string, folders: string[], memberAgentIds: AgentId[], folderAssociations: WorkspaceFolderAssociation[]) {
     const knownAgentIds = new Set(status?.agents.map((agent) => agent.id) ?? []);
     const members = [...new Set(memberAgentIds)].filter((id) => knownAgentIds.has(id));
     const next = workspacesRef.current.map((workspace) => workspace.id === workspaceId
-      ? { ...workspace, name, description, folders: uniqueWorkspaceFolders(folders), memberAgentIds: members, updatedAt: Date.now() }
+      ? { ...workspace, name, description, folders: uniqueWorkspaceFolders(folders), folderAssociations, memberAgentIds: members, updatedAt: Date.now() }
       : workspace);
     const availableMembers = members.filter((id) => status?.agents.some((agent) => agent.id === id && agent.configured));
     const nextConversations = conversations.map((room) => {
@@ -694,6 +497,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       const next = workspacesRef.current.map((workspace) => workspace.id !== workspaceId ? workspace : {
         ...workspace,
         folders: uniqueWorkspaceFolders([...workspace.folders, ...selected]),
+        folderAssociations: [...(workspace.folderAssociations ?? workspace.folders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))), ...selected.filter((folder) => !workspace.folders.includes(folder)).map((folder) => ({ id: crypto.randomUUID(), kind: "local" as const, path: folder }))],
         updatedAt: Date.now()
       });
       await persistSnapshot({ workspaces: next, conversations, userProfile, language });
@@ -764,7 +568,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     const shownText = promptText;
     const agentText = [promptText, ...attachmentNotes].filter(Boolean).join("\n\n");
     const recipients = targets?.length ? targets : activeConversation.agentIds;
-    const context = createSharedContext(activeConversation, agentText, displayProfile.name, status?.agents ?? []);
+    const workspaceAgentIds = status?.agents
+      .filter((agent) => agent.configured && (!activeWorkspace.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id)))
+      .map((agent) => agent.id) ?? recipients;
+    const context = createSharedContext(activeConversation, agentText, displayProfile.name, status?.agents ?? [], language);
     if (!activeConversation.messages.length) {
       const roomId = activeConversation.id;
       setFirstSendAnimationRoomId(roomId);
@@ -785,7 +592,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
     setRuntimeError("");
     try {
-      await window.microlink.prompt({ roomId: activeConversation.id, agentIds: recipients, text: context, userName: displayProfile.name, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences });
+      await window.microlink.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       appendMessage(activeConversation.id, { id: crypto.randomUUID(), kind: "system", text: message, createdAt: Date.now() });
@@ -1010,6 +817,22 @@ function AppContent({ language }: { language: AppLanguage }) {
     return tabId;
   }
 
+  function openTerminalTab() {
+    const existing = inspectorTabs.find((tab) => tab.kind === "terminal");
+    const tabId = existing?.id ?? addInspectorTab("terminal").id;
+    setActiveInspectorTab(tabId);
+    setInspectorOpen(true);
+    setInspectorWidth((width) => Math.max(width, Math.min(760, Math.round(window.innerWidth * 0.4))));
+    return tabId;
+  }
+
+  function selectInspectorTab(id: string) {
+    setActiveInspectorTab(id);
+    if (inspectorTabs.some((tab) => tab.id === id && tab.kind === "terminal")) {
+      setInspectorWidth((width) => Math.max(width, Math.min(760, Math.round(window.innerWidth * 0.4))));
+    }
+  }
+
   function openWorkspaceReference(path: string) {
     const normalizedTarget = slashPath(path);
     const absolute = isAbsoluteFilePath(path);
@@ -1162,12 +985,12 @@ function AppContent({ language }: { language: AppLanguage }) {
       <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} connectedAgents={readyAgents} profile={displayProfile} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => setProfileOpen(true)} onRecruitMembers={() => setRecruitMembersOpen(true)} />
       <PanelResizer side="left" variable="--sidebar-width" value={sidebarWidth} liveRef={sidebarWidthLive} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
 
-      <main className="conversation-main">
+      <main className={`conversation-main${terminalOpen ? " terminal-open" : ""}`} style={{ "--terminal-height": `${terminalHeight}px` } as CSSProperties}>
         <div className="window-controls-row">
           <button className="window-sidebar-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? t("hideSidebar") : t("showSidebar")}>{sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</button>
           {runtimeError && <span className="runtime-alert"><AlertCircle size={13} />{runtimeError}</span>}
         </div>
-        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingAttentionTotal} onToggleInspector={toggleInspector} />
+        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} terminalOpen={terminalOpen} onToggleTerminal={() => setTerminalOpen((current) => !current)} inspectorOpen={inspectorOpen} pendingPermissions={pendingAttentionTotal} onToggleInspector={toggleInspector} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList
             conversation={activeConversation}
@@ -1182,28 +1005,31 @@ function AppContent({ language }: { language: AppLanguage }) {
           />
           <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
+        <TerminalPanel open={terminalOpen} theme={theme} cwd={activeWorkspace?.folders[0]} height={terminalHeight} onHeightChange={setTerminalHeight} onClosePanel={() => setTerminalOpen(false)} />
       </main>
 
       <PanelResizer side="right" variable="--inspector-width" value={inspectorWidth} liveRef={inspectorWidthLive} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
       {inspectorOpen && <div className="inspector-panel">
         <InspectorTabs
           active={activeInspectorTab}
-          onSelect={setActiveInspectorTab}
+          onSelect={selectInspectorTab}
           onNewTab={openStartTab}
           badges={agentsTabId ? { [agentsTabId]: pendingAttentionTotal } : {}}
-          tabs={inspectorTabs.map((tab) => ({
-            id: tab.id,
-            kind: tab.kind,
-            label: tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "files" ? t("fileWorkbench") : t("browserTab"),
-            onClose: () => void closeInspectorTab(tab.id)
-          }))}
+          tabs={[
+            ...inspectorTabs.map((tab) => ({
+              id: tab.id,
+              kind: tab.kind,
+              label: tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "files" ? t("fileWorkbench") : tab.kind === "terminal" ? t("terminal") : t("browserTab"),
+              onClose: () => void closeInspectorTab(tab.id)
+            }))
+          ]}
         />
         <div className="inspector-panel-body">
           {inspectorTabs.map((tab) => <div className="inspector-pane" key={tab.id} hidden={activeInspectorTab !== tab.id}>
             {tab.kind === "start"
-              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} onOpenFiles={openFilesTab} />
+              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} onOpenFiles={openFilesTab} onOpenTerminal={openTerminalTab} />
               : tab.kind === "agents"
-                ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} pendingCounts={attentionCounts} onOpenPending={(agentId) => {
+                ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} todoRevision={workspaceTodoRevisions[activeWorkspace?.id ?? ""] ?? 0} onToast={toast} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} pendingCounts={attentionCounts} onOpenPending={(agentId) => {
                   const question = questions.find((item) => item.agentId === agentId);
                   if (question) { selectConversation(question.roomId); return; }
                   setPermissionInboxAgentId(agentId);
@@ -1212,13 +1038,23 @@ function AppContent({ language }: { language: AppLanguage }) {
                   url={tab.url ?? ""}
                   code={tab.code}
                   onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
-                /> : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} />}
+                />
+                : tab.kind === "terminal" ? <TerminalPanel
+                  dock="right"
+                  open={activeInspectorTab === tab.id}
+                  theme={theme}
+                  cwd={activeWorkspace?.folders[0]}
+                  height={terminalHeight}
+                  onHeightChange={setTerminalHeight}
+                  onClosePanel={() => void closeInspectorTab(tab.id)}
+                />
+                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} />}
           </div>)}
         </div>
       </div>}
 
       <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} />
-      <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
+      <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} workspaceAssociations={activeWorkspace?.folderAssociations ?? (activeWorkspace?.folders ?? []).map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
       <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={closeHarnessSettings} onOpenBrowser={openLoginBrowser} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); closeHarnessSettings(); }} />
       <UserProfileDialog open={profileOpen} profile={userProfile} onClose={() => setProfileOpen(false)} onSave={saveProfile} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
@@ -1227,14 +1063,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       <Toast message={toastMessage} />
     </div>
   );
-}
-
-function isActivityInProgress(message: ChatMessage): boolean {
-  return message.kind === "activity" && ["pending", "in_progress", "running", "started", "working"].includes(message.state || "");
-}
-
-function isActivityTerminal(message: ChatMessage): boolean {
-  return message.kind === "activity" && ["completed", "complete", "done", "failed", "error", "cancelled", "canceled", "rejected"].includes(message.state || "");
 }
 
 function readMigratedPreference(key: string, legacyKey: string): string | null {
@@ -1369,144 +1197,4 @@ function PanelResizer({ side, variable, value, liveRef, disabled, onResize, avai
       onResize(clamp(value + direction * (side === "left" ? 8 : -8)));
     }}
   />;
-}
-
-function formatTraceValue(value: unknown): string {
-  if (typeof value === "string") return sanitizeTraceText(value);
-  try { return JSON.stringify(sanitizeTraceValue(value), null, 2) ?? String(value); }
-  catch { return String(value); }
-}
-
-function sanitizeTraceValue(value: unknown, key = "", seen = new WeakSet<object>(), depth = 0): unknown {
-  if (typeof value === "string") return sanitizeTraceText(value, key);
-  if (!value || typeof value !== "object") return value;
-  if (depth >= 12) return "[工具数据层级过深，已省略]";
-  if (seen.has(value)) return "[循环引用，已省略]";
-  seen.add(value);
-  if (Array.isArray(value)) {
-    const items = value.slice(0, 80).map((item) => sanitizeTraceValue(item, "", seen, depth + 1));
-    if (value.length > 80) items.push(`[其余 ${value.length - 80} 项已省略]`);
-    return items;
-  }
-  const entries = Object.entries(value as Record<string, unknown>);
-  const result: Record<string, unknown> = {};
-  for (const [childKey, childValue] of entries.slice(0, 120)) result[childKey] = sanitizeTraceValue(childValue, childKey, seen, depth + 1);
-  if (entries.length > 120) result._omittedFields = entries.length - 120;
-  return result;
-}
-
-function sanitizeTraceText(value: string, key = ""): string {
-  let safe = value.replace(
-    /(data:image\/[a-z0-9.+-]+;base64,)[a-z0-9+/=\r\n]{256,}/gi,
-    (_match, prefix: string) => `${prefix}[图片 Base64 已截断]`
-  );
-  safe = safe.replace(
-    /("(?:result|b64_json|base64|image_base64|image_data)"\s*:\s*")([a-z0-9+/=_-]{512,})(")/gi,
-    (_match, prefix: string, payload: string, suffix: string) => `${prefix}[Base64 已截断，原长 ${payload.length} 字符]${suffix}`
-  );
-  if (safe.length > 512 && /^(?:result|b64_json|base64|image_base64|image_data)$/i.test(key) && /^[a-z0-9+/=_-]{512}/i.test(safe)) {
-    return `[Base64 内容已省略，原长 ${safe.length} 字符]`;
-  }
-  if (safe.length > 512 && /^[a-z0-9+/=_-]{512}/i.test(safe) && safe.length > 16_000) {
-    return `[Base64 内容已省略，原长 ${safe.length} 字符]`;
-  }
-  if (safe.length > 16_000) return `${safe.slice(0, 16_000)}\n[工具文本过长，已省略 ${safe.length - 16_000} 个字符]`;
-  return safe;
-}
-
-function hideSavedImagePaths(value: string, imagePaths: string[] = []): string {
-  let hidden = value;
-  for (const imagePath of imagePaths) {
-    hidden = hidden.split(imagePath).join("[图片已附加]");
-    const escapedPath = imagePath.replace(/\\/g, "\\\\");
-    if (escapedPath !== imagePath) hidden = hidden.split(escapedPath).join("[图片已附加]");
-  }
-  return hidden.replace(/(["']?saved[_-]?path["']?\s*:\s*)(?:"(?:\\.|[^"\\])*"|'[^']*'|[^\s,}\]]+)/gi, '$1"[图片已附加]"');
-}
-
-function extractGeneratedImageAttachments(...values: unknown[]): AttachmentReference[] {
-  const candidates = new Set<string>();
-  const visited = new Set<object>();
-  const addPath = (value: unknown) => {
-    if (typeof value !== "string") return;
-    const imagePath = value.trim();
-    if (/^(?:[a-z]:[\\/]|\\\\|\/)/i.test(imagePath) && /\.(?:png|jpe?g|webp|gif|avif)$/i.test(imagePath)) candidates.add(imagePath);
-  };
-  const inspect = (value: unknown): void => {
-    if (typeof value === "string") {
-      if (!/saved[_-]?path/i.test(value)) return;
-      if (value.length <= 1_000_000) {
-        try { inspect(JSON.parse(value)); } catch { /* Some harnesses wrap the saved path in plain text. */ }
-      }
-      const match = /["']?saved[_-]?path["']?\s*:\s*("(?:\\.|[^"\\])*"|[^\s,}\]]+)/i.exec(value);
-      if (match) {
-        let savedPath = match[1];
-        if (savedPath.startsWith('"')) {
-          try { savedPath = JSON.parse(savedPath) as string; } catch { savedPath = savedPath.slice(1, -1); }
-        }
-        addPath(savedPath);
-      }
-      return;
-    }
-    if (!value || typeof value !== "object" || visited.has(value)) return;
-    visited.add(value);
-    if (Array.isArray(value)) { value.forEach(inspect); return; }
-    for (const [key, nested] of Object.entries(value)) {
-      if (/^saved[_-]?path$/i.test(key)) addPath(nested);
-      else inspect(nested);
-    }
-  };
-  values.forEach(inspect);
-  return [...candidates].map((imagePath) => ({
-    name: imagePath.split(/[\\/]/).filter(Boolean).at(-1) || "generated-image",
-    mimeType: imagePath.match(/\.([^.]+)$/)?.[1]?.toLowerCase() === "jpg" ? "image/jpeg" : `image/${imagePath.match(/\.([^.]+)$/)?.[1]?.toLowerCase() ?? "png"}`,
-    path: imagePath,
-    kind: "image"
-  }));
-}
-
-function toolCallDisplayName(update: Record<string, any>, previous: string | undefined, t: (key: string, values?: Record<string, string | number>) => string): string {
-  const rawInput = update.rawInput && typeof update.rawInput === "object" ? update.rawInput as Record<string, unknown> : {};
-  const nestedTool = update.tool && typeof update.tool === "object" ? update.tool as Record<string, unknown> : {};
-  const nestedCall = update.toolCall && typeof update.toolCall === "object" ? update.toolCall as Record<string, unknown> : {};
-  const metadata = update._meta && typeof update._meta === "object" ? update._meta as Record<string, unknown> : {};
-  const candidates = [
-    update.name,
-    update.toolName,
-    update.tool_name,
-    nestedTool.name,
-    nestedTool.toolName,
-    nestedTool.tool_name,
-    nestedCall.name,
-    nestedCall.toolName,
-    nestedCall.tool_name,
-    metadata.toolName,
-    metadata.tool_name,
-    rawInput.toolName,
-    rawInput.tool_name,
-    rawInput.tool,
-    update.title,
-    rawInput.title,
-    previous
-  ];
-  for (const value of candidates) {
-    if (typeof value !== "string") continue;
-    const clean = value.trim();
-    if (!clean || /^(?:(?:agent\s*)?工具调用|tool(?:\s+call|_call)?|unknown tool|未知工具)$/i.test(clean)) continue;
-    return compactToolOutput(clean, 100).replace(/\s+/g, " ");
-  }
-  const command = typeof rawInput.command === "string" ? rawInput.command : typeof rawInput.cmd === "string" ? rawInput.cmd : undefined;
-  if (command?.trim()) return compactToolOutput(`${t("command")}: ${command.trim()}`, 100).replace(/\s+/g, " ");
-  const action = typeof rawInput.action === "string" ? rawInput.action : undefined;
-  if (action?.trim()) return compactToolOutput(action.trim(), 100).replace(/\s+/g, " ");
-  const kind = typeof update.kind === "string" ? update.kind.trim() : "";
-  if (kind && kind !== "other") {
-    const kindLabels: Record<string, string> = {
-      read: t("toolKindRead"), edit: t("toolKindEdit"), delete: t("toolKindDelete"), move: t("toolKindMove"),
-      search: t("toolKindSearch"), execute: t("toolKindExecute"), fetch: t("toolKindFetch"), switch_mode: t("toolKindMode")
-    };
-    return t("toolKind", { kind: kindLabels[kind.toLowerCase()] ?? kind });
-  }
-  const callId = typeof update.toolCallId === "string" ? update.toolCallId.slice(0, 12) : t("unspecifiedTool");
-  return t("unnamedTool", { id: callId });
 }

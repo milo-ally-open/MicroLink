@@ -1,28 +1,32 @@
 import { app, shell } from "electron";
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type {
-  AcpEvent, AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, AttachmentReference, CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification, PersistedAppData, PromptRequest, ReasoningEffort, RuntimeStatus, StartAttachmentUploadRequest, WorkspaceFileEntry, WorkspaceFilePreview
-} from "../../../shared/types";
-import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities";
+import type { AcpEvent } from "../../../shared/contracts/events";
+import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentRuntimeState, AgentUpdate, ReasoningEffort, RuntimeStatus } from "../../../shared/contracts/agent";
+import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessCapabilityProfile, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot, HarnessVerification } from "../../../shared/contracts/harness";
+import type { AttachmentReference, PromptRequest, StartAttachmentUploadRequest } from "../../../shared/contracts/acp";
+import { capabilityProfileOf } from "../../../shared/agentCapabilities";
+import { ACP_PROTOCOL_LABEL } from "../../../shared/acpProtocol";
 import { PermissionService } from "../PermissionService";
-import { findNodeRuntime, type NodeRuntime } from "../../utils/nodeRuntime";
+import type { NodeRuntime } from "../../utils/nodeRuntime";
 import { diagnosticError } from "../../utils/diagnosticLog";
+import { resolveApplicationWorkingDirectory } from "../../infrastructure/applicationWorkingDirectory";
 import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
-import { resolveHarnessDshHome, resolveUserDshHome } from "./dsh/dshHome";
+import { resolveHarnessDshHome } from "./dsh/dshHome";
+import { resolveCodexHome, resolveDshAccountHome } from "./common/harnessAccountHome";
 import { AcpConnection } from "./common/AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
-import { McpServerService } from "../mcp/McpServerService";
-import { McpQuestionService } from "../mcp/McpQuestionService";
-import type { McpAgentInfo } from "../mcp/types";
+import type { AgentChatMember } from "../../application/ports/AgentChatMember";
+import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../application/communication/AgentCollaborationApplicationService";
+import type { ConversationApplicationService } from "../../application/communication/ConversationApplicationService";
+import type { AgentToolServerPort } from "../../application/ports/AgentToolServerPort";
 import {
-  agentTemplateForHarness, capabilitiesForHarness, defaultHarnessConfigurations, harnessSignature, isAgentId, isCodexReasoningEffort,
-  isHarnessId, isReasoningEffort, normalizeAgentPermission, normalizeHarnessConfiguration, normalizeHarnessList, readSavedSettings, restoreAgentDefinitions,
-  verificationFromReport,
-  type AgentTemplate, type StoredAgent
+  agentTemplateForHarness, readSavedSettings, restoreAgentDefinitions, type HarnessLaunchMigrationBackup
 } from "./common/HarnessRegistry";
+import { capabilitiesForHarness, type AgentTemplate, type StoredAgent } from "../../domain/agent/AgentConfiguration";
+import { defaultHarnessConfigurations, harnessSignature, normalizeHarnessConfiguration, verificationFromReport } from "../../domain/harness/HarnessConfiguration";
 import { probeHarnessConfiguration } from "./common/HarnessProbe";
 import { AttachmentUploads } from "./common/attachmentUploads";
 import { collectExtensionInventory } from "./common/extensionInventory";
@@ -32,55 +36,35 @@ import { resolveWorkspaceFile } from "./common/workspaceFiles";
 import { CodexLoginService } from "./codex/CodexLoginService";
 import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
 import { DeepSeekPatches } from "./dsh/dshPatches";
-import { AppDatabase } from "../AppDatabase";
+import type { AgentSettingsApplicationService } from "../../application/agent/AgentSettingsApplicationService";
+import type { ApplicationDataApplicationService } from "../../application/state/ApplicationDataApplicationService";
+import type { UserQuestionPort } from "../../application/ports/UserQuestionPort";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
-import { FileWorkbenchService, WorkspaceService, type WorkspaceFilePreviewTarget } from "../workspace";
+import { WorkspaceService } from "../workspace";
+import { AcpSessionRuntime } from "./AcpSessionRuntime";
+import type { AcpRuntimePort } from "../../application/ports/AcpRuntimePort";
+import type { HarnessInstallationApplicationService } from "../../application/harness/HarnessInstallationApplicationService";
+import type { ResolvedHarnessLaunch } from "../../application/ports/HarnessInstallationPort";
 
 /** Stored agent settings. Harness name/profile are derived from the Harness registry. */
 type AgentDefinition = StoredAgent;
 
 const SETTINGS_VERSION = 2;
 
-interface RelayMessage {
-  id: string;
-  sourceAgentId: AgentId;
-  message: string;
-  depth: number;
-}
-
-const MAX_RELAY_DEPTH = 4;
-const MAX_QUEUED_MESSAGES_PER_AGENT = 10;
-const MAX_PROMPT_ATTACHMENTS = 12;
 /** How long a test result may be attached to a save without re-testing. */
 const PROBE_RESULT_TTL_MS = 30 * 60 * 1000;
 
-function agentConfigurationSignature(agent: AgentDefinition): string {
-  return JSON.stringify({
-    id: agent.id,
-    harnessId: agent.harnessId,
-    name: agent.name,
-    role: agent.role,
-    description: agent.description,
-    instructions: agent.instructions,
-    avatar: agent.avatar ?? "",
-    isDefault: agent.isDefault,
-    model: agent.model,
-    reasoningEffort: agent.reasoningEffort ?? "",
-    capabilities: agent.capabilities ?? null,
-    permission: agent.permission ?? null
-  });
-}
-
-export class AcpManager {
+export class AcpManager implements AcpRuntimePort {
   readonly workspace: WorkspaceService;
   readonly permissions: PermissionService;
   private readonly runtime: NodeRuntime | null;
+  private readonly installations: HarnessInstallationApplicationService;
   private readonly settingsPath: string;
-  private readonly database: AppDatabase;
+  private readonly agentSettingsStore: AgentSettingsApplicationService;
+  private readonly applicationData: ApplicationDataApplicationService;
   private readonly codexHomePath: string;
   private readonly codexTempPath: string;
   private readonly appRoot: string;
-  private readonly adapterRoot: string;
   private readonly deepseekPatches: DeepSeekPatches;
   private readonly defaultDshHomePath: string;
   private readonly harnesses = new Map<HarnessId, HarnessConfiguration>();
@@ -91,33 +75,35 @@ export class AcpManager {
   private readonly uploads: AttachmentUploads;
   private readonly deepSeekLogin: DeepSeekLoginService;
   private readonly codexLogin: CodexLoginService;
-  private readonly sessions = new Map<string, AcpConnection>();
-  private readonly roomWorkspaceKeys = new Map<string, string>();
-  private readonly roomWorkspaces = new Map<string, WorkspaceService>();
-  private readonly roomUserNames = new Map<string, string>();
-  private readonly roomParticipants = new Map<string, Set<AgentId>>();
-  private readonly relayQueues = new Map<string, RelayMessage[]>();
-  private readonly relayWorkers = new Set<string>();
-  private readonly relayDepths = new Map<string, number>();
-  private readonly communication: McpServerService;
-  private readonly questions: McpQuestionService;
+  private readonly sessionRuntime: AcpSessionRuntime;
+  private readonly collaboration: AgentCollaborationApplicationService;
+  private readonly conversations: ConversationApplicationService;
+  private readonly communication: AgentToolServerPort;
+  private readonly questions: UserQuestionPort;
   private readonly authentication = new AgentAuthenticationManager();
   private readonly usage: HarnessUsageService;
-  private readonly fileWorkbench: FileWorkbenchService;
 
   constructor(
     private readonly userDataPath: string,
-    private readonly emit: (event: AcpEvent) => void
+    private readonly emit: (event: AcpEvent) => void,
+    dependencies: {
+      agentSettings: AgentSettingsApplicationService;
+      applicationData: ApplicationDataApplicationService;
+      collaboration: AgentCollaborationApplicationService;
+      conversations: ConversationApplicationService;
+      communication: AgentToolServerPort;
+      questions: UserQuestionPort;
+      runtime: NodeRuntime | null;
+      installations: HarnessInstallationApplicationService;
+    }
   ) {
-    this.appRoot = app.getAppPath();
-    this.adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : this.appRoot;
+    this.appRoot = resolveApplicationWorkingDirectory(app.isPackaged ? process.resourcesPath : app.getAppPath());
     this.settingsPath = path.join(userDataPath, "settings.json");
-    this.database = new AppDatabase(userDataPath);
-    this.fileWorkbench = new FileWorkbenchService((workspaceId) => {
-      const workspace = this.database.loadAppData()?.workspaces.find((value) => (value as { id?: unknown })?.id === workspaceId) as { folders?: unknown } | undefined;
-      return Array.isArray(workspace?.folders) ? workspace.folders.map((folder) => typeof folder === "string" ? folder : "") : null;
-    });
-    this.codexHomePath = path.join(userDataPath, "codex-home");
+    this.agentSettingsStore = dependencies.agentSettings;
+    this.applicationData = dependencies.applicationData;
+    this.collaboration = dependencies.collaboration;
+    this.conversations = dependencies.conversations;
+    this.codexHomePath = resolveCodexHome(undefined, userDataPath).path;
     this.codexTempPath = path.join(userDataPath, "codex-temp");
     this.deepseekPatches = new DeepSeekPatches({
       userDataPath,
@@ -128,24 +114,42 @@ export class AcpManager {
         ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
         : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-agent-capability-policy.mjs")
     });
-    this.defaultDshHomePath = path.join(userDataPath, "dsh-home");
-    this.runtime = findNodeRuntime();
+    this.defaultDshHomePath = resolveHarnessDshHome(undefined, userDataPath);
+    this.runtime = dependencies.runtime;
     this.usage = new HarnessUsageService({
       userDataPath,
       runtime: this.runtime,
-      adapterRoot: this.adapterRoot,
       codexHomePath: this.codexHomePath,
       codexTempPath: this.codexTempPath,
-      appRoot: this.appRoot
+      appRoot: this.appRoot,
+      searchDirectories: () => this.harnessSearchPaths(),
+      environmentFor: (harness) => this.harnessEnvironment(harness)
     });
     const initialWorkspace = app.isPackaged ? app.getPath("documents") : this.appRoot;
     this.workspace = new WorkspaceService(initialWorkspace);
     this.permissions = new PermissionService(emit);
-    this.questions = new McpQuestionService(emit);
-    this.communication = new McpServerService({
-      listAgents: (roomId, sourceAgentId) => this.listCommunicationAgents(roomId, sourceAgentId),
-      sendMessage: (roomId, sourceAgentId, targetAgentId, message) => this.queueAgentMessage(roomId, sourceAgentId, targetAgentId, message)
-    }, this.questions);
+    this.questions = dependencies.questions;
+    this.installations = dependencies.installations;
+    this.communication = dependencies.communication;
+    this.sessionRuntime = new AcpSessionRuntime((agent, roomId, context) => {
+      const definition = this.agentSettings.get(agent.id);
+      if (!definition) throw new Error("The selected Agent is no longer configured.");
+      const { launch, environment } = this.launchFor(definition, { roomId, workspace: context.workspace });
+      return new AcpConnection(
+        agent,
+        roomId,
+        launch,
+        context.workspace,
+        this.permissions,
+        this.communication,
+        emit,
+        environment,
+        (url) => shell.openExternal(url),
+        context.workspaceId,
+        context.language,
+        context.workspaceAssociations
+      );
+    }, emit, (roomId) => this.permissions.cancelRoom(roomId), (agentId) => this.permissions.cancelAgent(agentId));
     this.images = new ImagePreviews({
       generatedImagesRoot: path.join(this.codexHomePath, "generated_images"),
       workspaceRoots: () => this.workspaceRoots()
@@ -153,25 +157,25 @@ export class AcpManager {
     this.uploads = new AttachmentUploads();
     const loginOptions = {
       appRoot: this.appRoot,
+      userDataPath,
       fallbackCwd: () => this.workspace.path,
       environment: (harness: HarnessConfiguration) => this.harnessEnvironment(harness),
       searchDirectories: this.harnessSearchPaths(),
       nodeRuntimePath: this.runtime?.path ?? null
     };
     this.deepSeekLogin = new DeepSeekLoginService({ ...loginOptions, userDataPath });
-    this.codexLogin = new CodexLoginService({ ...loginOptions, adapterRoot: this.adapterRoot, codexHomePath: this.codexHomePath });
+    this.codexLogin = new CodexLoginService({ ...loginOptions, codexHomePath: this.codexHomePath });
     for (const harness of defaultHarnessConfigurations()) this.harnesses.set(harness.id, harness);
     for (const agent of this.defaultAgents()) this.agentSettings.set(agent.id, agent);
   }
 
   async initialize(): Promise<void> {
     await mkdir(this.userDataPath, { recursive: true });
-    await mkdir(this.codexHomePath, { recursive: true });
     await mkdir(this.codexTempPath, { recursive: true });
 
     let savedSettings: unknown = null;
     let savedWorkspace = "";
-    const databaseSettings = this.database.loadAgentSettings();
+    const databaseSettings = this.agentSettingsStore.load();
     if (databaseSettings.initialized) {
       savedSettings = databaseSettings.settings;
       savedWorkspace = databaseSettings.workspacePath;
@@ -188,15 +192,25 @@ export class AcpManager {
       await this.workspace.setPath(savedWorkspace).catch(() => undefined);
     }
 
-    const { harnesses, legacyAgents } = readSavedSettings(savedSettings);
+    const saved = readSavedSettings(savedSettings);
+    let harnesses = saved.harnesses;
+    if (saved.migrations.length && !await this.preserveHarnessMigrationBackup(saved.migrations)) {
+      const previousById = new Map(saved.migrations.map((migration) => [migration.id, migration.previousConfiguration]));
+      harnesses = harnesses.map((harness) => previousById.get(harness.id) ?? harness);
+    }
     this.harnesses.clear();
     for (const harness of harnesses) this.harnesses.set(harness.id, harness);
 
-    if (legacyAgents) {
-      this.agentSettings.clear();
-      this.restoreAgents(legacyAgents);
+    try {
+      await this.installations.refresh([...this.harnesses.values()]);
+    } catch (error) {
+      console.warn("Could not finish local Harness discovery:", diagnosticError(error));
     }
-    await this.prepareDeepSeekHome();
+
+    if (saved.legacyAgents) {
+      this.agentSettings.clear();
+      this.restoreAgents(saved.legacyAgents);
+    }
     await this.saveSettings();
     await this.deepseekPatches.writeAll(this.agentSettings.values(), (id: HarnessId) => this.harnesses.get(id));
   }
@@ -206,53 +220,14 @@ export class AcpManager {
     return [...this.harnesses.values()].find((harness) => capabilityProfileOf(harness.capabilityProfile) === "deepseek");
   }
 
-  /**
-   * Keeps MicroLink's dsh state inside its own data directory, mirroring
-   * CODEX_HOME. The user's account token is copied once because dsh has no
-   * interactive login in this version, and the harness rewrites the file
-   * atomically, so linking to the original would fail on the next write.
-   */
-  private async prepareDeepSeekHome(): Promise<void> {
-    const harness = this.deepseekHarness();
-    if (!harness) return;
-    const dshHome = resolveHarnessDshHome(harness, this.userDataPath);
-    try {
-      await mkdir(dshHome, { recursive: true });
-    } catch (error) {
-      console.warn("Could not create the DeepSeek Harness data directory:", diagnosticError(error));
-      return;
-    }
-    if (dshHome !== this.defaultDshHomePath) return;
-    const target = path.join(dshHome, ".credentials.yaml");
-    if (existsSync(target)) return;
-    const source = path.join(resolveUserDshHome(), ".credentials.yaml");
-    if (!existsSync(source)) {
-      console.info("DeepSeek Harness has no account credentials to import; the user has to sign in with the Harness once.");
-      return;
-    }
-    try {
-      await copyFile(source, target);
-      console.info("Imported DeepSeek Harness credentials into the MicroLink data directory.");
-    } catch (error) {
-      console.warn("Could not import DeepSeek Harness credentials:", diagnosticError(error));
-    }
+  private codexHarness(): HarnessConfiguration | undefined {
+    return [...this.harnesses.values()].find((harness) => capabilityProfileOf(harness.capabilityProfile) === "codex");
   }
 
   private restoreAgents(entries: unknown[]): void {
     for (const agent of restoreAgentDefinitions(entries, [...this.harnesses.values()], this.defaultTemplates())) {
       this.agentSettings.set(agent.id, agent);
     }
-  }
-
-  loadAppData(): PersistedAppData | null {
-    return this.database.loadAppData();
-  }
-
-  saveAppData(data: PersistedAppData): void {
-    if (!data || !Array.isArray(data.workspaces) || !Array.isArray(data.conversations) || !data.userProfile || typeof data.userProfile.name !== "string" || typeof data.userProfile.avatar !== "string") {
-      throw new Error("应用数据格式无效，未保存。");
-    }
-    this.database.saveAppData(data);
   }
 
   private defaultTemplates(): AgentTemplate[] {
@@ -273,7 +248,6 @@ export class AcpManager {
 
   private harnessSearchPaths(): string[] {
     return harnessSearchDirectories([
-      path.join(this.appRoot, "node_modules", ".bin"),
       ...(this.runtime ? [path.dirname(this.runtime.path)] : [])
     ]);
   }
@@ -290,7 +264,7 @@ export class AcpManager {
     if (harness.cwd && !existsSync(harness.cwd)) {
       return { launch: null, executablePath: null, harness, error: `Harness「${harness.name}」的工作目录不存在：${harness.cwd}` };
     }
-    if (/^node(?:\.exe)?$/i.test(harness.command.trim())) {
+    if (harness.launchMode === "manual" && /^node(?:\.exe)?$/i.test(harness.command.trim())) {
       const entry = harness.args[0];
       if (!entry) {
         return { launch: null, executablePath: null, harness, error: `Harness「${harness.name}」以 node 启动，但没有提供入口脚本参数。` };
@@ -299,8 +273,29 @@ export class AcpManager {
         return { launch: null, executablePath: null, harness, error: `Harness「${harness.name}」的入口脚本不存在：${entry}` };
       }
     }
+    const effectiveHarness = { ...harness, args: this.deepseekPatches.effectiveArgs(agent, harness, session) };
+    if (harness.launchMode === "auto") {
+      const resolved = this.installations.resolveCached(effectiveHarness);
+      if (!resolved.launch) {
+        return {
+          launch: null,
+          executablePath: null,
+          harness,
+          error: resolved.installation?.detail || `The local ${harness.name} installation has not been found.`
+        };
+      }
+      const launch: LaunchCommand = {
+        command: resolved.launch.command,
+        args: [...resolved.launch.args],
+        ...(resolved.launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+        ...(resolved.launch.env ? { env: { ...resolved.launch.env } } : {})
+      };
+      if (harness.cwd) launch.cwd = harness.cwd;
+      return { launch, executablePath: resolved.launch.executablePath, error: "", harness };
+    }
+
     const resolution = buildLaunchCommand(
-      { ...harness, args: this.deepseekPatches.effectiveArgs(agent, harness, session) },
+      effectiveHarness,
       {
         searchDirectories: this.harnessSearchPaths(),
         baseDirectory: harness.cwd || this.appRoot,
@@ -324,7 +319,25 @@ export class AcpManager {
   }
 
   getHarnesses(): HarnessConfiguration[] {
-    return [...this.harnesses.values()].map((harness) => ({ ...harness, args: [...harness.args], env: { ...harness.env } }));
+    return [...this.harnesses.values()].map((harness) => {
+      const installation = this.installations.get(harness.id);
+      return {
+        ...harness,
+        args: [...harness.args],
+        env: { ...harness.env },
+        ...(installation ? { installation } : {})
+      };
+    });
+  }
+
+  async refreshHarnessInstallations(requested?: HarnessConfiguration[]): Promise<HarnessConfiguration[]> {
+    const targets = requested?.length
+      ? requested.map(normalizeHarnessConfiguration).filter((value): value is HarnessConfiguration => Boolean(value))
+      : [...this.harnesses.values()];
+    if (requested && targets.length !== requested.length) throw new Error("Invalid Harness discovery request.");
+    await this.installations.refresh(targets);
+    if (!requested) return this.getHarnesses();
+    return targets.map((harness) => ({ ...harness, installation: this.installations.get(harness.id) }));
   }
 
   getAgents(): AgentConfiguration[] {
@@ -334,8 +347,7 @@ export class AcpManager {
   getStatus(): RuntimeStatus {
     const live = {} as Record<string, AgentRuntimeState>;
     for (const agent of this.agentSettings.values()) {
-      const sessions = [...this.sessions.values()]
-        .filter((session) => session.agentId === agent.id)
+      const sessions = this.sessionRuntime.sessionsForAgent(agent.id)
         .map((session) => ({ roomId: session.roomId, status: session.status }));
       const state = sessions.some((session) => session.status === "busy")
         ? "busy"
@@ -347,7 +359,7 @@ export class AcpManager {
       live[agent.id] = { id: agent.id, state, sessions };
     }
     return {
-      protocol: "ACP v1",
+      protocol: ACP_PROTOCOL_LABEL,
       workspace: this.workspace.path,
       nodeVersion: this.runtime?.version ?? null,
       harnesses: this.getHarnesses(),
@@ -365,7 +377,7 @@ export class AcpManager {
     if (profile !== "codex" && profile !== "deepseek") {
       return { harnessId, status: "notSupported", checkedAt: Date.now() };
     }
-    const snapshot = await this.usage.read(profile);
+    const snapshot = await this.usage.read(harness);
     return { ...snapshot, harnessId };
   }
 
@@ -380,114 +392,36 @@ export class AcpManager {
   async getExtensionInventory(): Promise<ExtensionInventory> {
     return collectExtensionInventory({
       harnesses: this.getHarnesses(),
-      codexHomePath: this.codexHomePath,
+      codexHomePath: resolveCodexHome(this.codexHarness(), this.userDataPath).path,
       deepseekHome: () => {
         const harness = this.deepseekHarness();
-        return harness ? resolveHarnessDshHome(harness, this.userDataPath) : resolveUserDshHome();
+        return resolveHarnessDshHome(harness, this.userDataPath);
       }
     });
   }
 
   async configureAgents(updates: AgentUpdate[]): Promise<AgentConfiguration[]> {
-    const templates = this.defaultTemplates();
-    if (!Array.isArray(updates) || updates.length > 32) throw new Error("Agent 数量须在 0 到 32 个之间。");
-    if (new Set(updates.map((update) => update.id)).size !== updates.length) throw new Error("Agent ID 不能重复。");
-    if (updates.filter((update) => update.isDefault).length > 1) throw new Error("只能设置一个默认 Agent。");
-    for (const update of updates) {
-      if (!isAgentId(update.id) || !isHarnessId(update.harnessId)) throw new Error("Agent ID 或 Harness 关联无效。");
-      const harness = this.harnesses.get(update.harnessId);
-      if (!harness) throw new Error("Agent 关联的 Harness 配置不存在，请先保存 Harness 配置。");
-      const profile = capabilityProfileOf(harness.capabilityProfile);
-      if (typeof update.name !== "string" || !update.name.trim() || update.name.length > 60 || typeof update.role !== "string" || !update.role.trim() || update.role.length > 100 || typeof update.description !== "string" || update.description.length > 1000) throw new Error("Agent 名称、角色或简介格式无效。");
-      if (update.instructions !== undefined && (typeof update.instructions !== "string" || update.instructions.length > 20000)) {
-        throw new Error("Agent 提示词必须是文本，最多 20000 个字符。");
-      }
-      if (update.avatar !== undefined && (typeof update.avatar !== "string" || update.avatar.length > 1_500_000 || (update.avatar && !/^data:image\/(?:png|jpeg|webp|gif);base64,/.test(update.avatar)))) throw new Error("Agent 头像格式无效或超过大小限制。");
-      if (typeof update.model !== "string" || update.model.length > 180 || /[\r\n\0]/.test(update.model)) {
-        throw new Error("底层模型 ID 必须是单行文本，最多 180 个字符。");
-      }
-      if (update.reasoningEffort !== undefined && (!isReasoningEffort(update.reasoningEffort) || (profile === "codex" && !isCodexReasoningEffort(update.reasoningEffort)))) throw new Error("推理档位无效。");
-      if (update.permission !== undefined) {
-        const permission = update.permission;
-        if (!permission || !["read-only", "workspace-write", "danger-full-access"].includes(permission.mode) || (permission.codexMode !== undefined && !["ask", "auto", "full"].includes(permission.codexMode))) throw new Error("Agent 权限模式无效。");
-        if (!Array.isArray(permission.readOnlyFolders) || permission.readOnlyFolders.length > 32 ||
-          permission.readOnlyFolders.some((folder) => typeof folder !== "string" || !folder.trim() || folder.length > 4096)) {
-          throw new Error("Agent 只读目录配置无效。");
-        }
-      }
-      if (update.capabilities !== undefined) {
-        const allowed = AGENT_CAPABILITY_OPTIONS[profile];
-        if (!update.capabilities || !["preset", "custom"].includes(update.capabilities.mode)) throw new Error("Agent 能力配置无效。");
-        for (const category of ["tools", "mcpServers", "skills", "plugins"] as const) {
-          const values = update.capabilities[category];
-          const validIds = new Set(allowed[category].map(({ id }) => id));
-          if (!Array.isArray(values) || values.length > 300 || values.some((id) => typeof id !== "string" || !validIds.has(id))) {
-            throw new Error(`Agent ${category} 配置包含不支持的选项。`);
-          }
-        }
-        const mcpTools = update.capabilities.mcpTools;
-        if (!mcpTools || typeof mcpTools !== "object" || Array.isArray(mcpTools)) throw new Error("Agent MCP 工具配置无效。");
-        for (const [serverId, values] of Object.entries(mcpTools)) {
-          const server = allowed.mcpServers.find(({ id }) => id === serverId);
-          const validToolIds = new Set(server?.tools?.map(({ id }) => id) ?? []);
-          if (!server || !Array.isArray(values) || values.length > 300 || values.some((id) => typeof id !== "string" || !validToolIds.has(id))) {
-            throw new Error(`Agent MCP 服务器 ${serverId} 的工具配置包含不支持的选项。`);
-          }
-        }
-      }
-    }
-    const nextSettings = new Map<AgentId, AgentDefinition>();
-    for (const update of updates) {
-      const old = this.agentSettings.get(update.id);
-      const harness = this.harnesses.get(update.harnessId)!;
-      const base = templates.find((agent) => agent.id === update.id) ?? agentTemplateForHarness(harness);
-      nextSettings.set(update.id, {
-        id: update.id,
-        harnessId: update.harnessId,
-        name: update.name.trim(),
-        role: update.role.trim(),
-        description: update.description,
-        instructions: update.instructions ?? old?.instructions ?? base.instructions,
-        avatar: update.avatar ?? old?.avatar ?? "",
-        isDefault: Boolean(update.isDefault),
-        model: update.model.trim(),
-        reasoningEffort: update.reasoningEffort ?? old?.reasoningEffort ?? base.reasoningEffort ?? "",
-        capabilities: capabilitiesForHarness(update.capabilities ?? old?.capabilities, harness),
-        permission: normalizeAgentPermission(update.permission ?? old?.permission)
-      });
-    }
-    for (const [id, current] of this.agentSettings) {
-      const next = nextSettings.get(id);
-      if (!next || agentConfigurationSignature(current) !== agentConfigurationSignature(next)) this.disposeAgentSessions(id);
-    }
+    const prepared = this.agentSettingsStore.prepareConfiguration({
+      updates,
+      currentAgents: [...this.agentSettings.values()],
+      harnesses: [...this.harnesses.values()],
+      templates: this.defaultTemplates()
+    });
+    for (const id of prepared.changedAgentIds) this.sessionRuntime.disposeAgent(id);
     this.agentSettings.clear();
-    for (const [id, agent] of nextSettings) this.agentSettings.set(id, agent);
+    for (const agent of prepared.agents) this.agentSettings.set(agent.id, agent);
     await this.deepseekPatches.writeAll(this.agentSettings.values(), (id: HarnessId) => this.harnesses.get(id));
     await this.saveSettings();
     return this.getAgents();
   }
-
   async configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]> {
-    if (!Array.isArray(harnesses) || harnesses.length !== 2) throw new Error("Both Codex and DeepSeek connection configurations are required.");
-    const normalized = normalizeHarnessList(harnesses).map((harness) => {
-      // Verification is owned by the main process; a renderer copy is ignored.
-      const { verification: _untrusted, ...rest } = harness;
-      const verification = this.verificationFor(rest);
-      return verification ? { ...rest, verification } : rest;
+    const prepared = this.agentSettingsStore.prepareHarnessConfiguration({
+      harnesses,
+      currentHarnesses: [...this.harnesses.values()],
+      agents: [...this.agentSettings.values()],
+      verificationFor: (harness) => this.verificationFor(harness)
     });
-    if (normalized.length !== harnesses.length) throw new Error("Harness 配置格式无效，或存在重复的 ID。");
-    const ids = new Set(normalized.map((harness) => harness.id));
-    if (!ids.has("codex") || !ids.has("deepseek")) throw new Error("Only Codex and DeepSeek connections are supported.");
-    for (const agent of this.agentSettings.values()) {
-      if (!ids.has(agent.harnessId)) throw new Error(`Harness 仍被 Agent「${agent.name}」使用。请先删除或迁移该 Agent。`);
-    }
-
-    const changed = new Set<HarnessId>();
-    for (const harness of normalized) {
-      const previous = this.harnesses.get(harness.id);
-      if (!previous || JSON.stringify(previous) !== JSON.stringify(harness)) changed.add(harness.id);
-    }
-    for (const id of this.harnesses.keys()) if (!ids.has(id)) changed.add(id);
+    const changed = new Set(prepared.changedHarnessIds);
     // A running sign-in page belongs to the launch configuration it started with.
     for (const id of changed) {
       this.deepSeekLogin.cancel(id);
@@ -495,12 +429,12 @@ export class AcpManager {
     }
 
     this.harnesses.clear();
-    for (const harness of normalized) this.harnesses.set(harness.id, harness);
+    for (const harness of prepared.harnesses) this.harnesses.set(harness.id, harness);
     for (const agent of this.agentSettings.values()) {
       const harness = this.harnesses.get(agent.harnessId);
       if (!harness) continue;
       agent.capabilities = capabilitiesForHarness(agent.capabilities, harness);
-      if (changed.has(agent.harnessId)) this.disposeAgentSessions(agent.id);
+      if (changed.has(agent.harnessId)) this.sessionRuntime.disposeAgent(agent.id);
     }
     await this.deepseekPatches.writeAll(this.agentSettings.values(), (id: HarnessId) => this.harnesses.get(id));
     await this.saveSettings();
@@ -516,15 +450,45 @@ export class AcpManager {
   async testHarnessConfiguration(value: HarnessConfiguration): Promise<HarnessProbeReport> {
     const harness = normalizeHarnessConfiguration(value);
     if (!harness) throw new Error("Harness 配置格式无效。");
+    const effectiveHarness = { ...harness, args: this.deepseekPatches.effectiveArgs(this.definitionFromTemplate(agentTemplateForHarness(harness)), harness) };
+    let launchOverride: LaunchCommand | undefined;
+    let reportExecutable: string | undefined;
+    let resolvedLaunch: ResolvedHarnessLaunch | undefined;
+    if (harness.launchMode === "auto") {
+      const resolved = await this.installations.resolve(effectiveHarness);
+      if (!resolved.launch) {
+        return {
+          ok: false,
+          checkedAt: Date.now(),
+          durationMs: 0,
+          error: {
+            code: resolved.installation.state === "bridgeMissing" ? "missing-bridge" : resolved.installation.state === "unsupported" ? "unsupported-version" : "missing-harness",
+            message: resolved.installation.detail || `The local ${harness.name} installation is not available.`,
+            nextStep: `Install ${harness.name} or select its executable in manual connection mode.`
+          }
+        };
+      }
+      resolvedLaunch = resolved.launch;
+      reportExecutable = resolved.installation.executablePath;
+      launchOverride = {
+        command: resolved.launch.command,
+        args: [...resolved.launch.args],
+        ...(resolved.launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+        ...(resolved.launch.env ? { env: { ...resolved.launch.env } } : {})
+      };
+    } else {
+      resolvedLaunch = undefined;
+    }
     const report = await probeHarnessConfiguration({
-      harness,
+      harness: effectiveHarness,
+      ...(launchOverride ? { launchOverride, reportExecutable } : {}),
       workspace: this.workspace.path,
       searchDirectories: this.harnessSearchPaths(),
       nodeRuntimePath: this.runtime?.path ?? null,
       environment: this.harnessEnvironment(harness)
     });
-    const signature = harnessSignature(harness);
-    const verification = verificationFromReport(report);
+    const signature = this.harnessSignatureFor(harness, resolvedLaunch);
+    const verification = verificationFromReport(report, signature);
     this.probeResults.set(signature, { verification, at: Date.now() });
     if (this.probeResults.size > 32) {
       const oldest = [...this.probeResults.entries()].sort((left, right) => left[1].at - right[1].at)[0];
@@ -532,7 +496,7 @@ export class AcpManager {
     }
     // Only an existing, identical saved configuration may be marked as tested.
     const saved = this.harnesses.get(harness.id);
-    if (saved && harnessSignature(saved) === signature) {
+    if (saved && this.harnessSignatureFor(saved) === signature) {
       this.harnesses.set(harness.id, { ...saved, verification });
       await this.saveSettings();
     }
@@ -540,27 +504,38 @@ export class AcpManager {
   }
 
   private verificationFor(harness: HarnessConfiguration): HarnessVerification | undefined {
-    const signature = harnessSignature(harness);
+    const signature = this.harnessSignatureFor(harness);
     const cached = this.probeResults.get(signature);
     if (cached && Date.now() - cached.at <= PROBE_RESULT_TTL_MS) return cached.verification;
     const previous = this.harnesses.get(harness.id);
-    if (previous && previous.verification && harnessSignature(previous) === signature) return previous.verification;
+    if (previous && previous.verification && this.harnessSignatureFor(previous) === signature) return previous.verification;
     return undefined;
+  }
+
+  private harnessSignatureFor(harness: HarnessConfiguration, resolved?: ResolvedHarnessLaunch): string {
+    const automatic = harness.launchMode === "auto" ? this.installations.resolveCached(harness) : null;
+    const launch = resolved ?? automatic?.launch;
+    const installation = automatic?.installation ?? this.installations.get(harness.id);
+    return harnessSignature(harness, launch ? {
+      command: launch.command,
+      args: harness.args,
+      executablePath: installation?.executablePath ?? launch.executablePath,
+      version: installation?.version ?? launch.version
+    } : undefined);
   }
 
   async listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog> {
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
     const requestedModel = modelOverride?.trim();
-    const current = [...this.sessions.values()].find((session) => session.agentId === agentId &&
-      (session.status === "online" || session.status === "busy" || session.status === "connecting"));
+    const current = this.sessionRuntime.currentForAgent(agentId);
     if (current && (requestedModel === undefined || requestedModel === agent.model)) {
       await current.start();
       return current.getModelCatalog();
     }
     const { launch, environment } = this.launchFor(agent);
 
-    const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
+    const workspace = this.sessionRuntime.latestWorkspace(this.workspace);
     const probeAgent = requestedModel === undefined ? agent : { ...agent, model: requestedModel };
     const probe = new AcpConnection(
       probeAgent,
@@ -570,7 +545,8 @@ export class AcpManager {
       this.permissions,
       this.communication,
       () => undefined,
-      requestedModel === undefined ? environment : this.agentEnvironment(probeAgent)
+      requestedModel === undefined ? environment : this.agentEnvironment(probeAgent),
+      (url) => shell.openExternal(url)
     );
     try {
       await probe.start();
@@ -584,14 +560,13 @@ export class AcpManager {
   async getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport> {
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
-    const current = [...this.sessions.values()].find((session) => session.agentId === agentId &&
-      (session.status === "online" || session.status === "busy" || session.status === "connecting"));
+    const current = this.sessionRuntime.currentForAgent(agentId);
     if (current) {
       await current.start();
       return current.getCapabilities();
     }
     const { launch, environment } = this.launchFor(agent);
-    const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
+    const workspace = this.sessionRuntime.latestWorkspace(this.workspace);
     const probe = new AcpConnection(
       agent,
       "capabilities-" + randomUUID(),
@@ -600,7 +575,8 @@ export class AcpManager {
       this.permissions,
       this.communication,
       () => undefined,
-      environment
+      environment,
+      (url) => shell.openExternal(url)
     );
     try {
       await probe.start();
@@ -649,7 +625,7 @@ export class AcpManager {
   }
 
   private createAuthenticationConnection(agent: AgentConfiguration, launch: LaunchCommand, environment: NodeJS.ProcessEnv, harnessId?: HarnessId): AcpConnection {
-    const workspace = [...this.roomWorkspaces.values()].pop() ?? this.workspace;
+    const workspace = this.sessionRuntime.latestWorkspace(this.workspace);
     return new AcpConnection(
       agent,
       "auth-" + randomUUID(),
@@ -661,7 +637,8 @@ export class AcpManager {
         // The renderer shows the sign-in URL under the Harness that owns it.
         if (event.type === "auth_url") this.emit(harnessId ? { ...event, harnessId } : event);
       },
-      environment
+      environment,
+      (url) => shell.openExternal(url)
     );
   }
 
@@ -672,7 +649,17 @@ export class AcpManager {
    */
   async startDeepSeekLogin(harnessId: HarnessId): Promise<DeepSeekLoginStartResult> {
     const harness = this.requireProfile(harnessId, "deepseek", "只有 DeepSeek Harness 使用 DeepSeek 登录。");
-    return this.deepSeekLogin.start(harness);
+    if (harness.launchMode !== "auto") return this.deepSeekLogin.start(harness);
+    const resolved = this.installations.resolveCached(harness);
+    if (!resolved.launch || !resolved.installation?.executablePath) {
+      throw new Error(resolved.installation?.detail || "DeepSeek Harness was not found on this device.");
+    }
+    return this.deepSeekLogin.start({
+      ...harness,
+      launchMode: "manual",
+      command: resolved.installation.executablePath,
+      args: this.deepseekPatches.effectiveArgs(this.definitionFromTemplate(agentTemplateForHarness(harness)), harness)
+    });
   }
 
   getDeepSeekLoginState(harnessId: HarnessId): DeepSeekLoginState {
@@ -745,64 +732,11 @@ export class AcpManager {
     if (error) throw new Error(error);
   }
 
-  listWorkspaceDirectory(workspaceId: string, folderIndex: number, relativePath = ""): Promise<WorkspaceFileEntry[]> {
-    return this.fileWorkbench.listDirectory(workspaceId, folderIndex, relativePath);
-  }
-
-  watchWorkspaceFiles(workspaceId: string, subscriptionId: string, targets: import("../../../shared/types").WorkspaceWatchTarget[], listener: Parameters<FileWorkbenchService["watchWorkspace"]>[3]) {
-    return this.fileWorkbench.watchWorkspace(workspaceId, subscriptionId, targets, listener);
-  }
-
-  createWorkspaceTextFile(workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string): Promise<WorkspaceFileEntry> {
-    return this.fileWorkbench.createTextFile(workspaceId, folderIndex, relativeDirectory, fileName);
-  }
-
-  readWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ content: string; modifiedAt: number; revision: string }> {
-    return this.fileWorkbench.readTextFile(workspaceId, folderIndex, relativePath);
-  }
-
-  writeWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal = false): Promise<{ modifiedAt: number; revision: string }> {
-    return this.fileWorkbench.writeTextFile(workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal);
-  }
-
-  previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview> {
-    return this.fileWorkbench.previewFile(workspaceId, folderIndex, relativePath);
-  }
-
-  listWorkspaceNotebookKernels() {
-    return this.fileWorkbench.listNotebookKernels();
-  }
-
-  importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) {
-    return this.fileWorkbench.importMarkdownImage(workspaceId, folderIndex, markdownPath, fileName, content);
-  }
-
-  async previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null> {
-    const imageFile = await this.fileWorkbench.resolveMarkdownImage(workspaceId, folderIndex, markdownPath, imageSource);
-    return imageFile ? this.images.workspaceToken(imageFile) : null;
-  }
-
-  async openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void> {
-    const file = await this.fileWorkbench.resolveFileForOpen(workspaceId, folderIndex, relativePath);
-    const error = await shell.openPath(file);
-    if (error) throw new Error(error);
-  }
-
-  resolveFilePreview(token: string): Promise<WorkspaceFilePreviewTarget | null> {
-    return this.fileWorkbench.resolvePreviewToken(token);
-  }
-
   /** Every folder registered by any workspace, not just the active one. */
   private workspaceRoots(): string[] {
     const roots = new Set<string>(this.workspace.paths);
-    try {
-      const data = this.database.loadAppData();
-      for (const workspace of data?.workspaces ?? []) {
-        const folders = (workspace as { folders?: unknown })?.folders;
-        if (!Array.isArray(folders)) continue;
-        for (const folder of folders) if (typeof folder === "string" && folder) roots.add(folder);
-      }
-    } catch { /* an unreadable database falls back to the active workspace */ }
+    try { for (const folder of this.applicationData.getWorkspaceRoots()) roots.add(folder); }
+    catch { /* an unreadable database falls back to the active workspace */ }
     return [...roots];
   }
 
@@ -820,18 +754,30 @@ export class AcpManager {
   }
 
   async prompt(request: PromptRequest): Promise<{ accepted: true }> {
-    const roomId = request.roomId;
-    const agentIds = [...new Set(request.agentIds)];
-    const text = typeof request.text === "string" ? request.text.trim() : "";
-    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId) || !text || text.length > 1_000_000 || !agentIds.length) {
-      throw new Error("需要有效的会话 ID、消息内容和至少一个 Agent。");
-    }
-    const attachments = Array.isArray(request.attachments) ? request.attachments : [];
-    if (attachments.length > MAX_PROMPT_ATTACHMENTS) throw new Error(`每条消息最多附加 ${MAX_PROMPT_ATTACHMENTS} 个文件。`);
-    if (!Array.isArray(request.workspaceFolders)) throw new Error("请选择工作空间文件夹后再发送消息。");
-    const userName = typeof request.userName === "string" ? request.userName.trim().replace(/[\r\n]+/g, " ").slice(0, 60) || "本机用户" : "本机用户";
-    const sessionWorkspace = new WorkspaceService(request.workspaceFolders);
-    await sessionWorkspace.setPaths(request.workspaceFolders);
+    return this.conversations.dispatch(request, this.getAgents(), this.collaboration, {
+      prepareWorkspace: (turn, attachments) => this.prepareConversationWorkspace(turn, attachments),
+      ensureSession: async (turn, agentId) => {
+        const agent = this.getAgents().find((candidate) => candidate.id === agentId);
+        if (!agent) throw new Error("The selected Agent is no longer configured.");
+        return this.sessionRuntime.ensureSession(turn.roomId, agentId, agent);
+      },
+      flushCollaboration: (roomId, agentId) => this.collaboration.flush(roomId, agentId)
+    });
+  }
+
+  private async prepareConversationWorkspace(turn: ReturnType<ConversationApplicationService["prepare"]>, attachments: AttachmentReference[]): Promise<void> {
+    const { roomId, workspaceId, workspaceFolders, language } = turn;
+    const savedAssociations = this.applicationData.getWorkspaceFolderAssociations(workspaceId);
+    const workspaceAssociations = savedAssociations
+      ?? workspaceFolders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }));
+    // Persisted workspace associations are authoritative. The request's local
+    // folder projection may lag behind when only remote roots were changed.
+    const localFolders = savedAssociations
+      ? workspaceAssociations.filter((folder) => folder.kind === "local").map((folder) => folder.path)
+      : workspaceFolders;
+    if (!workspaceAssociations.length) throw new Error("Add a local or remote folder to this workspace before messaging an Agent.");
+    const sessionWorkspace = new WorkspaceService(localFolders);
+    if (localFolders.length) await sessionWorkspace.setPaths(localFolders);
     for (const attachment of attachments as AttachmentReference[]) {
       if (!attachment || typeof attachment.name !== "string" || attachment.name.length > 180 || typeof attachment.mimeType !== "string" ||
         typeof attachment.path !== "string" || attachment.path.length > 4096 || (attachment.kind !== "image" && attachment.kind !== "file")) {
@@ -839,54 +785,27 @@ export class AcpManager {
       }
       await sessionWorkspace.validateFilePath(attachment.path);
     }
-    const workspaceKey = sessionWorkspace.paths.join("\u0000");
-    if (this.roomWorkspaceKeys.get(roomId) !== workspaceKey) {
-      this.disposeRoomSessions(roomId);
-      this.clearRoomRelayState(roomId);
-      this.roomWorkspaceKeys.set(roomId, workspaceKey);
-    }
-    const agents = this.getAgents();
-    const missing = agentIds.filter((id) => !isAgentId(id) || !agents.find((agent) => agent.id === id)?.configured);
-    if (missing.length) {
-      const hints = missing.map((id) => agents.find((agent) => agent.id === id)?.setupHint).filter(Boolean);
-      throw new Error(hints[0] || "请先配置所选 Agent 的连接命令。");
-    }
-
-    const connections = await Promise.all(agentIds.map((id) => this.connectionFor(roomId, id, sessionWorkspace)));
-    const busy = connections.filter((connection) => connection.status === "busy");
-    if (busy.length) throw new Error(busy.map((connection) => connection.agentId).join("、") + " 正在处理上一条消息。");
-    this.roomParticipants.set(roomId, new Set(this.getAgents().filter((agent) => agent.configured).map((agent) => agent.id)));
-    this.roomWorkspaces.set(roomId, sessionWorkspace);
-    this.roomUserNames.set(roomId, userName);
-    for (const connection of connections) {
-      const key = this.sessionKey(roomId, connection.agentId);
-      this.relayDepths.set(key, 0);
-      void connection.prompt(text, userName).catch(() => undefined).finally(() => {
-        this.relayDepths.delete(key);
-        void this.dispatchRelayMessages(roomId, connection.agentId);
-      });
-    }
-    return { accepted: true };
+    // Remote roots are part of the Agent's effective workspace context even
+    // though ACP can only declare local filesystem paths.
+    const workspaceKey = JSON.stringify({ workspaceId, localPaths: sessionWorkspace.paths, workspaceAssociations });
+    const previous = this.sessionRuntime.getRoomContext(roomId);
+    this.sessionRuntime.setRoomContext(roomId, { workspaceKey, workspaceId, language, workspace: sessionWorkspace, workspaceAssociations });
+    if (previous && previous.workspaceKey !== workspaceKey) this.clearRoomRelayState(roomId);
   }
 
   deleteConversation(roomId: string): void {
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId)) throw new Error("无效的对话 ID。");
-    this.disposeRoomSessions(roomId);
+    this.sessionRuntime.deleteRoom(roomId);
     this.clearRoomRelayState(roomId);
-    this.roomWorkspaceKeys.delete(roomId);
   }
 
   cancel(roomId: string): void {
-    for (const connection of this.sessions.values()) if (connection.roomId === roomId) connection.cancel();
+    this.sessionRuntime.cancelRoom(roomId);
   }
 
   cancelAgent(roomId: string, agentId: AgentId): void {
-    const key = this.sessionKey(roomId, agentId);
-    this.sessions.get(key)?.cancel();
-    const queued = this.relayQueues.get(key);
-    if (queued) queued.length = 0;
-    this.relayQueues.delete(key);
-    this.relayDepths.delete(key);
+    this.sessionRuntime.cancelAgent(roomId, agentId);
+    this.collaboration.clearAgent(roomId, agentId);
   }
 
   answerPermission(approvalId: string, optionId: string): void {
@@ -897,57 +816,16 @@ export class AcpManager {
     this.questions.answer(questionId, action, answer);
   }
 
-  dispose(): void {
+  async dispose(): Promise<void> {
     this.images.dispose();
-    this.fileWorkbench.dispose();
     this.uploads.dispose();
     this.deepSeekLogin.dispose();
     this.codexLogin.dispose();
-    for (const session of this.sessions.values()) session.dispose();
-    this.sessions.clear();
+    this.sessionRuntime.dispose();
     this.questions.dispose();
-    this.communication.dispose();
-    this.roomParticipants.clear();
-    this.roomWorkspaces.clear();
-    this.roomUserNames.clear();
-    this.relayQueues.clear();
-    this.relayWorkers.clear();
-    this.relayDepths.clear();
+    await this.communication.dispose();
+    this.collaboration.dispose();
     this.permissions.cancelAll();
-    this.database.close();
-  }
-
-  private async connectionFor(roomId: string, agentId: AgentId, workspace: WorkspaceService): Promise<AcpConnection> {
-    const key = roomId + "\u0000" + agentId;
-    const old = this.sessions.get(key);
-    if (old?.status === "online" || old?.status === "busy") return old;
-    if (old?.status === "connecting") {
-      await old.start();
-      return old;
-    }
-    old?.dispose();
-
-    const agent = this.getAgents().find((candidate) => candidate.id === agentId);
-    if (!agent || !agent.configured) throw new Error(agent?.setupHint || "Agent 尚未配置。");
-    const { launch, environment } = this.launchFor(agent, { roomId, workspace });
-    const connection = new AcpConnection(
-      agent,
-      roomId,
-      launch,
-      workspace,
-      this.permissions,
-      this.communication,
-      this.emit,
-      environment
-    );
-    this.sessions.set(key, connection);
-    try {
-      await connection.start();
-      return connection;
-    } catch (error) {
-      this.sessions.delete(key);
-      throw error;
-    }
   }
 
   /**
@@ -961,35 +839,21 @@ export class AcpManager {
 
   /** The same environment for any Harness, including an unsaved draft. */
   private harnessEnvironment(harness: HarnessConfiguration | undefined, agent?: Partial<Pick<AgentDefinition, "model" | "reasoningEffort" | "capabilities" | "permission">>): NodeJS.ProcessEnv {
-    return buildHarnessEnvironment(harness, agent, {
-      appRoot: this.appRoot,
+    const environment = buildHarnessEnvironment(harness, agent, {
       runtimePath: this.runtime?.path ?? null,
-      codexHomePath: this.codexHomePath,
+      codexHomePath: harness ? resolveCodexHome(harness, this.userDataPath).path : this.codexHomePath,
       codexTempPath: this.codexTempPath,
-      defaultDshHomePath: this.defaultDshHomePath
+      defaultDshHomePath: harness ? resolveDshAccountHome(harness, this.userDataPath).path : this.defaultDshHomePath
     });
-  }
-
-  private disposeAgentSessions(agentId: AgentId): void {
-    for (const [key, session] of this.sessions) {
-      if (session.agentId !== agentId) continue;
-      session.dispose();
-      this.sessions.delete(key);
+    if (harness?.id === "codex" && !environment.CODEX_PATH) {
+      const installation = this.installations.get("codex");
+      if (installation?.executablePath) environment.CODEX_PATH = installation.executablePath;
     }
-    this.permissions.cancelAgent(agentId);
-  }
-
-  private disposeRoomSessions(roomId: string): void {
-    for (const [key, session] of this.sessions) {
-      if (session.roomId !== roomId) continue;
-      session.dispose();
-      this.sessions.delete(key);
-    }
-    this.permissions.cancelRoom(roomId);
+    return environment;
   }
 
   private async saveSettings(): Promise<void> {
-    this.database.saveAgentSettings({
+    this.agentSettingsStore.save({
       version: SETTINGS_VERSION,
       workspace: this.workspace.path,
       harnesses: this.getHarnesses(),
@@ -997,104 +861,39 @@ export class AcpManager {
     }, this.workspace.path);
   }
 
-  private listCommunicationAgents(roomId: string, sourceAgentId: AgentId): McpAgentInfo[] {
-    const participants = this.roomParticipants.get(roomId);
-    if (!participants) return [];
-    return [...participants]
-      .filter((agentId) => agentId !== sourceAgentId)
-      .map((agentId) => {
-        const connection = this.sessions.get(this.sessionKey(roomId, agentId));
-        return {
-          id: agentId,
-          name: this.agentSettings.get(agentId)?.name ?? agentId,
-          status: connection?.status ?? "offline"
-        };
-      });
-  }
-
-  private async queueAgentMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string): Promise<{ messageId: string }> {
-    const participants = this.roomParticipants.get(roomId);
-    if (sourceAgentId === targetAgentId) throw new Error("Agent 不能给自己发送协作消息。");
-    if (!participants?.has(sourceAgentId) || !participants.has(targetAgentId)) {
-      throw new Error("消息只能发送给当前MicroLink会话中已配置的其他 Agent。");
-    }
-    const targetKey = this.sessionKey(roomId, targetAgentId);
-    if (!this.roomWorkspaces.has(roomId)) throw new Error("当前MicroLink会话没有可用的工作空间上下文。");
-    const sourceDepth = this.relayDepths.get(this.sessionKey(roomId, sourceAgentId)) ?? 0;
-    if (sourceDepth >= MAX_RELAY_DEPTH) throw new Error(`协作转发最多 ${MAX_RELAY_DEPTH} 跳，避免 Agent 之间无限循环。`);
-    const queue = this.relayQueues.get(targetKey) ?? [];
-    if (queue.length >= MAX_QUEUED_MESSAGES_PER_AGENT) throw new Error("目标 Agent 的待处理协作消息已满，请稍后重试。");
-
-    const relay: RelayMessage = {
-      id: randomUUID(),
-      sourceAgentId,
-      message: message.trim(),
-      depth: sourceDepth + 1
-    };
-    queue.push(relay);
-    this.relayQueues.set(targetKey, queue);
-    void this.dispatchRelayMessages(roomId, targetAgentId);
-    return { messageId: relay.id };
-  }
-
-  private async dispatchRelayMessages(roomId: string, targetAgentId: AgentId): Promise<void> {
-    const key = this.sessionKey(roomId, targetAgentId);
-    if (this.relayWorkers.has(key)) return;
-    this.relayWorkers.add(key);
+  private async preserveHarnessMigrationBackup(migrations: HarnessLaunchMigrationBackup[]): Promise<boolean> {
+    const directory = path.join(this.userDataPath, "harness-migration-backups");
+    const filename = `legacy-launch-${Date.now()}.json`;
     try {
-      const queue = this.relayQueues.get(key);
-      if (!queue?.length) return;
-      let connection = this.sessions.get(key);
-      if (!connection || connection.status === "offline" || connection.status === "error") {
-        const workspace = this.roomWorkspaces.get(roomId);
-        if (!workspace) return;
-        try {
-          connection = await this.connectionFor(roomId, targetAgentId, workspace);
-        } catch {
-          return;
-        }
-        if (this.relayQueues.get(key) !== queue) return;
-      }
-      if (connection.status === "busy") return;
-
-      while (queue.length) {
-        const relay = queue.shift()!;
-        this.relayDepths.set(key, relay.depth);
-        const sourceName = this.agentSettings.get(relay.sourceAgentId)?.name ?? relay.sourceAgentId;
-        const relayPrompt = [
-          `你收到一条来自MicroLink会话中 ${sourceName} 的协作消息（消息 ID：${relay.id}）。`,
-          "请直接处理或回答下面的内容。你的回复会显示在双方共享的聊天记录中。",
-          "如需再请另一位参与 Agent 协助，可以使用 send_message；避免重复转发或形成循环。",
-          "",
-          relay.message
-        ].join("\n");
-        try {
-          await connection.prompt(relayPrompt, this.roomUserNames.get(roomId));
-        } catch {
-          // AcpConnection emits the failure into the shared conversation.
-        } finally {
-          if (this.relayDepths.get(key) === relay.depth) this.relayDepths.delete(key);
-        }
-      }
-    } finally {
-      this.relayWorkers.delete(key);
-      if (!this.relayQueues.get(key)?.length) this.relayQueues.delete(key);
+      await mkdir(directory, { recursive: true });
+      await writeFile(path.join(directory, filename), JSON.stringify({
+        schemaVersion: 1,
+        createdAt: new Date().toISOString(),
+        migrations
+      }, null, 2), { flag: "wx", mode: 0o600 });
+      return true;
+    } catch {
+      console.warn("Could not back up the old Harness launch configuration. The existing launch settings will be kept.");
+      return false;
     }
+  }
+
+  getCollaborationAgentStatus(roomId: string, agentId: AgentId): AgentChatMember["status"] {
+    return this.sessionRuntime.getAgentStatus(roomId, agentId);
+  }
+
+  async deliverCollaborationMessage(input: AgentCollaborationDelivery): Promise<boolean> {
+    const { targetAgentId } = input;
+    const agent = this.getAgents().find((candidate) => candidate.id === targetAgentId);
+    if (!agent?.configured) return false;
+    return this.sessionRuntime.deliver(input, agent);
+  }
+
+  handleMcpHostExit(registrations: Array<{ roomId: string; agentId: AgentId }>, exitCode: number | null): void {
+    this.sessionRuntime.handleHostExit(registrations, exitCode);
   }
 
   private clearRoomRelayState(roomId: string): void {
-    this.roomParticipants.delete(roomId);
-    this.roomWorkspaces.delete(roomId);
-    this.roomUserNames.delete(roomId);
-    for (const key of this.relayQueues.keys()) {
-      if (key.startsWith(roomId + "\u0000")) this.relayQueues.delete(key);
-    }
-    for (const key of this.relayDepths.keys()) {
-      if (key.startsWith(roomId + "\u0000")) this.relayDepths.delete(key);
-    }
-  }
-
-  private sessionKey(roomId: string, agentId: AgentId): string {
-    return roomId + "\u0000" + agentId;
+    this.collaboration.clearRoom(roomId);
   }
 }

@@ -1,31 +1,28 @@
-import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { AcpEvent, AgentId } from "../../../shared/types";
-import type { McpQuestionInput } from "./types";
+import type { AgentId } from "../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../shared/contracts/application";
+import { getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
+import type { UserQuestionRequest } from "../../application/ports/UserQuestionPort";
 
-interface PendingQuestion {
-  timer: NodeJS.Timeout;
-  resolve: (answer: string | null) => void;
-}
-
-/** Longer than any realistic turn; a forgotten card must not leak forever. */
-const MAX_WAIT_MS = 30 * 60 * 1000;
+export type QuestionToolHandler = (input: UserQuestionRequest, registrationToken: string) => Promise<string | null>;
 
 /**
- * The `ask_user_question` tool. Unlike Codex's asynchronous question tool the
- * MCP call stays pending until the user answers, so the Agent really waits. The
- * card is rendered inside the chat by the renderer.
+ * MCP adapter for `ask_user_question`. Question state and timeout policy live
+ * in the application service; this class only translates MCP calls.
  */
 export class McpQuestionService {
-  private readonly pending = new Map<string, PendingQuestion>();
+  private readonly askQuestion: QuestionToolHandler;
 
-  constructor(private readonly emit: (event: AcpEvent) => void) {}
+  constructor(askQuestion: QuestionToolHandler) {
+    this.askQuestion = askQuestion;
+  }
 
-  registerTool(server: McpServer, roomId: string, agentId: AgentId, enabled: boolean): void {
+  registerTool(server: McpServer, roomId: string, agentId: AgentId, enabled: boolean, language: AppLanguage = "en", registrationToken = ""): void {
     if (!enabled) return;
+    const prompts = getAgentPromptMessages(language).tools;
     server.registerTool("ask_user_question", {
-      description: "向当前用户提问并等待回答。需要用户做选择或补充信息时使用；用户回答后工具才返回，因此可以停下来等待，不会让用户错过问题。options 提供选项；allow_custom 为 true 时用户也可以自己输入。",
+      description: prompts.askUserQuestion,
       inputSchema: {
         question: z.string().trim().min(1).max(2000),
         options: z.array(z.object({
@@ -36,15 +33,16 @@ export class McpQuestionService {
       }
     }, async ({ question, options, allow_custom }) => {
       try {
-        const answer = await this.ask({
+        const inputValue: UserQuestionRequest = {
           roomId,
           agentId,
           question,
           options: options ?? [],
           allowCustom: allow_custom !== false
-        });
+        };
+        const answer = await this.askQuestion(inputValue, registrationToken);
         return {
-          content: [{ type: "text" as const, text: answer === null ? "用户跳过了这个问题。" : answer }]
+          content: [{ type: "text" as const, text: answer === null ? prompts.questionSkipped : answer }]
         };
       } catch (error) {
         return {
@@ -55,31 +53,4 @@ export class McpQuestionService {
     });
   }
 
-  ask(input: McpQuestionInput & { roomId: string; agentId: AgentId }): Promise<string | null> {
-    return new Promise((resolve) => {
-      const questionId = randomUUID();
-      const timer = setTimeout(() => {
-        this.pending.delete(questionId);
-        resolve(null);
-      }, MAX_WAIT_MS);
-      this.pending.set(questionId, { timer, resolve });
-      this.emit({ type: "question_request", questionId, ...input });
-    });
-  }
-
-  answer(questionId: string, action: "accept" | "cancel", answer?: string): void {
-    const pending = this.pending.get(questionId);
-    if (!pending) throw new Error("提问已结束或会话已关闭。");
-    clearTimeout(pending.timer);
-    this.pending.delete(questionId);
-    pending.resolve(action === "accept" ? (answer ?? "").trim() || null : null);
-  }
-
-  dispose(): void {
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer);
-      pending.resolve(null);
-    }
-    this.pending.clear();
-  }
 }

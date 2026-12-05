@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight, Pencil, Plus, Settings2, Square, Trash2 } from "lucide-react";
-import type { AgentId, HarnessId, RuntimeStatus } from "@shared/types";
+import type { AgentId, RuntimeStatus } from "@shared/contracts/agent";
+import type { HarnessId } from "@shared/contracts/harness";
 import type { ProjectWorkspace } from "../model";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { AgentAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
+import { WorkspaceTodoPanel } from "./workspace/WorkspaceTodoPanel";
 
 interface Props {
   status: RuntimeStatus | null;
@@ -19,9 +21,11 @@ interface Props {
   onOpenHarnessSettings: (id: HarnessId) => void;
   pendingCounts: Record<AgentId, number>;
   onOpenPending: (agentId: AgentId) => void;
+  todoRevision: number;
+  onToast: (message: string) => void;
 }
 
-export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, onStopAgent, onAddAgent, onEditAgent, onDeleteAgent, onOpenHarnessSettings, pendingCounts, onOpenPending }: Props) {
+export function AgentRail({ status, roomId, selected, workspace, todoRevision, onToast, onToggleAgent, onStopAgent, onAddAgent, onEditAgent, onDeleteAgent, onOpenHarnessSettings, pendingCounts, onOpenPending }: Props) {
   const { t } = useI18n();
   const [collapsedHarnesses, setCollapsedHarnesses] = useState<Partial<Record<HarnessId, boolean>>>({});
   const [expandedAgents, setExpandedAgents] = useState<Record<AgentId, boolean>>({});
@@ -33,6 +37,7 @@ export function AgentRail({ status, roomId, selected, workspace, onToggleAgent, 
     <aside className="agent-rail member-rail">
       <div className="trace-rail-heading"><div><span className="eyebrow">{t("workspaceMembers")}</span><h2>{t("membersList")}</h2></div></div>
       <p className="trace-rail-intro">{t("membersListIntro", { workspace: workspace?.name ?? t("workspaces") })}</p>
+      <WorkspaceTodoPanel workspaceId={workspace?.id ?? null} revision={todoRevision} onToast={onToast} />
       <div className="member-harness-list">
         {harnesses.map((harness) => {
           const harnessId = harness.id;

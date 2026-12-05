@@ -1,0 +1,77 @@
+!include "nsProcess.nsh"
+!include "getProcessInfo.nsh"
+
+Var pid
+
+; The default NSIS process check matches every process launched from INSTDIR.
+; Match MicroLink.exe by name as well so a standalone uninstaller does not
+; mistake itself for the application it is trying to close.
+!macro MICROLINK_FIND_APP_PROCESS _FILE _RETURN
+  ${if} $IsPowerShellAvailable == 0
+    nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$processes = Get-CimInstance -ClassName Win32_Process | Where-Object { $$_.Name -ieq '${_FILE}' -and $$_.Path -and $$_.Path.StartsWith('$INSTDIR', 'CurrentCultureIgnoreCase') }; if ($$processes.Count -gt 0) { exit 0 } else { exit 1 }"`
+    Pop ${_RETURN}
+  ${else}
+    nsExec::Exec `"$CmdPath" /C tasklist /FI "IMAGENAME eq ${_FILE}" /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${_FILE}\""`
+    Pop ${_RETURN}
+  ${endIf}
+!macroend
+
+; Request a normal window close first, then force-close leftover processes from
+; this installation only. This keeps updates from sitting in repeated retries.
+!macro customCheckAppRunning
+  ${GetProcessInfo} 0 $pid $1 $2 $3 $4
+  ${if} $3 != "${APP_EXECUTABLE_FILENAME}"
+    !insertmacro IS_POWERSHELL_AVAILABLE
+    !insertmacro MICROLINK_FIND_APP_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+    ${if} $R0 == 0
+      DetailPrint "Requesting ${PRODUCT_NAME} to close gracefully."
+      !insertmacro nsProcess::CloseProcess "${APP_EXECUTABLE_FILENAME}" $R1
+      StrCpy $R1 0
+
+      waitForMicroLink:
+        Sleep 500
+        !insertmacro MICROLINK_FIND_APP_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+        ${if} $R0 == 0
+          IntOp $R1 $R1 + 1
+          ${if} $R1 < 10
+            Goto waitForMicroLink
+          ${else}
+            DetailPrint "${PRODUCT_NAME} did not close gracefully; stopping its processes before updating."
+            !insertmacro KILL_PROCESS "${APP_EXECUTABLE_FILENAME}" 1
+            Sleep 750
+            !insertmacro MICROLINK_FIND_APP_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
+            ${if} $R0 == 0
+              DetailPrint "${PRODUCT_NAME} is still running; using the standard installer recovery."
+              !insertmacro _CHECK_APP_RUNNING
+            ${else}
+              DetailPrint "${PRODUCT_NAME} processes stopped."
+            ${endIf}
+          ${endIf}
+        ${else}
+          DetailPrint "${PRODUCT_NAME} closed gracefully."
+        ${endIf}
+    ${endIf}
+  ${endIf}
+!macroend
+
+; Keep MicroLink's installation-local data folder when updating or uninstalling.
+; Remove the app files in place so updates work even when $PLUGINSDIR is on a
+; different drive from a user-selected install folder.
+!macro customRemoveFiles
+  SetOutPath "$TEMP"
+  Delete "$INSTDIR\*.*"
+  FindFirst $0 $1 "$INSTDIR\*.*"
+  microLinkRemoveFilesLoop:
+    StrCmp $1 "" microLinkRemoveFilesDone
+    StrCmp $1 "." microLinkRemoveFilesNext
+    StrCmp $1 ".." microLinkRemoveFilesNext
+    StrCmp $1 "data" microLinkRemoveFilesNext
+    RMDir /r "$INSTDIR\$1"
+    Delete "$INSTDIR\$1"
+  microLinkRemoveFilesNext:
+    FindNext $0 $1
+    Goto microLinkRemoveFilesLoop
+  microLinkRemoveFilesDone:
+  FindClose $0
+  RMDir "$INSTDIR"
+!macroend

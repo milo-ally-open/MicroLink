@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { ExtensionInventory, HarnessConfiguration } from "../../../../shared/types";
+import type { ExtensionInventory, HarnessConfiguration } from "../../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
 import { readCodexMcpServers, readCodexPlugins, readCodexSkills } from "../codex/codexInventory";
 import { readDeepSeekProfileBundles } from "../dsh/dshInventory";

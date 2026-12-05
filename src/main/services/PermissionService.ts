@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { AcpEvent, AgentId, PermissionOption, PermissionRequestEvent } from "../../shared/types";
+import type { AcpEvent, PermissionOption, PermissionRequestEvent } from "../../shared/contracts/events";
+import type { AgentId } from "../../shared/contracts/agent";
 
 interface PendingPermission {
   event: PermissionRequestEvent;

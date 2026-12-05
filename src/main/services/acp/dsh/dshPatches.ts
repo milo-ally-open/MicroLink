@@ -1,10 +1,10 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { HarnessConfiguration, HarnessId } from "../../../../shared/types";
+import type { HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
 import type { WorkspaceService } from "../../workspace/WorkspaceService";
-import type { StoredAgent } from "../common/HarnessRegistry";
+import type { StoredAgent } from "../../../domain/agent/AgentConfiguration";
 
 export interface DeepSeekPatchOptions {
   userDataPath: string;

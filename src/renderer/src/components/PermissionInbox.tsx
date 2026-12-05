@@ -1,5 +1,6 @@
 import { ChevronDown, ShieldAlert, X } from "lucide-react";
-import type { AgentConfiguration, PermissionRequestEvent } from "@shared/types";
+import type { AgentConfiguration } from "@shared/contracts/agent";
+import type { PermissionRequestEvent } from "@shared/contracts/events";
 import { agentName } from "../model";
 import { useI18n } from "../i18n";
 

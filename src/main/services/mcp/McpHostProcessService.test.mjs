@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { access, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { SqliteDatabase } from "../../infrastructure/SqliteDatabase.ts";
+import { ApplicationEventBus } from "../../application/events/ApplicationEventBus.ts";
+import { WorkspaceTodoApplicationService } from "../../application/workspace/WorkspaceTodoApplicationService.ts";
+import { SqliteWorkspaceTodoRepository } from "../../infrastructure/SqliteWorkspaceTodoRepository.ts";
+import { McpApplicationApiService } from "./McpApplicationApiService.ts";
+import { McpHostProcessService } from "./McpHostProcessService.ts";
+
+const hostEntry = fileURLToPath(new URL("../../../../dist/main/mcpHost.mjs", import.meta.url));
+
+test("standalone MCP Host routes scoped tools through the authenticated application API", async (t) => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-mcp-host-"));
+  const database = new SqliteDatabase(userData);
+  const applicationEvents = new ApplicationEventBus();
+  const events = [];
+  applicationEvents.subscribe((event) => events.push(event));
+  const todos = new WorkspaceTodoApplicationService(new SqliteWorkspaceTodoRepository(database), applicationEvents);
+  const api = new McpApplicationApiService(todos, {
+    listAgents: () => [{ id: "reviewer", name: "Reviewer", status: "online" }],
+    sendMessage: async () => ({ messageId: "message-1" }),
+    askUserQuestion: async () => "Continue"
+  }, applicationEvents);
+  const host = new McpHostProcessService({
+    nodeRuntime: { path: process.execPath, version: process.version },
+    entryPath: hostEntry,
+    applicationApi: api,
+    onUnexpectedExit: (contexts, exitCode) => {
+      unexpectedExitContext = { contexts, exitCode };
+      unexpectedExitResolver?.(unexpectedExitContext);
+    }
+  });
+  const clients = [];
+  const registrations = [];
+  let unexpectedExitContext;
+  let unexpectedExitResolver;
+
+  t.after(async () => {
+    for (const client of clients) await client.close().catch(() => undefined);
+    for (const registration of registrations) registration.dispose();
+    await host.dispose();
+    assert.equal(host.getStatus().running, false, "The standalone MCP Host should stop cleanly with the application.");
+    database.close();
+    await rm(userData, { recursive: true, force: true });
+  });
+
+  await access(hostEntry);
+  const { endpoint, token: apiToken } = await api.start();
+  const unauthenticated = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationToken: "x", toolId: "list_agents", input: {} })
+  });
+  assert.equal(unauthenticated.status, 401);
+
+  const registered = await host.registerAgent("room-one", "workspace-one", "codex", ["workspace_todo_create", "workspace_todo_list"], "en");
+  registrations.push(registered);
+  assert.equal(host.getStatus().running, true);
+  assert.equal(registered.mcpServers.length, 1);
+  const authorization = registered.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
+  assert.ok(authorization);
+
+  const client = new Client({ name: "microlink-host-test", version: "1.0.0" });
+  clients.push(client);
+  await client.connect(new StreamableHTTPClientTransport(new URL(registered.mcpServers[0].url), { requestInit: { headers: { Authorization: authorization } } }));
+  const tools = await client.listTools();
+  assert.deepEqual(new Set(tools.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list"]));
+
+  const created = JSON.parse((await client.callTool({ name: "workspace_todo_create", arguments: { title: "Review the architecture" } })).content[0].text);
+  assert.equal(created.todo.workspaceId, "workspace-one");
+  const listed = JSON.parse((await client.callTool({ name: "workspace_todo_list", arguments: {} })).content[0].text);
+  assert.deepEqual(listed.todos.map(({ id }) => id), [created.todo.id]);
+  assert.equal(events.filter(({ type, toolId, status }) => type === "WorkspaceMcpOperation" && toolId === "workspace_todo_create" && status === "running").length, 1);
+  assert.equal(events.some(({ type, workspaceId }) => type === "WorkspaceTodoCreated" && workspaceId === "workspace-one"), true);
+
+  const registrationToken = authorization.replace(/^Bearer\s+/i, "");
+  const disabledTool = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationToken, toolId: "workspace_todo_delete", input: { todo_id: created.todo.id } })
+  });
+  const rejected = await disabledTool.json();
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, "TOOL_NOT_ENABLED");
+  registered.dispose();
+  const staleRegistration = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationToken, toolId: "workspace_todo_list", input: {} })
+  });
+  assert.equal(staleRegistration.status, 401);
+
+  const crashRegistration = await host.registerAgent("room-crash", "workspace-crash", "reviewer", ["workspace_todo_list"], "en");
+  registrations.push(crashRegistration);
+  const crashAuthorization = crashRegistration.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
+  const crashToken = crashAuthorization.replace(/^Bearer\s+/i, "");
+  const child = host.child;
+  assert.ok(child?.pid, "The MCP Host should expose a live child process while registered.");
+  const exited = new Promise((resolve) => { unexpectedExitResolver = resolve; });
+  assert.equal(child.kill("SIGKILL"), true);
+  await Promise.race([exited, new Promise((_, reject) => setTimeout(() => reject(new Error("MCP Host crash recovery timed out.")), 5000))]);
+  assert.equal(unexpectedExitContext.exitCode, null);
+  assert.deepEqual(unexpectedExitContext.contexts.map(({ roomId, workspaceId }) => ({ roomId, workspaceId })), [{ roomId: "room-crash", workspaceId: "workspace-crash" }]);
+
+  const staleAfterCrash = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationToken: crashToken, toolId: "workspace_todo_list", input: {} })
+  });
+  assert.equal(staleAfterCrash.status, 401, "Registrations from the crashed Host must be revoked.");
+
+  const recovered = await host.registerAgent("room-crash", "workspace-crash", "reviewer", ["workspace_todo_list"], "en");
+  registrations.push(recovered);
+  const recoveredAuthorization = recovered.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
+  assert.ok(recoveredAuthorization);
+  assert.notEqual(recoveredAuthorization, crashAuthorization, "Restart must issue a fresh short-lived tool credential.");
+  const recoveredCall = await fetch(endpoint, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ registrationToken: recoveredAuthorization.replace(/^Bearer\s+/i, ""), toolId: "workspace_todo_list", input: {} })
+  });
+  assert.equal(recoveredCall.status, 200);
+  assert.equal((await recoveredCall.json()).ok, true, "A newly registered session should work after Host recovery.");
+
+  const isolated = await host.registerAgent("room-two", "workspace-two", "reviewer", ["workspace_todo_list"], "en");
+  registrations.push(isolated);
+  const isolatedClient = new Client({ name: "microlink-host-isolation-test", version: "1.0.0" });
+  clients.push(isolatedClient);
+  const isolatedAuth = isolated.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
+  await isolatedClient.connect(new StreamableHTTPClientTransport(new URL(isolated.mcpServers[0].url), { requestInit: { headers: { Authorization: isolatedAuth } } }));
+  const otherWorkspace = JSON.parse((await isolatedClient.callTool({ name: "workspace_todo_list", arguments: {} })).content[0].text);
+  assert.deepEqual(otherWorkspace.todos, []);
+});

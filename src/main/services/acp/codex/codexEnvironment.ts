@@ -1,7 +1,6 @@
-import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/types";
+import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/contracts/agent";
 
 /** The per-Agent settings Codex turns into its own environment. */
 export interface CodexEnvironmentAgent {
@@ -12,7 +11,7 @@ export interface CodexEnvironmentAgent {
 }
 
 /**
- * Applies Codex's isolated home, its model/capability configuration and CLI
+ * Applies Codex's account home, its model/capability configuration and CLI
  * discovery. `environment` is mutated in place and already holds the Harness
  * configuration and merged PATH.
  */
@@ -71,21 +70,11 @@ export function applyCodexEnvironment(environment: NodeJS.ProcessEnv, agent: Cod
 }
 
 /** Codex is resolved from the merged PATH; the adapter normally ships its own copy. */
-function discoverCodexPath(searchPath: string): string {
+export function discoverCodexPath(searchPath: string): string {
   const names = process.platform === "win32" ? ["codex.exe", "codex.cmd", "codex.bat"] : ["codex"];
   for (const directory of searchPath.split(path.delimiter)) {
     const match = names.map((name) => path.join(directory, name)).find((candidate) => existsSync(candidate));
     if (match) return match;
   }
-  return process.platform === "win32" ? windowsStoreCodex() : "";
-}
-
-/** The Store build of Codex is not on PATH; ask Windows for its install folder. */
-function windowsStoreCodex(): string {
-  const windowsRoot = process.env.WINDIR ?? process.env.SystemRoot ?? "C:\\Windows";
-  const powershell = path.join(windowsRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const query = "$app = Get-AppxPackage -Name 'OpenAI.Codex*' | Sort-Object Version -Descending | Select-Object -First 1; if ($app) { Join-Path $app.InstallLocation 'app\\resources\\codex.exe' }";
-  const result = spawnSync(powershell, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", timeout: 10000, windowsHide: true });
-  const executable = result.stdout?.trim();
-  return result.status === 0 && executable && existsSync(executable) ? executable : "";
+  return "";
 }

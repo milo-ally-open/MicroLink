@@ -2,7 +2,7 @@ import chokidar, { type FSWatcher } from "chokidar";
 import { createPatch } from "diff";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import type { WorkspaceFileChange, WorkspaceFileChangeKind, WorkspaceWatchTarget } from "../../../shared/types";
+import type { WorkspaceFileChange, WorkspaceFileChangeKind, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
 
 const MAX_DIFF_FILE_BYTES = 256 * 1024;
 const MAX_DIFF_CACHE_BYTES = 16 * 1024 * 1024;

@@ -1,14 +1,15 @@
-import { Bot, Compass, FileCode2, Globe } from "lucide-react";
+import { Bot, Compass, FileCode2, Globe, SquareTerminal } from "lucide-react";
 import { useI18n } from "../i18n";
 
 interface Props {
   onOpenAgents: () => void;
   onOpenBrowser: () => void;
   onOpenFiles: () => void;
+  onOpenTerminal: () => void;
 }
 
 /** The default inspector tab: a start page with the panels that can be opened. */
-export function InspectorStart({ onOpenAgents, onOpenBrowser, onOpenFiles }: Props) {
+export function InspectorStart({ onOpenAgents, onOpenBrowser, onOpenFiles, onOpenTerminal }: Props) {
   const { t } = useI18n();
   return (
     <div className="inspector-start">
@@ -29,6 +30,10 @@ export function InspectorStart({ onOpenAgents, onOpenBrowser, onOpenFiles }: Pro
         <button type="button" className="inspector-start-card" onClick={onOpenFiles}>
           <span className="inspector-start-icon"><FileCode2 size={17} /></span>
           <span className="inspector-start-copy"><b>{t("fileWorkbench")}</b><small>{t("startFilesHint")}</small></span>
+        </button>
+        <button type="button" className="inspector-start-card" onClick={onOpenTerminal}>
+          <span className="inspector-start-icon"><SquareTerminal size={17} /></span>
+          <span className="inspector-start-copy"><b>{t("terminal")}</b><small>{t("startTerminalHint")}</small></span>
         </button>
       </div>
     </div>

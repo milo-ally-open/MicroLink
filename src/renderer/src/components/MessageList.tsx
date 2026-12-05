@@ -7,7 +7,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
-import type { AgentConfiguration } from "@shared/types";
+import type { AgentConfiguration } from "@shared/contracts/agent";
 import type { Conversation, ChatMessage, UserProfile } from "../model";
 import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreeting } from "../greetings";
@@ -16,6 +16,9 @@ import { FileTypeIcon } from "./FileTypeIcon";
 import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform } from "./MarkdownMedia";
 import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
+import { WorkspaceMcpOperationCard } from "./WorkspaceMcpOperationCard";
+import { isWorkspaceTodoOutput } from "../agentToolOutput";
+import { groupToolActivities } from "../messageActivityGroups";
 
 interface Props {
   conversation: Conversation;
@@ -38,6 +41,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   const greeting = useMemo(() => getGreeting(userProfile.name, language), [userProfile.name, language]);
   const visibleMessages = conversation.messages;
   const rendered = visibleMessages.slice(-limit);
+  const renderedUnits = groupToolActivities(rendered, (message) => message.kind === "activity" && message.id.startsWith("tool:") && !isWorkspaceMcpActivity(message));
 
   useEffect(() => setLimit(60), [conversation.id]);
   useLayoutEffect(() => {
@@ -90,7 +94,9 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
             </div>
           ) : (
             <div className="message-stack" key={conversation.id}>
-              {rendered.map((message) => <MessageRow key={message.id} message={message} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />)}
+              {renderedUnits.map((unit) => unit.type === "activity_group"
+                ? <ActivityGroup key={unit.id} messages={unit.messages} agentId={unit.agentId} agents={agents} />
+                : <MessageRow key={unit.id} message={unit.message} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />)}
             </div>
           )}
           {trailing}
@@ -109,7 +115,13 @@ function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile
   }
 
   if (message.kind === "activity") {
+    if (isWorkspaceMcpActivity(message)) return null;
     return <ActivityMessage message={message} agents={agents} />;
+  }
+  if (message.kind === "workspace_mcp" && message.workspaceMcp) {
+    return message.workspaceMcp.toolId === "send_message"
+      ? <WorkspaceMcpOperationCard operation={message.workspaceMcp} agents={agents} />
+      : null;
   }
 
   const isUser = message.kind === "user";
@@ -245,6 +257,8 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
   const working = ["pending", "in_progress", "running", "started", "working"].includes(message.state || "");
   const status = working ? t("inProgress") : failed ? t("failed") : cancelled ? t("cancelled") : done ? t("completed") : message.state || t("record");
   const detail = compactToolOutput(message.detail || message.text || t("noToolDetails"));
+  const preview = activityPreview(message, t);
+  const displayTitle = activityDisplayTitle(message, t);
   const agentId = message.agentId ?? "codex";
   const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
   return (
@@ -252,12 +266,116 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
       <button type="button" className="activity-trigger" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
         <span className={`activity-icon ${done ? "is-done" : ""} ${failed ? "is-failed" : ""}`}>{working ? <LoaderCircle className="activity-spinner" size={14} /> : done ? <CircleCheck size={15} /> : <Wrench size={14} />}</span>
         <AgentAvatar agent={agent} className="activity-agent-mark" />
-        <span className="activity-copy"><b>{message.title || t("unknownTool")}</b><small>{agentName(message.agentId, agents)} · {status} · {formatTime(message.createdAt)}</small></span>
+        <span className="activity-copy"><span className="activity-heading"><b>{displayTitle || t("unknownTool")}</b><small>{agentName(message.agentId, agents)} · {status} · {formatTime(message.createdAt)}</small></span>{preview && <span className="activity-preview">{preview}</span>}</span>
         {expanded ? <ChevronDown className="activity-chevron" size={14} /> : <ChevronRight className="activity-chevron" size={14} />}
       </button>
       {expanded && <pre className="activity-detail">{detail}</pre>}
     </div>
   );
+}
+
+function ActivityGroup({ messages, agentId, agents }: { messages: ChatMessage[]; agentId: string; agents: AgentConfiguration[] }) {
+  const { t } = useI18n();
+  const running = messages.some((message) => isActivityInProgress(message));
+  const failed = messages.some((message) => ["error", "failed", "rejected"].includes(message.state || ""));
+  const cancelled = !failed && messages.some((message) => ["cancelled", "canceled"].includes(message.state || ""));
+  const status = running ? t("inProgress") : failed ? t("failed") : cancelled ? t("cancelled") : t("completed");
+  const [expanded, setExpanded] = useState(running);
+  const wasRunning = useRef(running);
+  const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
+  const latest = messages[messages.length - 1];
+
+  useEffect(() => {
+    if (running) setExpanded(true);
+    else if (wasRunning.current) setExpanded(false);
+    wasRunning.current = running;
+  }, [running]);
+
+  return (
+    <section className={`activity-stack${expanded ? " is-expanded" : ""}`}>
+      <button type="button" className="activity-stack-trigger" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
+        <span className={`activity-icon ${running ? "" : "is-done"} ${failed ? "is-failed" : ""}`}>{running ? <LoaderCircle className="activity-spinner" size={14} /> : failed ? <Wrench size={14} /> : <CircleCheck size={15} />}</span>
+        <AgentAvatar agent={agent} className="activity-agent-mark" />
+        <span className="activity-stack-copy"><b>{running ? t("activityStepsRunning", { count: messages.length }) : t("activitySteps", { count: messages.length })}</b><small>{agent.name} · {status} · {formatTime(latest.createdAt)}</small></span>
+        {expanded ? <ChevronDown className="activity-chevron" size={14} /> : <ChevronRight className="activity-chevron" size={14} />}
+      </button>
+      {expanded && <div className="activity-stack-body">{messages.map((message) => <ActivityMessage key={message.id} message={message} agents={agents} />)}</div>}
+    </section>
+  );
+}
+
+function isActivityInProgress(message: ChatMessage): boolean {
+  return ["pending", "in_progress", "running", "started", "working"].includes(message.state || "");
+}
+
+function activityDisplayTitle(message: ChatMessage, t: (key: string, values?: Record<string, string | number>) => string): string {
+  const title = message.title?.trim() ?? "";
+  const oldUnnamedTitle = /^(?:未命名工具|unnamed tool|名前のないツール)\s*[·.]\s*/i.test(title);
+  const incorrectExecGuess = /:exec-[a-z\d-]+$/i.test(message.id) && /^(?:工具|tool|ツール)\s*[·.]\s*(?:命令执行|command execution|コマンド実行)$/i.test(title);
+  const unknownTitle = /^(?:未知工具|unknown tool|unknown_tool|不明なツール)$/i.test(title);
+  if (!title || oldUnnamedTitle || incorrectExecGuess || unknownTitle) return t("unknownTool");
+
+  // Older persisted activity records may contain UI labels; show the MCP tool
+  // identifiers consistently instead of localizing tool-call names.
+  const legacyToolNames: Record<string, string> = {
+    "查看协作成员": "list_agents", "List collaborators": "list_agents", "メンバーを表示": "list_agents",
+    "发送协作消息": "send_message", "Send collaboration message": "send_message", "協力メッセージを送信": "send_message",
+    "向用户提问": "ask_user_question", "Ask the user": "ask_user_question", "ユーザーに質問": "ask_user_question"
+  };
+  return legacyToolNames[title] ?? title;
+}
+
+function isWorkspaceMcpActivity(message: ChatMessage): boolean {
+  const title = message.title?.trim() ?? "";
+  if (/workspace_todo_|send_message|ask_user_question/.test(title)) return true;
+  const output = message.traceOutput ?? message.traceContent;
+  if (isWorkspaceTodoOutput(output)) return true;
+  return ["发送协作消息", "Send collaboration message", "協力メッセージを送信", "向用户提问", "Ask the user", "ユーザーに質問"].includes(title);
+}
+
+function activityPreview(message: ChatMessage, t: (key: string, values?: Record<string, string | number>) => string): string {
+  const input = summarizeToolInput(message.traceInput);
+  if (input) return `${t("traceInput")}: ${input}`;
+  const output = summarizeToolOutput(message.traceOutput ?? message.traceContent);
+  return output ? `${t(message.traceOutput ? "traceOutput" : "traceContent")}: ${output}` : "";
+}
+
+function summarizeToolInput(input?: string): string {
+  if (!input) return "";
+  try {
+    const value: unknown = JSON.parse(input);
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const record = value as Record<string, unknown>;
+      for (const key of ["command", "cmd", "script", "path", "file_path", "filePath", "url", "query", "pattern", "action", "target_agent_id", "targetAgentId", "question", "title", "todo_id", "todoId", "limit"]) {
+        const entry = record[key];
+        if (typeof entry === "string" && entry.trim()) return compactToolOutput(entry.replace(/\s+/g, " ").trim(), 140);
+        if (typeof entry === "number") return `${key}: ${entry}`;
+      }
+    }
+  } catch { /* Display a compact plain-text input when it is not JSON. */ }
+  return compactToolOutput(input.replace(/\s+/g, " ").trim(), 140);
+}
+
+function summarizeToolOutput(output?: string): string {
+  if (!output) return "";
+  const extract = (value: unknown, depth = 0): string => {
+    if (depth > 5 || value == null) return "";
+    if (typeof value === "string") {
+      try { return extract(JSON.parse(value), depth + 1); }
+      catch { return value; }
+    }
+    if (Array.isArray(value)) return value.map((entry) => extract(entry, depth + 1)).find(Boolean) ?? "";
+    if (typeof value !== "object") return String(value);
+    const record = value as Record<string, unknown>;
+    if (typeof record.text === "string") return record.text;
+    for (const key of ["content", "result", "structuredContent", "output", "stdout", "stderr", "error", "message", "data"]) {
+      const summary = extract(record[key], depth + 1);
+      if (summary) return summary;
+    }
+    return "";
+  };
+  const summary = extract(output);
+  return compactToolOutput((summary || output).replace(/\s+/g, " ").trim(), 140);
 }
 
 

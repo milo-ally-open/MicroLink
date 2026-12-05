@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, ShieldAlert, Square, Users, X } from "lucide-react";
-import type { AgentConfiguration, AgentId, AttachmentReference, HarnessCapabilityProfile, HarnessId } from "@shared/types";
+import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
+import type { HarnessCapabilityProfile, HarnessId } from "@shared/contracts/harness";
+import type { AttachmentReference } from "@shared/contracts/acp";
+import { WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS, type WorkspaceMcpToolId } from "@shared/workspaceMcpTools";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
@@ -26,6 +29,29 @@ interface Props {
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+
+const WORKSPACE_MCP_TOOL_LABELS: Record<WorkspaceMcpToolId, string> = {
+  list_agents: "workspaceMcpToolAgents",
+  send_message: "workspaceMcpToolSend",
+  ask_user_question: "workspaceMcpToolAskQuestion",
+  workspace_todo_create: "workspaceMcpToolTodoCreate",
+  workspace_todo_list: "workspaceMcpToolTodoList",
+  workspace_todo_get: "workspaceMcpToolTodoGet",
+  workspace_todo_update: "workspaceMcpToolTodoUpdate",
+  workspace_todo_complete: "workspaceMcpToolTodoComplete",
+  workspace_todo_reopen: "workspaceMcpToolTodoReopen",
+  workspace_todo_delete: "workspaceMcpToolTodoDelete",
+  workspace_remote_list_directory: "workspaceMcpToolRemoteList",
+  workspace_remote_read_file: "workspaceMcpToolRemoteRead",
+  workspace_remote_write_file: "workspaceMcpToolRemoteWrite",
+  workspace_remote_exec: "workspaceMcpToolRemoteExec"
+};
+
+const WORKSPACE_MCP_GROUP_LABELS = {
+  collaboration: "workspaceMcpGroupCollaboration",
+  todos: "workspaceMcpGroupTodos",
+  remote_control: "workspaceMcpGroupRemoteControl"
+} as const;
 
 interface PendingAttachment extends AttachmentReference {
   id: string;
@@ -477,7 +503,17 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
             <div><small>{t("currentAgents")}</small><b>{result.currentAgents.length}</b></div>
           </div>
           <div className="slash-communication-section"><small>{t("currentChat")}</small><div className="slash-agent-pills">{result.currentAgents.length ? result.currentAgents.map((agent) => <span key={agent}>{agent}</span>) : <span className="slash-no-agents">{t("noConversations")}</span>}</div></div>
-          <div className="slash-communication-tools"><small>{t("mcpTools")}</small><span><code>list_agents</code><code>send_message</code><code>ask_user_question</code></span></div>
+          <div className="slash-communication-tools">
+            <small>{t("workspaceMcp")} · {WORKSPACE_MCP_TOOLS.length}</small>
+            <div className="slash-mcp-tool-groups">
+              {WORKSPACE_MCP_TOOL_GROUPS.map(({ id, toolIds }) => <section className="slash-mcp-tool-group" key={id}>
+                <header><b>{t(WORKSPACE_MCP_GROUP_LABELS[id])}</b><small>{toolIds.length}</small></header>
+                <div>{toolIds.map((toolId) => <span className="slash-mcp-tool" key={toolId}>
+                  <b>{t(WORKSPACE_MCP_TOOL_LABELS[toolId])}</b><code>{toolId}</code>
+                </span>)}</div>
+              </section>)}
+            </div>
+          </div>
           <button type="button" className="secondary-button slash-mcp-start" onClick={onStartCommunication}>{result.running ? t("refreshStatus") : t("startMcp")}</button>
         </div>
       ) : null}

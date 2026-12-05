@@ -1,0 +1,9 @@
+{
+  "name": "microlink-codex-acp-runtime",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned runtime dependencies for the Codex ACP adapter shipped with MicroLink.",
+  "dependencies": {
+    "@agentclientprotocol/codex-acp": "2.13.0"
+  }
+}
