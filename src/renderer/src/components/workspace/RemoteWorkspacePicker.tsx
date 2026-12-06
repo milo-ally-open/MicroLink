@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, ChevronLeft, File, Folder, FolderOpen, Home, Link2, LoaderCircle, Plus, RefreshCw, Server, ShieldCheck, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, File, Folder, FolderOpen, Home, Link2, LoaderCircle, Plus, RefreshCw, Server, ShieldCheck, Trash2, X } from "lucide-react";
 import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteDirectoryEntry, RemoteDirectoryListing, RemoteAuthMethod, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { useI18n } from "../../i18n";
 
@@ -131,6 +131,28 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
     finally { setBusy(false); }
   };
 
+  const deleteConnection = async (profile: RemoteConnectionProfile) => {
+    if (!window.confirm(t("remoteDeleteHostConfirm", { name: profile.name }))) return;
+    setBusy(true);
+    setError("");
+    try {
+      await window.microlink.deleteRemoteConnection(profile.id);
+      const profiles = await window.microlink.listRemoteConnections();
+      setConnections(profiles);
+      setSelectedFolders((current) => current.filter((folder) => folder.connectionId !== profile.id));
+      if (connectionId === profile.id) {
+        setConnectionId(profiles[0]?.id ?? "");
+        setPath("~");
+        setPathInput("~");
+        setAdding(profiles.length === 0);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const selected = connections.find((item) => item.id === connectionId);
   const parentPath = path === "/" ? "/" : path.replace(/\/+$/, "").split("/").slice(0, -1).join("/") || "/";
   const selectionKey = (folder: SelectedRemoteFolder) => `${folder.connectionId}\0${folder.path}`;
@@ -175,9 +197,12 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
         <aside className="remote-browser-sidebar">
           <div className="remote-browser-sidebar-heading"><b>{t("remoteConnectionList")}</b><button type="button" className="secondary-button" onClick={() => { setAdding((value) => !value); setError(""); }}><Plus size={13} />{t("remoteAddHost")}</button></div>
           <div className="remote-browser-connections">
-            {connections.map((profile) => <button key={profile.id} type="button" className={`remote-browser-connection ${profile.id === connectionId ? "is-selected" : ""}`} onClick={() => changeConnection(profile.id)}>
-              <Server size={15} /><span><b>{profile.name}</b><small>{profile.username}@{profile.host}:{profile.port}</small></span>{profile.id === connectionId && <Check size={14} />}
-            </button>)}
+            {connections.map((profile) => <div key={profile.id} className="remote-browser-connection-item">
+              <button type="button" className={`remote-browser-connection ${profile.id === connectionId ? "is-selected" : ""}`} onClick={() => changeConnection(profile.id)}>
+                <Server size={15} /><span><b>{profile.name}</b><small>{profile.username}@{profile.host}:{profile.port}</small></span>{profile.id === connectionId && <Check size={14} />}
+              </button>
+              <button type="button" className="remote-browser-delete-connection" disabled={busy} aria-label={`${t("delete")} ${profile.name}`} title={`${t("delete")} ${profile.name}`} onClick={() => void deleteConnection(profile)}><Trash2 size={14} /></button>
+            </div>)}
             {loadingConnections && <div className="remote-browser-empty"><LoaderCircle className="spin" size={14} />{t("loading")}</div>}
             {!loadingConnections && connections.length === 0 && <div className="remote-browser-empty">{t("remoteNoConnections")}</div>}
           </div>
