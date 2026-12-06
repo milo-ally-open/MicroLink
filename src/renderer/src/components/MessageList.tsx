@@ -41,7 +41,12 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   const greeting = useMemo(() => getGreeting(userProfile.name, language), [userProfile.name, language]);
   const visibleMessages = conversation.messages;
   const rendered = visibleMessages.slice(-limit);
-  const renderedUnits = groupToolActivities(rendered, (message) => message.kind === "activity" && message.id.startsWith("tool:") && !isWorkspaceMcpActivity(message));
+  const renderedUnits = groupToolActivities(
+    rendered,
+    (message) => message.kind === "activity" && message.id.startsWith("tool:") && !isWorkspaceMcpActivity(message),
+    (message) => !(message.kind === "activity" && isWorkspaceMcpActivity(message))
+      && !(message.kind === "workspace_mcp" && message.workspaceMcp?.toolId !== "send_message")
+  );
 
   useEffect(() => setLimit(60), [conversation.id]);
   useLayoutEffect(() => {

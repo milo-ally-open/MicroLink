@@ -34,3 +34,16 @@ test("leaves one tool activity as its regular expandable row", () => {
   const units = groupToolActivities([message("tool:room:a:1", "a")], isToolActivity);
   assert.deepEqual(units.map((unit) => unit.type), ["message"]);
 });
+
+test("hidden workspace activity does not split visible tool steps", () => {
+  const hiddenTodo = message("workspace-todo", "a", "workspace_mcp");
+  const units = groupToolActivities([
+    message("tool:room:a:1", "a"), hiddenTodo,
+    message("tool:room:a:2", "a"), hiddenTodo,
+    message("tool:room:a:3", "a")
+  ], isToolActivity, (item) => item.kind !== "workspace_mcp");
+
+  assert.equal(units.length, 1);
+  assert.equal(units[0].type, "activity_group");
+  assert.deepEqual(units[0].messages.map((item) => item.id), ["tool:room:a:1", "tool:room:a:2", "tool:room:a:3"]);
+});

@@ -4,14 +4,16 @@ export type MessageRenderUnit =
   | { type: "message"; id: string; message: ChatMessage }
   | { type: "activity_group"; id: string; agentId: string; messages: ChatMessage[] };
 
-/** Group adjacent tool calls by their originating Agent without reordering chat messages. */
+/** Group visible adjacent tool calls by their originating Agent without reordering chat messages. */
 export function groupToolActivities(
   messages: ChatMessage[],
-  isToolActivity: (message: ChatMessage) => boolean
+  isToolActivity: (message: ChatMessage) => boolean,
+  isRenderable: (message: ChatMessage) => boolean = () => true
 ): MessageRenderUnit[] {
   const units: MessageRenderUnit[] = [];
-  for (let index = 0; index < messages.length;) {
-    const first = messages[index];
+  const visibleMessages = messages.filter(isRenderable);
+  for (let index = 0; index < visibleMessages.length;) {
+    const first = visibleMessages[index];
     if (!isToolActivity(first)) {
       units.push({ type: "message", id: first.id, message: first });
       index += 1;
@@ -21,8 +23,8 @@ export function groupToolActivities(
     const agentId = first.agentId ?? "codex";
     const group = [first];
     let next = index + 1;
-    while (next < messages.length) {
-      const candidate = messages[next];
+    while (next < visibleMessages.length) {
+      const candidate = visibleMessages[next];
       if (!isToolActivity(candidate) || (candidate.agentId ?? "codex") !== agentId) break;
       group.push(candidate);
       next += 1;
