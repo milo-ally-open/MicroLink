@@ -198,7 +198,7 @@ export function WorkspaceFilePreview({ preview, zoomPercent, onZoomPercentChange
   const zoomStyle = { zoom: zoomPercent / 100 } as CSSProperties;
   if (preview.kind === "notebook") return <NotebookPreview notebook={preview.notebook} zoomStyle={zoomStyle} />;
   if (preview.kind === "image") return <div className="workspace-image-stage"><img className="workspace-image-preview" style={zoomStyle} src={preview.url} alt={preview.name} onError={() => setError("document")} /></div>;
-  if (preview.kind === "video") return <div className="workspace-media-stage"><video controls preload="metadata" style={zoomStyle} src={preview.url} onError={() => setError("media")}>{t("workbenchMediaUnsupported")}</video></div>;
+  if (preview.kind === "video") return <div className="workspace-media-stage"><video className="workspace-media-preview" controls preload="metadata" style={zoomStyle} src={preview.url} onError={() => setError("media")}>{t("workbenchMediaUnsupported")}</video></div>;
   if (preview.kind === "audio") return <div className="workspace-audio-stage"><audio controls preload="metadata" src={preview.url} onError={() => setError("media")}>{t("workbenchMediaUnsupported")}</audio></div>;
   return <div className="workspace-document-stage">
     <div className="workspace-document-host" ref={documentHostRef} />

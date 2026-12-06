@@ -276,6 +276,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .app-shell[data-theme="dark"] .profile-avatar img,
 .app-shell[data-theme="dark"] .user-avatar img,
 .app-shell[data-theme="dark"] .profile-avatar-editor > img { filter: invert(1); }
+.app-shell[data-theme="dark"] .workspace-media-preview { filter: invert(1); }
 .app-shell[data-theme="dark"] .file-type-icon,
 .app-shell[data-theme="dark"] .markdown-body img,
 .app-shell[data-theme="dark"] .workspace-markdown-editor .milkdown img { filter: invert(1); }
