@@ -8,7 +8,6 @@ import rehypeHighlight from "rehype-highlight";
 import type { WorkspaceFilePreview, WorkspaceNotebookDocument, WorkspaceNotebookOutput } from "@shared/contracts/workspace";
 import { useI18n } from "../../i18n";
 import { safeUrlTransform } from "../MarkdownMedia";
-import { createContentSizedCsvAdapter } from "./csvSpreadsheetAdapter";
 import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
 import "@zrimo/viewer/styles.css";
@@ -139,10 +138,9 @@ export function WorkspaceFilePreview({ preview, zoomPercent, onZoomPercentChange
       const { ViewerClient, createOfficeAdapter, createPdfAdapter, createImageAdapter, createCsvAdapter, createSvgAdapter } = await import("@zrimo/viewer");
       if (disposed) return;
       const officeAdapter = createFontAwareOfficeAdapter(createOfficeAdapter() as unknown as DocumentAdapter<unknown>);
-      const csvAdapter = createContentSizedCsvAdapter(createCsvAdapter() as unknown as DocumentAdapter<unknown>);
       client = ViewerClient.create({
         assetBaseUrl: new URL("./zrimo/", window.location.href),
-        adapters: [officeAdapter, createPdfAdapter(), createImageAdapter(), csvAdapter, createSvgAdapter()],
+        adapters: [officeAdapter, createPdfAdapter(), createImageAdapter(), createCsvAdapter(), createSvgAdapter()],
         limits: {
           maxInputBytes: 512 * 1024 * 1024,
           maxExpandedOfficeBytes: 256 * 1024 * 1024,
