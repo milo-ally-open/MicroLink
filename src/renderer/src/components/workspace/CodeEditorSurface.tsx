@@ -2,7 +2,6 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput, LanguageDescription, syntaxHighlighting, type LanguageSupport } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
-import { EditorState } from "@codemirror/state";
 import { tags } from "@lezer/highlight";
 import { drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, EditorView } from "@codemirror/view";
 
@@ -61,11 +60,11 @@ export function CodeEditorSurface({ fileName, languageFileName = fileName, conte
       } catch { /* Keep unknown or unavailable language files editable as plain text. */ }
       if (disposed) return;
       const lineSeparator = content.includes("\r\n") ? "\r\n" : content.includes("\r") ? "\r" : "\n";
+      const normalizedContent = content.replace(/\r\n?/g, "\n");
       view = new EditorView({
-        doc: content,
+        doc: normalizedContent,
         parent: host,
         extensions: [
-          EditorState.lineSeparator.of(lineSeparator),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightSpecialChars(),
@@ -80,7 +79,7 @@ export function CodeEditorSurface({ fileName, languageFileName = fileName, conte
           EditorView.lineWrapping,
           keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged) onChangeRef.current(update.state.doc.toString().replace(/\n/g, lineSeparator));
           })
         ]
       });
