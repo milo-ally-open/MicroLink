@@ -30,8 +30,7 @@ export function groupToolActivities(
       next += 1;
     }
 
-    if (group.length > 1) units.push({ type: "activity_group", id: `activity-group:${first.id}`, agentId, messages: group });
-    else units.push({ type: "message", id: first.id, message: first });
+    units.push({ type: "activity_group", id: `activity-group:${first.id}`, agentId, messages: group });
     index += group.length;
   }
   return units;

@@ -285,16 +285,9 @@ function ActivityGroup({ messages, agentId, agents }: { messages: ChatMessage[];
   const failed = messages.some((message) => ["error", "failed", "rejected"].includes(message.state || ""));
   const cancelled = !failed && messages.some((message) => ["cancelled", "canceled"].includes(message.state || ""));
   const status = running ? t("inProgress") : failed ? t("failed") : cancelled ? t("cancelled") : t("completed");
-  const [expanded, setExpanded] = useState(running);
-  const wasRunning = useRef(running);
+  const [expanded, setExpanded] = useState(false);
   const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
   const latest = messages[messages.length - 1];
-
-  useEffect(() => {
-    if (running) setExpanded(true);
-    else if (wasRunning.current) setExpanded(false);
-    wasRunning.current = running;
-  }, [running]);
 
   return (
     <section className={`activity-stack${expanded ? " is-expanded" : ""}`}>

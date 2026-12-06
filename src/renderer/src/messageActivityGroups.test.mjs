@@ -30,9 +30,11 @@ test("keeps groups separate across Agents and ordinary chat messages", () => {
   assert.deepEqual(units.filter((unit) => unit.type === "activity_group").map((unit) => unit.agentId), ["a", "b", "a"]);
 });
 
-test("leaves one tool activity as its regular expandable row", () => {
+test("wraps one tool activity in the same one-step group", () => {
   const units = groupToolActivities([message("tool:room:a:1", "a")], isToolActivity);
-  assert.deepEqual(units.map((unit) => unit.type), ["message"]);
+  assert.equal(units.length, 1);
+  assert.equal(units[0].type, "activity_group");
+  assert.equal(units[0].messages.length, 1);
 });
 
 test("hidden workspace activity does not split visible tool steps", () => {
