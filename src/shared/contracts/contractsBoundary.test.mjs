@@ -33,7 +33,7 @@ test("application, protocol, and UI source imports feature contracts instead of 
 test("IPC handlers depend on runtime and application ports, not ACP implementation classes", async () => {
   const handler = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
   const runtime = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
-  assert.match(handler, /CoreService/);
+  assert.match(handler, /CorePort/);
   assert.doesNotMatch(handler, /AgentRuntimePort/);
   assert.doesNotMatch(handler, /services\/acp\/AcpManager/);
   assert.match(runtime, /application\/ports\/AgentRuntimePort/);
@@ -53,8 +53,8 @@ test("Electron IPC adapter does not receive Core persistence services directly",
 test("workspace todo and remote-workspace IPC adapters call Core instead of application implementations", async () => {
   const todoHandler = await readFile(path.join(root, "src/main/ipc/workspaceTodoHandlers.ts"), "utf8");
   const remoteHandler = await readFile(path.join(root, "src/main/ipc/remoteWorkspaceHandlers.ts"), "utf8");
-  assert.match(todoHandler, /CoreService/);
-  assert.match(remoteHandler, /CoreService/);
+  assert.match(todoHandler, /CorePort/);
+  assert.match(remoteHandler, /CorePort/);
   assert.doesNotMatch(todoHandler + remoteHandler, /WorkspaceTodoApplicationService|RemoteWorkspaceService/);
   assert.match(todoHandler, /core\.createWorkspaceTodo\(/);
   assert.match(remoteHandler, /core\.browseRemoteDirectory\(/);
