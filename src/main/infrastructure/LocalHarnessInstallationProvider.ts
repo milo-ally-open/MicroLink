@@ -2,7 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { spawn, type ChildProcess } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
-import type { HarnessInstallationPort, ResolvedHarnessLaunch } from "../application/ports/HarnessInstallationPort";
+import type { HarnessInstallationPort, ResolvedHarnessLaunch } from "../../core/application/ports/HarnessInstallationPort";
 import type { HarnessConfiguration, HarnessId, HarnessInstallationInfo } from "../../shared/contracts/harness";
 import { resolveCodexHome, resolveDshAccountHome } from "../services/acp/common/harnessAccountHome";
 import { discoverCodexPath } from "../services/acp/codex/codexEnvironment";

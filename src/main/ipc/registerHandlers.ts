@@ -1,8 +1,10 @@
 import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
-import type { AcpRuntimePort } from "../application/ports/AcpRuntimePort";
-import type { WorkspaceFileApplicationService } from "../application/workspace/WorkspaceFileApplicationService";
-import type { ApplicationDataApplicationService } from "../application/state/ApplicationDataApplicationService";
+import type { AgentRuntimePort } from "../../core/application/ports/AgentRuntimePort";
+import type { DesktopRuntimePort } from "../desktop/DesktopRuntimePort";
+import type { WorkspaceFileApplicationService } from "../../core/application/workspace/WorkspaceFileApplicationService";
+import type { ApplicationDataApplicationService } from "../../core/application/state/ApplicationDataApplicationService";
+import type { CoreService } from "../../core/CoreService";
 import { requireAgentId, requireAttachmentUploadRequest, requireConversationId, requireFilePath, requireHarnessId, requirePersistedAppData, requireText, requireUploadChunk, requireUploadChunkIndex, requireUploadId, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
 
 const workspaceWatchStops = new Map<string, () => void>();
@@ -15,7 +17,29 @@ function workspaceWatchKey(webContentsId: number, subscriptionId: string): strin
  * Maps the renderer API onto main-process application and runtime services.
  * Payload shapes are validated here before they cross the IPC boundary.
  */
-export function registerIpcHandlers(manager: AcpRuntimePort, workspaceFiles: WorkspaceFileApplicationService, applicationData: ApplicationDataApplicationService): void {
+const coreConnections = new Map<number, { id: string; stop: () => void }>();
+
+export function registerIpcHandlers(core: CoreService, manager: AgentRuntimePort, desktop: DesktopRuntimePort, workspaceFiles: WorkspaceFileApplicationService, applicationData: ApplicationDataApplicationService): void {
+  ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
+    if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
+    coreConnections.get(event.sender.id)?.stop();
+    const sender = event.sender;
+    const stop = core.subscribe((envelope) => {
+      if (!sender.isDestroyed()) sender.send(IPC.coreEvent, connectionId, envelope);
+    });
+    const connection = { id: connectionId, stop };
+    coreConnections.set(sender.id, connection);
+    sender.once("destroyed", () => {
+      if (coreConnections.get(sender.id) !== connection) return;
+      coreConnections.delete(sender.id);
+      stop();
+    });
+    return core.getSnapshot();
+  });
+  ipcMain.handle(IPC.coreDisconnect, (event) => {
+    coreConnections.get(event.sender.id)?.stop();
+    coreConnections.delete(event.sender.id);
+  });
   ipcMain.handle(IPC.loadAppData, () => applicationData.load());
   ipcMain.handle(IPC.saveAppData, (_event, data) => applicationData.save(requirePersistedAppData(data, "Invalid application state payload.")));
   ipcMain.handle(IPC.status, () => manager.getStatus());
@@ -73,7 +97,7 @@ export function registerIpcHandlers(manager: AcpRuntimePort, workspaceFiles: Wor
     if (url.protocol !== "https:") throw new Error("仅允许打开 HTTPS 登录地址。");
     await shell.openExternal(url.toString());
   });
-  ipcMain.handle(IPC.chooseWorkspaceFolders, () => manager.chooseWorkspaceFolders());
+  ipcMain.handle(IPC.chooseWorkspaceFolders, () => desktop.chooseWorkspaceFolders());
   ipcMain.handle(IPC.startAttachmentUpload, (_event, request) => manager.startAttachmentUpload(requireAttachmentUploadRequest(request, "Invalid attachment upload request.")));
   ipcMain.handle(IPC.writeAttachmentUploadChunk, (_event, uploadId, index, chunk) => manager.writeAttachmentUploadChunk(
     requireUploadId(uploadId, "Invalid attachment upload id."),
@@ -82,9 +106,9 @@ export function registerIpcHandlers(manager: AcpRuntimePort, workspaceFiles: Wor
   ));
   ipcMain.handle(IPC.finishAttachmentUpload, (_event, uploadId) => manager.finishAttachmentUpload(requireUploadId(uploadId, "Invalid attachment upload id.")));
   ipcMain.handle(IPC.abortAttachmentUpload, (_event, uploadId) => manager.abortAttachmentUpload(requireUploadId(uploadId, "Invalid attachment upload id.")));
-  ipcMain.handle(IPC.generatedImagePreview, (_event, imagePath) => manager.generatedImagePreview(requireFilePath(imagePath, "无效的图片路径。")));
-  ipcMain.handle(IPC.workspaceImagePreview, (_event, filePath) => manager.workspaceImagePreview(requireFilePath(filePath, "无效的图片路径。")));
-  ipcMain.handle(IPC.openWorkspacePath, (_event, filePath) => manager.openWorkspacePath(requireFilePath(filePath, "无效的文件路径。")));
+  ipcMain.handle(IPC.generatedImagePreview, (_event, imagePath) => desktop.generatedImagePreview(requireFilePath(imagePath, "无效的图片路径。")));
+  ipcMain.handle(IPC.workspaceImagePreview, (_event, filePath) => desktop.workspaceImagePreview(requireFilePath(filePath, "无效的图片路径。")));
+  ipcMain.handle(IPC.openWorkspacePath, (_event, filePath) => desktop.openWorkspacePath(requireFilePath(filePath, "无效的文件路径。")));
   ipcMain.handle(IPC.workspaceFilesList, (_event, workspaceId, folderIndex, relativePath) => {
     const id = requireWorkspaceId(workspaceId, "Invalid file workbench request.");
     const index = requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection.");
@@ -172,7 +196,7 @@ export function registerIpcHandlers(manager: AcpRuntimePort, workspaceFiles: Wor
     requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
     requireFilePath(relativePath, "Invalid workspace-relative path.")
   ));
-  ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath) => manager.copyGeneratedImageToClipboard(requireFilePath(imagePath, "Invalid image copy request.")));
+  ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath) => desktop.copyGeneratedImageToClipboard(requireFilePath(imagePath, "Invalid image copy request.")));
   ipcMain.handle(IPC.startCommunication, () => manager.startCommunication());
   ipcMain.handle(IPC.respondPermission, (_event, approvalId, optionId) => {
     manager.answerPermission(requireText(approvalId, "权限回复格式无效。"), requireText(optionId, "权限回复格式无效。"));

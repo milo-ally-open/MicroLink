@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol.ts";
-import { normalizeHarnessVerification, verificationFromReport } from "../../../domain/harness/HarnessConfiguration.ts";
+import { normalizeHarnessVerification, verificationFromReport } from "../../../../core/domain/harness/HarnessConfiguration.ts";
 
 test("ACP client advertises the implemented optional capabilities", () => {
   assert.equal(ACP_PROTOCOL_VERSION, 1);

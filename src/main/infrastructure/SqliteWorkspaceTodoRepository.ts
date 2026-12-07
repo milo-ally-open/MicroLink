@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { WorkspaceTodo, WorkspaceTodoStatus } from "../../shared/contracts/workspace";
-import type { WorkspaceTodoRepository } from "../application/workspace/WorkspaceTodoApplicationService";
+import type { WorkspaceTodoRepository } from "../../core/application/workspace/WorkspaceTodoApplicationService";
 import type { SqliteDatabase } from "./SqliteDatabase";
 
 /** Owns SQLite queries and transactions for the workspace-todo aggregate. */

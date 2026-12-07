@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { MARKDOWN_IMAGE_MIME_TYPES, MIME_TYPES, isSpecialWorkspaceTextFileName, TEXT_EXTENSIONS } from "../../../shared/workspaceFileTypes";
 import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspacePreviewAssetKind, WorkspaceNotebookCell, WorkspaceNotebookDocument, WorkspaceNotebookOutput, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
-import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../../application/ports/WorkspaceFileAccessPort";
+import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../../../core/application/ports/WorkspaceFileAccessPort";
 import { WorkspaceChangeMonitor } from "./WorkspaceChangeMonitor";
 
 const MAX_DIRECTORY_ENTRIES = 1500;

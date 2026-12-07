@@ -1,4 +1,5 @@
 import type { AgentId } from "../../../shared/contracts/agent";
+import type { AcpEvent } from "../../../shared/contracts/events";
 
 export interface UserQuestionRequest {
   roomId: string;
@@ -11,6 +12,7 @@ export interface UserQuestionRequest {
 /** Application boundary used to suspend an Agent turn until the user responds. */
 export interface UserQuestionPort {
   ask(input: UserQuestionRequest): Promise<string | null>;
+  getPendingQuestions(): Array<Extract<AcpEvent, { type: "question_request" }>>;
   answer(questionId: string, action: "accept" | "cancel", answer?: string): void;
   dispose(): void;
 }

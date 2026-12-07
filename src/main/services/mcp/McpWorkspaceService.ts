@@ -6,7 +6,7 @@ import type { AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import { WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { WorkspaceTodoToolPort } from "../../application/workspace/WorkspaceTodoApplicationService";
+import type { WorkspaceTodoToolPort } from "../../../core/application/workspace/WorkspaceTodoApplicationService";
 import { workspaceMcpPresentationForTool } from "../../../shared/workspaceMcpTools.ts";
 
 export { WORKSPACE_MCP_TOOLS };

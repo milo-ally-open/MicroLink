@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { IPC } from "../../shared/ipc";
-import type { WorkspaceTodoApplicationService } from "../application/workspace/WorkspaceTodoApplicationService";
+import type { WorkspaceTodoApplicationService } from "../../core/application/workspace/WorkspaceTodoApplicationService";
 import { requireText, requireWorkspaceId } from "./validate";
 import type { IpcContract } from "../../shared/ipc";
 

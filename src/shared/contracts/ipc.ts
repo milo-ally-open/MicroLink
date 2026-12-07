@@ -3,10 +3,13 @@ import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, 
 import type { AppLanguage, PersistedAppData } from "./application";
 import type { AttachmentReference, PromptRequest, StartAttachmentUploadRequest } from "./acp";
 import type { AcpEvent } from "./events";
+import type { CoreEventEnvelope, CoreSnapshot } from "./core";
 import type { DownloadItem } from "./downloads";
 import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTestResult, RemoteDirectoryListing, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceTodo, WorkspaceTodoStatus, WorkspaceWatchTarget } from "./workspace";
 import type { TerminalExitEvent, TerminalOutputEvent, TerminalSessionInfo } from "./terminal";
 export interface DesktopApi {
+  connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
+  disconnectCore(): Promise<void>;
   loadAppData(): Promise<PersistedAppData | null>;
   saveAppData(data: PersistedAppData): Promise<void>;
   getStatus(): Promise<RuntimeStatus>;

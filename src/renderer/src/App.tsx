@@ -261,10 +261,13 @@ function AppContent({ language }: { language: AppLanguage }) {
       setRuntimeError(t("electronRequired"));
       return;
     }
-    window.microlink.getStatus().then((value) => {
+    window.microlink.connectCore((envelope) => runtimeEventHandlerRef.current(envelope.event)).then((snapshot) => {
       if (disposed) return;
+      const value = snapshot.runtime;
       statusRef.current = value;
       setStatus(value);
+      for (const pending of snapshot.pendingPermissions) runtimeEventHandlerRef.current(pending);
+      for (const pending of snapshot.pendingQuestions) runtimeEventHandlerRef.current(pending);
       const known = workspacesRef.current;
       setConversations((current) => current.map((room) => {
         if (room.messages.length > 0 || room.agentIds.length > 0) return room;
@@ -284,8 +287,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     }).catch((error: unknown) => {
       if (!disposed) setRuntimeError(error instanceof Error ? error.message : String(error));
     });
-    const unsubscribe = window.microlink.onEvent((event) => runtimeEventHandlerRef.current(event));
-    return () => { disposed = true; unsubscribe(); };
+    return () => {
+      disposed = true;
+      void window.microlink.disconnectCore();
+    };
     // Event handling uses the current React setters and is registered once per window lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

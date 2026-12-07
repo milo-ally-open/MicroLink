@@ -5,7 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const sourceRoots = ["src/main", "src/preload", "src/renderer", "src/shared"];
+const sourceRoots = ["src/core", "src/main", "src/preload", "src/renderer", "src/shared"];
 
 async function listSourceFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -33,8 +33,31 @@ test("application, protocol, and UI source imports feature contracts instead of 
 test("IPC handlers depend on runtime and application ports, not ACP implementation classes", async () => {
   const handler = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
   const runtime = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
-  assert.match(handler, /application\/ports\/AcpRuntimePort/);
+  assert.match(handler, /application\/ports\/AgentRuntimePort/);
   assert.doesNotMatch(handler, /services\/acp\/AcpManager/);
-  assert.match(runtime, /application\/ports\/AcpRuntimePort/);
+  assert.match(runtime, /application\/ports\/AgentRuntimePort/);
   assert.doesNotMatch(runtime, /from ["'][^"']*\/ipc\//);
+});
+
+test("Core source is transport and framework independent", async () => {
+  const files = await listSourceFiles(path.join(root, "src/core"));
+  const violations = [];
+  for (const file of files) {
+    const source = await readFile(file, "utf8");
+    if (/from\s*["'][^"']*(?:electron|src\/main|src\/preload|src\/renderer|\/ipc\/)/i.test(source)) {
+      violations.push(path.relative(root, file));
+    }
+  }
+  assert.deepEqual(violations, [], "Core must not depend on Electron, UI, or transport adapters.");
+});
+
+test("Core connection API exposes snapshot plus sequenced live events", async () => {
+  const core = await readFile(path.join(root, "src/core/CoreService.ts"), "utf8");
+  const ipc = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
+  const preload = await readFile(path.join(root, "src/preload/index.ts"), "utf8");
+  assert.match(core, /getSnapshot\(\)/);
+  assert.match(core, /sequence: \+\+this\.sequence/);
+  assert.match(ipc, /core\.subscribe/);
+  assert.match(ipc, /core\.getSnapshot/);
+  assert.match(preload, /envelope\.sequence > snapshotSequence/);
 });

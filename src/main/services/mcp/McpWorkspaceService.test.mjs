@@ -6,13 +6,13 @@ import test from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { SqliteDatabase } from "../../infrastructure/SqliteDatabase.ts";
-import { ApplicationEventBus } from "../../application/events/ApplicationEventBus.ts";
-import { WorkspaceTodoApplicationService } from "../../application/workspace/WorkspaceTodoApplicationService.ts";
+import { ApplicationEventBus } from "../../../core/application/events/ApplicationEventBus.ts";
+import { WorkspaceTodoApplicationService } from "../../../core/application/workspace/WorkspaceTodoApplicationService.ts";
 import { SqliteWorkspaceTodoRepository } from "../../infrastructure/SqliteWorkspaceTodoRepository.ts";
 import { applyWorkspaceMcpOperation } from "../../../renderer/src/model.ts";
 import { McpCommunicationService } from "./McpCommunicationService.ts";
 import { McpQuestionService } from "./McpQuestionService.ts";
-import { UserQuestionApplicationService } from "../../application/communication/UserQuestionApplicationService.ts";
+import { UserQuestionApplicationService } from "../../../core/application/communication/UserQuestionApplicationService.ts";
 import { McpWorkspaceService, WORKSPACE_MCP_TOOLS } from "./McpWorkspaceService.ts";
 
 async function fixture() {

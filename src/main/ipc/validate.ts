@@ -2,7 +2,7 @@
 // well-formed ids or paths. Each helper throws the message the handler would
 // otherwise repeat, so the channel map stays readable.
 
-import { isHarnessId } from "../domain/harness/HarnessConfiguration.ts";
+import { isHarnessId } from "../../core/domain/harness/HarnessConfiguration.ts";
 import type { HarnessId } from "../../shared/contracts/harness";
 import type { StartAttachmentUploadRequest } from "../../shared/contracts/acp";
 import type { PersistedAppData } from "../../shared/contracts/application";

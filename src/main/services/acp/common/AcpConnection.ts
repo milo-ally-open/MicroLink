@@ -11,7 +11,7 @@ import { PermissionService } from "../../PermissionService";
 import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
-import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../application/ports/AgentToolServerPort";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
 import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../../shared/workspaceMcpTools";
 import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol";
 import { resolveAgentPrompt } from "./agentPrompts";

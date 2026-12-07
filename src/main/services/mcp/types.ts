@@ -1,5 +1,5 @@
 import type { AgentId } from "../../../shared/contracts/agent";
-import type { AgentChatMember } from "../../application/ports/AgentChatMember";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
 
 export type McpAgentInfo = AgentChatMember;
 

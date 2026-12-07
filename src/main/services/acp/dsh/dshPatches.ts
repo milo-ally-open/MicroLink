@@ -4,7 +4,7 @@ import path from "node:path";
 import type { HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
 import type { WorkspaceService } from "../../workspace/WorkspaceService";
-import type { StoredAgent } from "../../../domain/agent/AgentConfiguration";
+import type { StoredAgent } from "../../../../core/domain/agent/AgentConfiguration";
 
 export interface DeepSeekPatchOptions {
   userDataPath: string;

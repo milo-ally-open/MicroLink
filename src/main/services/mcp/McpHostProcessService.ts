@@ -6,7 +6,7 @@ import type { AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import type { NodeRuntime } from "../../utils/nodeRuntime";
 import type { McpApplicationApiService, McpApplicationRegistration } from "./McpApplicationApiService";
-import type { AgentToolServerPort, AgentToolServerRegistration } from "../../application/ports/AgentToolServerPort";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
 
 interface ControlResponse { type: "response"; id: string; result?: any; error?: string }
 interface PendingRequest { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }

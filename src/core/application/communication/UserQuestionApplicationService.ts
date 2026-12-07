@@ -3,6 +3,7 @@ import type { AcpEvent } from "../../../shared/contracts/events";
 import type { UserQuestionPort, UserQuestionRequest } from "../ports/UserQuestionPort";
 
 interface PendingQuestion {
+  event: Extract<AcpEvent, { type: "question_request" }>;
   timer: NodeJS.Timeout;
   resolve(answer: string | null): void;
 }
@@ -19,13 +20,18 @@ export class UserQuestionApplicationService implements UserQuestionPort {
   ask(input: UserQuestionRequest): Promise<string | null> {
     return new Promise((resolve) => {
       const questionId = randomUUID();
+      const event = { type: "question_request" as const, questionId, ...input };
       const timer = setTimeout(() => {
         this.pending.delete(questionId);
         resolve(null);
       }, MAX_WAIT_MS);
-      this.pending.set(questionId, { timer, resolve });
-      this.emit({ type: "question_request", questionId, ...input });
+      this.pending.set(questionId, { event, timer, resolve });
+      this.emit(event);
     });
+  }
+
+  getPendingQuestions(): Array<Extract<AcpEvent, { type: "question_request" }>> {
+    return Array.from(this.pending.values(), (pending) => pending.event);
   }
 
   answer(questionId: string, action: "accept" | "cancel", answer?: string): void {

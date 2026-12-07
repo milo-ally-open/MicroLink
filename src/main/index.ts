@@ -17,13 +17,14 @@ import { diagnosticError } from "./utils/diagnosticLog";
 import { IPC } from "../shared/ipc";
 import type { AcpEvent } from "../shared/contracts/events";
 import { SqliteDatabase } from "./infrastructure/SqliteDatabase";
-import { ApplicationEventBus } from "./application/events/ApplicationEventBus";
-import { WorkspaceTodoApplicationService } from "./application/workspace/WorkspaceTodoApplicationService";
-import { WorkspaceFileApplicationService } from "./application/workspace/WorkspaceFileApplicationService";
-import { AgentCollaborationApplicationService } from "./application/communication/AgentCollaborationApplicationService";
-import { ConversationApplicationService } from "./application/communication/ConversationApplicationService";
-import { ApplicationDataApplicationService } from "./application/state/ApplicationDataApplicationService";
-import { AgentSettingsApplicationService } from "./application/agent/AgentSettingsApplicationService";
+import { ApplicationEventBus } from "../core/application/events/ApplicationEventBus";
+import { CoreService } from "../core/CoreService";
+import { WorkspaceTodoApplicationService } from "../core/application/workspace/WorkspaceTodoApplicationService";
+import { WorkspaceFileApplicationService } from "../core/application/workspace/WorkspaceFileApplicationService";
+import { AgentCollaborationApplicationService } from "../core/application/communication/AgentCollaborationApplicationService";
+import { ConversationApplicationService } from "../core/application/communication/ConversationApplicationService";
+import { ApplicationDataApplicationService } from "../core/application/state/ApplicationDataApplicationService";
+import { AgentSettingsApplicationService } from "../core/application/agent/AgentSettingsApplicationService";
 import { SqliteWorkspaceTodoRepository } from "./infrastructure/SqliteWorkspaceTodoRepository";
 import { SqliteApplicationStateRepository } from "./infrastructure/SqliteApplicationStateRepository";
 import { SqliteRemoteConnectionRepository } from "./infrastructure/SqliteRemoteConnectionRepository";
@@ -33,16 +34,17 @@ import { findNodeRuntime } from "./utils/nodeRuntime";
 import { McpApplicationApiService } from "./services/mcp/McpApplicationApiService";
 import { McpHostProcessService } from "./services/mcp/McpHostProcessService";
 import { McpQuestionService } from "./services/mcp/McpQuestionService";
-import { UserQuestionApplicationService } from "./application/communication/UserQuestionApplicationService";
+import { UserQuestionApplicationService } from "../core/application/communication/UserQuestionApplicationService";
 import { FileWorkbenchService } from "./services/workspace/FileWorkbenchService";
 import { CompositeWorkspaceFileAccess } from "./infrastructure/CompositeWorkspaceFileAccess";
-import { HarnessInstallationApplicationService } from "./application/harness/HarnessInstallationApplicationService";
+import { HarnessInstallationApplicationService } from "../core/application/harness/HarnessInstallationApplicationService";
 import { LocalHarnessInstallationProvider } from "./infrastructure/LocalHarnessInstallationProvider";
 import { TerminalService } from "./services/terminal/TerminalService";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let manager: AcpManager | null = null;
+let core: CoreService | null = null;
 let downloads: DownloadManager | null = null;
 const terminalService = new TerminalService();
 let workspaceFiles: WorkspaceFileApplicationService | null = null;
@@ -415,6 +417,7 @@ app.whenReady().then(async () => {
     openPath: (filePath) => shell.openPath(filePath)
   });
   const emit = (event: AcpEvent) => {
+    core?.publish(sanitizeEventForRenderer(event));
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.event, sanitizeEventForRenderer(event));
   };
   applicationEvents.subscribe((event) => {
@@ -486,13 +489,14 @@ app.whenReady().then(async () => {
     runtime
   }));
   manager = new AcpManager(userDataPath, emit, { agentSettings, applicationData, collaboration, conversations, communication, questions, runtime, installations: harnessInstallations });
+  core = new CoreService(manager, applicationData, questions);
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
   downloads = new DownloadManager((items) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
   registerDownloadHandlers(downloads);
-  registerIpcHandlers(manager, workspaceFiles, applicationData);
+  registerIpcHandlers(core, manager, manager, workspaceFiles, applicationData);
   registerWorkspaceTodoIpcHandlers(workspaceTodos);
   registerTerminalIpcHandlers(terminalService);
   registerRemoteWorkspaceIpcHandlers(remoteWorkspace);

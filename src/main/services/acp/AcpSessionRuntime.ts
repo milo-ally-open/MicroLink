@@ -1,8 +1,8 @@
 import type { AcpEvent } from "../../../shared/contracts/events";
 import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
-import type { AgentChatMember } from "../../application/ports/AgentChatMember";
-import type { AgentCollaborationDelivery } from "../../application/communication/AgentCollaborationApplicationService";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
+import type { AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService";
 import type { WorkspaceService } from "../workspace/WorkspaceService";
 import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace";
 import type { AcpConnection } from "./common/AcpConnection";

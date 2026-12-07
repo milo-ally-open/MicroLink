@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import path from "node:path";
-import type { McpAuditPort, McpAuditRecord } from "../application/ports/McpAuditPort";
+import type { McpAuditPort, McpAuditRecord } from "../../core/application/ports/McpAuditPort";
 
 /** Asynchronous, content-free audit log for authenticated MCP tool calls. */
 export class JsonlMcpAuditLog implements McpAuditPort {

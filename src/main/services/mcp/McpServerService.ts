@@ -8,7 +8,7 @@ import { McpCommunicationService, DEFAULT_MCP_TOOLS } from "./McpCommunicationSe
 import { McpWorkspaceService, WORKSPACE_MCP_SERVER_ID, type WorkspaceMcpContext } from "./McpWorkspaceService";
 import type { McpQuestionService } from "./McpQuestionService";
 import type { McpAgentHandlers } from "./types";
-import type { AgentToolServerPort, AgentToolServerRegistration } from "../../application/ports/AgentToolServerPort";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
 
 interface Registration {
   server: McpServer;
@@ -17,7 +17,7 @@ interface Registration {
   agentId: AgentId;
 }
 
-export type { AgentToolServerRegistration as McpAgentRegistration } from "../../application/ports/AgentToolServerPort";
+export type { AgentToolServerRegistration as McpAgentRegistration } from "../../../core/application/ports/AgentToolServerPort";
 
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 

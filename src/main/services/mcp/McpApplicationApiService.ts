@@ -4,14 +4,14 @@ import { z } from "zod";
 import type { AgentId, AgentPermissionProfile } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import type { WorkspaceTodoStatus } from "../../../shared/contracts/workspace";
-import type { AgentChatMember } from "../../application/ports/AgentChatMember";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
 import { WORKSPACE_MCP_TOOLS, workspaceMcpPresentationForTool } from "../../../shared/workspaceMcpTools.ts";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { WorkspaceTodoApplicationService } from "../../application/workspace/WorkspaceTodoApplicationService";
-import { WorkspaceTodoError } from "../../domain/workspace/WorkspaceTodo.ts";
-import type { ApplicationEventPublisher } from "../../application/events/ApplicationEventBus";
-import type { McpAuditPort } from "../../application/ports/McpAuditPort";
-import { AgentCollaborationError } from "../../application/communication/AgentCollaborationApplicationService.ts";
+import type { WorkspaceTodoApplicationService } from "../../../core/application/workspace/WorkspaceTodoApplicationService";
+import { WorkspaceTodoError } from "../../../core/domain/workspace/WorkspaceTodo.ts";
+import type { ApplicationEventPublisher } from "../../../core/application/events/ApplicationEventBus";
+import type { McpAuditPort } from "../../../core/application/ports/McpAuditPort";
+import { AgentCollaborationError } from "../../../core/application/communication/AgentCollaborationApplicationService.ts";
 import { isRemoteWorkspacePathReadOnly } from "../../../shared/workspaceRemotePermission.ts";
 
 export interface McpApplicationRegistration {

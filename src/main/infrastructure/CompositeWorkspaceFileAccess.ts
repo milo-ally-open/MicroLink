@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceFolderAssociation, WorkspaceWatchTarget } from "../../shared/contracts/workspace";
 import { isSpecialWorkspaceTextFileName, MIME_TYPES, TEXT_EXTENSIONS } from "../../shared/workspaceFileTypes";
-import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../application/ports/WorkspaceFileAccessPort";
+import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../../core/application/ports/WorkspaceFileAccessPort";
 import { FileWorkbenchService } from "../services/workspace/FileWorkbenchService";
 import { RemoteWorkspaceService } from "./RemoteWorkspaceService";
 

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { IPC, type IpcContract } from "../shared/ipc";
 import type { AcpEvent } from "../shared/contracts/events";
+import type { CoreEventEnvelope, CoreSnapshot } from "../shared/contracts/core";
 import type { AgentId, AgentUpdate } from "../shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId } from "../shared/contracts/harness";
 import type { DesktopApi } from "../shared/contracts/ipc";
@@ -13,7 +14,37 @@ function invokeIpc<K extends keyof IpcContract>(channel: K, ...args: IpcContract
   return ipcRenderer.invoke(channel, ...args) as Promise<IpcContract[K]["result"]>;
 }
 
+let coreEventCleanup: (() => void) | null = null;
+
 const api: DesktopApi = {
+  connectCore: async (listener: (event: CoreEventEnvelope) => void) => {
+    coreEventCleanup?.();
+    const connectionId = crypto.randomUUID();
+    let snapshotSequence: number | null = null;
+    const buffered: CoreEventEnvelope[] = [];
+    const handler = (_event: Electron.IpcRendererEvent, id: string, envelope: CoreEventEnvelope) => {
+      if (id !== connectionId) return;
+      if (snapshotSequence === null) buffered.push(envelope);
+      else if (envelope.sequence > snapshotSequence) listener(envelope);
+    };
+    ipcRenderer.on(IPC.coreEvent, handler);
+    coreEventCleanup = () => ipcRenderer.removeListener(IPC.coreEvent, handler);
+    try {
+      const snapshot = await ipcRenderer.invoke(IPC.coreConnect, connectionId) as CoreSnapshot;
+      snapshotSequence = snapshot.sequence;
+      for (const envelope of buffered) if (envelope.sequence > snapshotSequence) listener(envelope);
+      return snapshot;
+    } catch (error) {
+      coreEventCleanup?.();
+      coreEventCleanup = null;
+      throw error;
+    }
+  },
+  disconnectCore: async () => {
+    coreEventCleanup?.();
+    coreEventCleanup = null;
+    await ipcRenderer.invoke(IPC.coreDisconnect);
+  },
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
   saveAppData: (data: PersistedAppData) => ipcRenderer.invoke(IPC.saveAppData, data),
   getStatus: () => ipcRenderer.invoke(IPC.status),

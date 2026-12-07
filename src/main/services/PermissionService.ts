@@ -29,6 +29,10 @@ export class PermissionService {
     });
   }
 
+  getPendingRequests(): PermissionRequestEvent[] {
+    return Array.from(this.pending.values(), (pending) => pending.event);
+  }
+
   answer(approvalId: string, optionId: string): void {
     const pending = this.pending.get(approvalId);
     if (!pending) throw new Error("该权限请求已失效。");

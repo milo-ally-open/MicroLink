@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import { getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { UserQuestionRequest } from "../../application/ports/UserQuestionPort";
+import type { UserQuestionRequest } from "../../../core/application/ports/UserQuestionPort";
 
 export type QuestionToolHandler = (input: UserQuestionRequest, registrationToken: string) => Promise<string | null>;
 

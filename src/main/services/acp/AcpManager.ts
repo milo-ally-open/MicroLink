@@ -18,15 +18,15 @@ import { resolveHarnessDshHome } from "./dsh/dshHome";
 import { resolveCodexHome, resolveDshAccountHome } from "./common/harnessAccountHome";
 import { AcpConnection } from "./common/AcpConnection";
 import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
-import type { AgentChatMember } from "../../application/ports/AgentChatMember";
-import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../application/communication/AgentCollaborationApplicationService";
-import type { ConversationApplicationService } from "../../application/communication/ConversationApplicationService";
-import type { AgentToolServerPort } from "../../application/ports/AgentToolServerPort";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
+import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService";
+import type { ConversationApplicationService } from "../../../core/application/communication/ConversationApplicationService";
+import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort";
 import {
   agentTemplateForHarness, readSavedSettings, restoreAgentDefinitions, type HarnessLaunchMigrationBackup
 } from "./common/HarnessRegistry";
-import { capabilitiesForHarness, type AgentTemplate, type StoredAgent } from "../../domain/agent/AgentConfiguration";
-import { defaultHarnessConfigurations, harnessSignature, normalizeHarnessConfiguration, verificationFromReport } from "../../domain/harness/HarnessConfiguration";
+import { capabilitiesForHarness, type AgentTemplate, type StoredAgent } from "../../../core/domain/agent/AgentConfiguration";
+import { defaultHarnessConfigurations, harnessSignature, normalizeHarnessConfiguration, verificationFromReport } from "../../../core/domain/harness/HarnessConfiguration";
 import { probeHarnessConfiguration } from "./common/HarnessProbe";
 import { AttachmentUploads } from "./common/attachmentUploads";
 import { collectExtensionInventory } from "./common/extensionInventory";
@@ -36,15 +36,16 @@ import { resolveWorkspaceFile } from "./common/workspaceFiles";
 import { CodexLoginService } from "./codex/CodexLoginService";
 import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
 import { DeepSeekPatches } from "./dsh/dshPatches";
-import type { AgentSettingsApplicationService } from "../../application/agent/AgentSettingsApplicationService";
-import type { ApplicationDataApplicationService } from "../../application/state/ApplicationDataApplicationService";
-import type { UserQuestionPort } from "../../application/ports/UserQuestionPort";
+import type { AgentSettingsApplicationService } from "../../../core/application/agent/AgentSettingsApplicationService";
+import type { ApplicationDataApplicationService } from "../../../core/application/state/ApplicationDataApplicationService";
+import type { UserQuestionPort } from "../../../core/application/ports/UserQuestionPort";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
 import { WorkspaceService } from "../workspace";
 import { AcpSessionRuntime } from "./AcpSessionRuntime";
-import type { AcpRuntimePort } from "../../application/ports/AcpRuntimePort";
-import type { HarnessInstallationApplicationService } from "../../application/harness/HarnessInstallationApplicationService";
-import type { ResolvedHarnessLaunch } from "../../application/ports/HarnessInstallationPort";
+import type { AgentRuntimePort } from "../../../core/application/ports/AgentRuntimePort";
+import type { DesktopRuntimePort } from "../../desktop/DesktopRuntimePort";
+import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
+import type { ResolvedHarnessLaunch } from "../../../core/application/ports/HarnessInstallationPort";
 
 /** Stored agent settings. Harness name/profile are derived from the Harness registry. */
 type AgentDefinition = StoredAgent;
@@ -54,7 +55,7 @@ const SETTINGS_VERSION = 2;
 /** How long a test result may be attached to a save without re-testing. */
 const PROBE_RESULT_TTL_MS = 30 * 60 * 1000;
 
-export class AcpManager implements AcpRuntimePort {
+export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
   readonly workspace: WorkspaceService;
   readonly permissions: PermissionService;
   private readonly runtime: NodeRuntime | null;
@@ -368,6 +369,10 @@ export class AcpManager implements AcpRuntimePort {
       live,
       communicationMcp: this.communication.getStatus()
     };
+  }
+
+  getPendingPermissions() {
+    return this.permissions.getPendingRequests();
   }
 
   async getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot> {
