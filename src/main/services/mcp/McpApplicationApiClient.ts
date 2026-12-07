@@ -1,5 +1,5 @@
 import type { WorkspaceTodo } from "../../../shared/contracts/workspace";
-import type { WorkspaceTodoToolPort } from "../../../core/application/workspace/WorkspaceTodoApplicationService";
+import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
 import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
 
 interface ApiSuccess<T> { ok: true; result: T }

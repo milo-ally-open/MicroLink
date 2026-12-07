@@ -1,16 +1,17 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { AgentId, AgentPermissionProfile } from "../../../shared/contracts/agent";
+import type { AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import type { WorkspaceTodoStatus } from "../../../shared/contracts/workspace";
 import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
 import { WORKSPACE_MCP_TOOLS, workspaceMcpPresentationForTool } from "../../../shared/workspaceMcpTools.ts";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { WorkspaceTodoApplicationService } from "../../../core/application/workspace/WorkspaceTodoApplicationService";
+import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
 import { WorkspaceTodoError } from "../../../core/domain/workspace/WorkspaceTodo.ts";
 import type { ApplicationEventPublisher } from "../../../core/application/events/ApplicationEventBus";
 import type { McpAuditPort } from "../../../core/application/ports/McpAuditPort";
+import type { RemoteControlToolPort } from "../../../core/application/ports/RemoteControlToolPort";
 import { AgentCollaborationError } from "../../../core/application/communication/AgentCollaborationApplicationService.ts";
 import { isRemoteWorkspacePathReadOnly } from "../../../shared/workspaceRemotePermission.ts";
 
@@ -26,16 +27,6 @@ export interface McpApplicationHandlers {
   listAgents(roomId: string, sourceAgentId: AgentId): AgentChatMember[];
   sendMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string): Promise<{ messageId: string }>;
   askUserQuestion(input: { roomId: string; agentId: AgentId; question: string; options: Array<{ label: string; description?: string }>; allowCustom: boolean }): Promise<string | null>;
-}
-
-export interface RemoteControlHandlers {
-  listDirectory(workspaceId: string, connectionId: string, remotePath: string): Promise<unknown[]>;
-  readFile(workspaceId: string, connectionId: string, remotePath: string): Promise<{ content: string; modifiedAt: number; revision: string }>;
-  writeFile(workspaceId: string, connectionId: string, remotePath: string, content: string): Promise<{ modifiedAt: number; revision: string }>;
-  executeCommand(workspaceId: string, connectionId: string, cwd: string, command: string): Promise<{ exitCode: number | null; stdout: string; stderr: string; outputTruncated: boolean }>;
-  assertPathLinked(workspaceId: string, connectionId: string, remotePath: string): void;
-  getPermissionProfile(agentId: AgentId): (AgentPermissionProfile & { harnessProfile: string }) | null;
-  approveCommand(input: { roomId: string; agentId: AgentId; language: AppLanguage; connectionId: string; cwd: string; command: string }): Promise<boolean>;
 }
 
 interface Invocation {
@@ -76,13 +67,13 @@ export class McpApplicationApiService {
   private disposed = false;
   private disposePromise: Promise<void> | null = null;
 
-  private readonly todos: WorkspaceTodoApplicationService;
+  private readonly todos: WorkspaceTodoToolPort;
   private readonly handlers: McpApplicationHandlers;
   private readonly events: ApplicationEventPublisher;
   private readonly audit: McpAuditPort;
-  private readonly remote: RemoteControlHandlers | null;
+  private readonly remote: RemoteControlToolPort | null;
 
-  constructor(todos: WorkspaceTodoApplicationService, handlers: McpApplicationHandlers, events: ApplicationEventPublisher, audit?: McpAuditPort, remote?: RemoteControlHandlers) {
+  constructor(todos: WorkspaceTodoToolPort, handlers: McpApplicationHandlers, events: ApplicationEventPublisher, audit?: McpAuditPort, remote?: RemoteControlToolPort) {
     this.todos = todos;
     this.handlers = handlers;
     this.events = events;
@@ -230,16 +221,17 @@ export class McpApplicationApiService {
         const queued = await this.handlers.sendMessage(context.roomId, actorId, targetAgentId, message);
         return { ...queued, status: "queued", senderAgentId: actorId, targetAgentId, message };
       }
-      case "workspace_todo_create": return { todo: this.todos.create({ workspaceId: context.workspaceId, title: input.title as string, description: (input.description as string | undefined) ?? "", actorId }) };
+      case "workspace_todo_create": return { todo: await this.todos.create({ workspaceId: context.workspaceId, title: input.title as string, description: (input.description as string | undefined) ?? "", actorId }) };
       case "workspace_todo_list": {
-        const values = this.todos.list(context.workspaceId, (input.query as string | undefined) ?? "").filter((todo) => !input.status || todo.status === input.status).slice(0, input.limit as number);
+        const todos = await this.todos.list(context.workspaceId, (input.query as string | undefined) ?? "");
+        const values = todos.filter((todo) => !input.status || todo.status === input.status).slice(0, input.limit as number);
         return { todos: values, count: values.length, workspaceId: context.workspaceId };
       }
-      case "workspace_todo_get": return { todo: this.todos.get(context.workspaceId, input.todo_id as string) };
-      case "workspace_todo_update": return { todo: this.todos.update({ workspaceId: context.workspaceId, todoId: input.todo_id as string, actorId, title: input.title as string | undefined, description: input.description as string | undefined, status: input.status as WorkspaceTodoStatus | undefined }) };
-      case "workspace_todo_complete": return { todo: this.todos.complete(context.workspaceId, input.todo_id as string, actorId) };
-      case "workspace_todo_reopen": return { todo: this.todos.reopen(context.workspaceId, input.todo_id as string, actorId) };
-      case "workspace_todo_delete": return { deletedTodo: this.todos.delete(context.workspaceId, input.todo_id as string, actorId) };
+      case "workspace_todo_get": return { todo: await this.todos.get(context.workspaceId, input.todo_id as string) };
+      case "workspace_todo_update": return { todo: await this.todos.update({ workspaceId: context.workspaceId, todoId: input.todo_id as string, actorId, title: input.title as string | undefined, description: input.description as string | undefined, status: input.status as WorkspaceTodoStatus | undefined }) };
+      case "workspace_todo_complete": return { todo: await this.todos.complete(context.workspaceId, input.todo_id as string, actorId) };
+      case "workspace_todo_reopen": return { todo: await this.todos.reopen(context.workspaceId, input.todo_id as string, actorId) };
+      case "workspace_todo_delete": return { deletedTodo: await this.todos.delete(context.workspaceId, input.todo_id as string, actorId) };
       case "workspace_remote_list_directory": return { entries: await this.requireRemote().listDirectory(context.workspaceId, input.connection_id as string, input.path as string) };
       case "workspace_remote_read_file": return await this.requireRemote().readFile(context.workspaceId, input.connection_id as string, input.path as string);
       case "workspace_remote_write_file": {
@@ -267,7 +259,7 @@ export class McpApplicationApiService {
     }
   }
 
-  private requireRemote(): RemoteControlHandlers {
+  private requireRemote(): RemoteControlToolPort {
     if (!this.remote) throw new ApiError("REMOTE_UNAVAILABLE", "Remote workspace control is unavailable.");
     return this.remote;
   }

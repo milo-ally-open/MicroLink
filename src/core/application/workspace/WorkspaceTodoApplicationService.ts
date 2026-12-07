@@ -1,6 +1,7 @@
 import type { WorkspaceTodo, WorkspaceTodoStatus } from "../../../shared/contracts/workspace";
 import type { ApplicationEventPublisher } from "../events/ApplicationEventBus";
 import type { WorkspaceTodoPort } from "../ports/WorkspaceTodoPort";
+import type { WorkspaceTodoToolPort } from "../ports/WorkspaceTodoToolPort";
 import { assertActorId, assertTodoId, assertTodoStatus, assertWorkspaceId, normalizeTodoTitle, validateTodoDescription, WorkspaceTodoError } from "../../domain/workspace/WorkspaceTodo.ts";
 
 export interface WorkspaceTodoRepository {
@@ -11,21 +12,8 @@ export interface WorkspaceTodoRepository {
   delete(workspaceId: string, todoId: string, actorId: string): WorkspaceTodo;
 }
 
-export type MaybePromise<T> = T | Promise<T>;
-
-/** Port consumed by MCP adapters; supports in-process use cases and process RPC proxies. */
-export interface WorkspaceTodoToolPort {
-  create(input: { workspaceId: string; title: string; description?: string; actorId: string }): MaybePromise<WorkspaceTodo>;
-  list(workspaceId: string, query?: string): MaybePromise<WorkspaceTodo[]>;
-  get(workspaceId: string, todoId: string): MaybePromise<WorkspaceTodo>;
-  update(input: { workspaceId: string; todoId: string; actorId: string; title?: string; description?: string; status?: WorkspaceTodoStatus }): MaybePromise<WorkspaceTodo>;
-  complete(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
-  reopen(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
-  delete(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
-}
-
 /** Shared business rules for GUI and MCP workspace-todo operations. */
-export class WorkspaceTodoApplicationService implements WorkspaceTodoPort {
+export class WorkspaceTodoApplicationService implements WorkspaceTodoPort, WorkspaceTodoToolPort {
   private readonly repository: WorkspaceTodoRepository;
   private readonly events: ApplicationEventPublisher;
 
