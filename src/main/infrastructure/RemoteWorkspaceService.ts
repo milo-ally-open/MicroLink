@@ -4,6 +4,7 @@ import path from "node:path";
 import { Client, type ConnectConfig, type SFTPWrapper, type Stats } from "ssh2";
 import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTestResult, RemoteDirectoryEntry, RemoteDirectoryListing, WorkspaceFolderAssociation } from "../../shared/contracts/workspace";
 import type { WorkspacePreviewAssetKind, WorkspaceFilePreview } from "../../shared/contracts/workspace";
+import type { RemoteWorkspacePort } from "../../core/application/ports/RemoteWorkspacePort";
 import { MARKDOWN_IMAGE_MIME_TYPES, MIME_TYPES } from "../../shared/workspaceFileTypes";
 import { SqliteRemoteConnectionRepository } from "./SqliteRemoteConnectionRepository";
 import { isRemoteNotFound, readRemoteBuffer, readRemoteDirectory } from "./remoteWorkspaceIo.ts";
@@ -39,7 +40,7 @@ export interface RemoteSecretVault {
 interface SecretBundle { password?: string; privateKey?: string; passphrase?: string }
 
 /** SSH/SFTP boundary for remote workspace folders and the Remote Control MCP tools. */
-export class RemoteWorkspaceService {
+export class RemoteWorkspaceService implements RemoteWorkspacePort {
   private readonly sessionSecrets = new Map<string, SecretBundle>();
   private readonly testedHosts = new Set<string>();
   private readonly watchers = new Map<string, () => void>();

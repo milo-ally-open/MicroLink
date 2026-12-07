@@ -1,5 +1,6 @@
 import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
 import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../ports/WorkspaceFileAccessPort";
+import type { WorkspaceFilePort } from "../ports/WorkspaceFilePort";
 
 export interface WorkspaceFileApplicationPorts {
   createImagePreviewToken(path: string): Promise<string | null>;
@@ -7,7 +8,7 @@ export interface WorkspaceFileApplicationPorts {
 }
 
 /** GUI-facing workspace file use cases. Filesystem safety stays in its access adapter. */
-export class WorkspaceFileApplicationService {
+export class WorkspaceFileApplicationService implements WorkspaceFilePort {
   private readonly access: WorkspaceFileAccessPort;
   private readonly ports: WorkspaceFileApplicationPorts;
 

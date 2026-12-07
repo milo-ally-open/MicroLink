@@ -1,7 +1,6 @@
 import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { DesktopRuntimePort } from "../desktop/DesktopRuntimePort";
-import type { WorkspaceFileApplicationService } from "../../core/application/workspace/WorkspaceFileApplicationService";
 import type { CoreService } from "../../core/CoreService";
 import { requireAgentId, requireApplicationDataCommand, requireAttachmentUploadRequest, requireConversationId, requireFilePath, requireHarnessId, requireText, requireUploadChunk, requireUploadChunkIndex, requireUploadId, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
 
@@ -17,7 +16,7 @@ function workspaceWatchKey(webContentsId: number, subscriptionId: string): strin
  */
 const coreConnections = new Map<number, { id: string; stop: () => void }>();
 
-export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePort, workspaceFiles: WorkspaceFileApplicationService): void {
+export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePort): void {
   ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
     if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
     coreConnections.get(event.sender.id)?.stop();
@@ -111,7 +110,7 @@ export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePo
     const id = requireWorkspaceId(workspaceId, "Invalid file workbench request.");
     const index = requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection.");
     if (relativePath !== undefined && (typeof relativePath !== "string" || relativePath.length > 4096)) throw new Error("Invalid workspace-relative path.");
-    return workspaceFiles.listDirectory(id, index, relativePath ?? "");
+    return core.listWorkspaceDirectory(id, index, relativePath ?? "");
   });
   ipcMain.handle(IPC.workspaceWatchStart, async (event, workspaceId, subscriptionId, targets) => {
     const id = requireWorkspaceId(workspaceId, "Invalid workspace watch request.");
@@ -120,7 +119,7 @@ export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePo
     const watchTargets = requireWorkspaceWatchTargets(targets, "Invalid workspace watch targets.");
     const key = workspaceWatchKey(event.sender.id, subscription);
     workspaceWatchStops.get(key)?.();
-    const stop = await workspaceFiles.watchWorkspace(id, key, watchTargets, (change) => {
+    const stop = await core.watchWorkspace(id, key, watchTargets, (change) => {
       if (!event.sender.isDestroyed()) event.sender.send(IPC.workspaceFileChanged, subscription, change);
     });
     workspaceWatchStops.set(key, stop);
@@ -139,14 +138,14 @@ export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePo
   ipcMain.handle(IPC.workspaceTextCreate, (_event, workspaceId, folderIndex, relativeDirectory, fileName) => {
     if (typeof relativeDirectory !== "string" || relativeDirectory.length > 4096) throw new Error("Invalid workspace-relative path.");
     if (typeof fileName !== "string" || fileName.length > 180) throw new Error("Invalid text file name.");
-    return workspaceFiles.createTextFile(
+    return core.createWorkspaceTextFile(
       requireWorkspaceId(workspaceId, "Invalid text file creation request."),
       requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
       relativeDirectory,
       fileName
     );
   });
-  ipcMain.handle(IPC.workspaceTextRead, (_event, workspaceId, folderIndex, relativePath) => workspaceFiles.readTextFile(
+  ipcMain.handle(IPC.workspaceTextRead, (_event, workspaceId, folderIndex, relativePath) => core.readWorkspaceTextFile(
     requireWorkspaceId(workspaceId, "Invalid file editor request."),
     requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
     requireFilePath(relativePath, "Invalid workspace-relative path.")
@@ -155,7 +154,7 @@ export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePo
     if (typeof content !== "string") throw new Error("Invalid editor content.");
     if (expectedRevision !== undefined && (typeof expectedRevision !== "string" || !/^[a-f0-9]{64}$/i.test(expectedRevision))) throw new Error("Invalid editor revision.");
     if (overwriteExternal !== undefined && typeof overwriteExternal !== "boolean") throw new Error("Invalid overwrite option.");
-    return workspaceFiles.writeTextFile(
+    return core.writeWorkspaceTextFile(
       requireWorkspaceId(workspaceId, "Invalid file save request."),
       requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
       requireFilePath(relativePath, "Invalid workspace-relative path."),
@@ -164,15 +163,15 @@ export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePo
       overwriteExternal ?? false
     );
   });
-  ipcMain.handle(IPC.workspaceFilePreview, (_event, workspaceId, folderIndex, relativePath) => workspaceFiles.previewFile(
+  ipcMain.handle(IPC.workspaceFilePreview, (_event, workspaceId, folderIndex, relativePath) => core.previewWorkspaceFile(
     requireWorkspaceId(workspaceId, "Invalid file preview request."),
     requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
     requireFilePath(relativePath, "Invalid workspace-relative path.")
   ));
-  ipcMain.handle(IPC.workspaceNotebookKernels, () => workspaceFiles.listNotebookKernels());
+  ipcMain.handle(IPC.workspaceNotebookKernels, () => core.listWorkspaceNotebookKernels());
   ipcMain.handle(IPC.workspaceMarkdownImageImport, (_event, workspaceId, folderIndex, markdownPath, fileName, content) => {
     if (typeof fileName !== "string" || fileName.length > 260 || !(content instanceof Uint8Array)) throw new Error("Invalid Markdown image upload.");
-    return workspaceFiles.importMarkdownImage(
+    return core.importWorkspaceMarkdownImage(
       requireWorkspaceId(workspaceId, "Invalid Markdown image upload."),
       requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
       requireFilePath(markdownPath, "Invalid Markdown file path."),
@@ -182,14 +181,14 @@ export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePo
   });
   ipcMain.handle(IPC.workspaceMarkdownImagePreview, (_event, workspaceId, folderIndex, markdownPath, imageSource) => {
     if (typeof imageSource !== "string" || imageSource.length > 4096) throw new Error("Invalid Markdown image path.");
-    return workspaceFiles.previewMarkdownImage(
+    return core.previewWorkspaceMarkdownImage(
       requireWorkspaceId(workspaceId, "Invalid Markdown image preview request."),
       requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
       requireFilePath(markdownPath, "Invalid Markdown file path."),
       imageSource
     );
   });
-  ipcMain.handle(IPC.workspaceFileOpen, (_event, workspaceId, folderIndex, relativePath) => workspaceFiles.openFile(
+  ipcMain.handle(IPC.workspaceFileOpen, (_event, workspaceId, folderIndex, relativePath) => core.openWorkspaceFile(
     requireWorkspaceId(workspaceId, "Invalid file open request."),
     requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
     requireFilePath(relativePath, "Invalid workspace-relative path.")

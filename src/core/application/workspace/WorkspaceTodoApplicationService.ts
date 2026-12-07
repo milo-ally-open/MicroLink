@@ -1,5 +1,6 @@
 import type { WorkspaceTodo, WorkspaceTodoStatus } from "../../../shared/contracts/workspace";
 import type { ApplicationEventPublisher } from "../events/ApplicationEventBus";
+import type { WorkspaceTodoPort } from "../ports/WorkspaceTodoPort";
 import { assertActorId, assertTodoId, assertTodoStatus, assertWorkspaceId, normalizeTodoTitle, validateTodoDescription, WorkspaceTodoError } from "../../domain/workspace/WorkspaceTodo.ts";
 
 export interface WorkspaceTodoRepository {
@@ -24,7 +25,7 @@ export interface WorkspaceTodoToolPort {
 }
 
 /** Shared business rules for GUI and MCP workspace-todo operations. */
-export class WorkspaceTodoApplicationService {
+export class WorkspaceTodoApplicationService implements WorkspaceTodoPort {
   private readonly repository: WorkspaceTodoRepository;
   private readonly events: ApplicationEventPublisher;
 

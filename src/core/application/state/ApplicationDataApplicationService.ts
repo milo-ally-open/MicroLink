@@ -1,9 +1,10 @@
 import type { ApplicationDataCommand, PersistedAppData } from "../../../shared/contracts/application";
 import type { ApplicationDataRepository, WorkspaceFolderLookupPort } from "../ports/ApplicationStateRepository";
+import type { ApplicationDataPort } from "../ports/ApplicationDataPort";
 import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace";
 
 /** Owns persisted GUI state and exposes workspace folder lookup to application adapters. */
-export class ApplicationDataApplicationService {
+export class ApplicationDataApplicationService implements ApplicationDataPort {
   private readonly repository: ApplicationDataRepository;
   private readonly workspaceFolders: WorkspaceFolderLookupPort;
   private loaded = false;

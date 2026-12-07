@@ -510,17 +510,17 @@ app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
     collaboration, conversations, communication, questions, runtime, installations: harnessInstallations
   });
-  core = new CoreService(manager, applicationData, questions);
+  core = new CoreService(manager, applicationData, questions, { workspaceTodos, remoteWorkspace, workspaceFiles });
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
   downloads = new DownloadManager((items) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
   registerDownloadHandlers(downloads);
-  registerIpcHandlers(core, electronDesktop, workspaceFiles);
-  registerWorkspaceTodoIpcHandlers(workspaceTodos);
+  registerIpcHandlers(core, electronDesktop);
+  registerWorkspaceTodoIpcHandlers(core);
   registerTerminalIpcHandlers(terminalService);
-  registerRemoteWorkspaceIpcHandlers(remoteWorkspace);
+  registerRemoteWorkspaceIpcHandlers(core);
   createWindow();
   console.info("MicroLink window created.");
 

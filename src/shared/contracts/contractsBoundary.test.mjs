@@ -50,6 +50,17 @@ test("Electron IPC adapter does not receive Core persistence services directly",
   assert.doesNotMatch(handler, /applicationData/);
 });
 
+test("workspace todo and remote-workspace IPC adapters call Core instead of application implementations", async () => {
+  const todoHandler = await readFile(path.join(root, "src/main/ipc/workspaceTodoHandlers.ts"), "utf8");
+  const remoteHandler = await readFile(path.join(root, "src/main/ipc/remoteWorkspaceHandlers.ts"), "utf8");
+  assert.match(todoHandler, /CoreService/);
+  assert.match(remoteHandler, /CoreService/);
+  assert.doesNotMatch(todoHandler + remoteHandler, /WorkspaceTodoApplicationService|RemoteWorkspaceService/);
+  assert.match(todoHandler, /core\.createWorkspaceTodo\(/);
+  assert.match(remoteHandler, /core\.browseRemoteDirectory\(/);
+});
+
+
 test("ACP runtime manager has no direct Electron dependency or desktop-port responsibilities", async () => {
   const manager = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
   const workspace = await readFile(path.join(root, "src/main/services/workspace/WorkspaceService.ts"), "utf8");

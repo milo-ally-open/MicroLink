@@ -1,24 +1,24 @@
 import { ipcMain } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { RemoteAuthMethod, RemoteConnectionInput } from "../../shared/contracts/workspace";
-import type { RemoteWorkspaceService } from "../infrastructure/RemoteWorkspaceService";
+import type { CoreService } from "../../core/CoreService";
 
 const AUTH_METHODS = new Set<RemoteAuthMethod>(["password", "private-key", "ssh-agent"]);
 
-export function registerRemoteWorkspaceIpcHandlers(remote: RemoteWorkspaceService): void {
-  ipcMain.handle(IPC.remoteConnectionsList, () => remote.listConnections());
+export function registerRemoteWorkspaceIpcHandlers(core: CoreService): void {
+  ipcMain.handle(IPC.remoteConnectionsList, () => core.listRemoteConnections());
   ipcMain.handle(IPC.remoteConnectionTest, (_event, value, fingerprint) => {
     if (fingerprint !== undefined && (typeof fingerprint !== "string" || fingerprint.length > 160)) throw new Error("Invalid host fingerprint.");
-    return remote.testConnection(requireInput(value), fingerprint as string | undefined);
+    return core.testRemoteConnection(requireInput(value), fingerprint as string | undefined);
   });
   ipcMain.handle(IPC.remoteConnectionSave, (_event, value, fingerprint) => {
     if (typeof fingerprint !== "string" || fingerprint.length > 160) throw new Error("Invalid host fingerprint.");
-    return remote.saveConnection(requireInput(value), fingerprint);
+    return core.saveRemoteConnection(requireInput(value), fingerprint);
   });
-  ipcMain.handle(IPC.remoteConnectionDelete, (_event, connectionId) => remote.deleteConnection(requireId(connectionId)));
+  ipcMain.handle(IPC.remoteConnectionDelete, (_event, connectionId) => core.deleteRemoteConnection(requireId(connectionId)));
   ipcMain.handle(IPC.remoteDirectoryBrowse, (_event, connectionId, remotePath) => {
     if (typeof remotePath !== "string" || remotePath.length > 4096) throw new Error("Invalid remote directory path.");
-    return remote.browseDirectory(requireId(connectionId), remotePath);
+    return core.browseRemoteDirectory(requireId(connectionId), remotePath);
   });
 }
 
