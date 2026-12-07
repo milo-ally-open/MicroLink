@@ -1,7 +1,7 @@
 import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { DesktopRuntimePort } from "../desktop/DesktopRuntimePort";
-import type { CoreService } from "../../core/CoreService";
+import type { CorePort } from "../../core/application/ports/CorePort";
 import { requireAgentId, requireApplicationDataCommand, requireAttachmentUploadRequest, requireConversationId, requireFilePath, requireHarnessId, requireText, requireUploadChunk, requireUploadChunkIndex, requireUploadId, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
 
 const workspaceWatchStops = new Map<string, () => void>();
@@ -16,7 +16,7 @@ function workspaceWatchKey(webContentsId: number, subscriptionId: string): strin
  */
 const coreConnections = new Map<number, { id: string; stop: () => void }>();
 
-export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePort): void {
+export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort): void {
   ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
     if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
     coreConnections.get(event.sender.id)?.stop();

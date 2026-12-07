@@ -2,6 +2,7 @@ import type { AcpEvent } from "../shared/contracts/events";
 import type { CoreEventEnvelope, CoreSnapshot } from "../shared/contracts/core";
 import type { ApplicationDataCommand, PersistedAppData } from "../shared/contracts/application";
 import type { AgentRuntimePort } from "./application/ports/AgentRuntimePort";
+import type { CorePort } from "./application/ports/CorePort";
 import type { UserQuestionPort } from "./application/ports/UserQuestionPort";
 import type { ApplicationDataPort } from "./application/ports/ApplicationDataPort";
 import type { WorkspaceTodo, WorkspaceTodoStatus, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceWatchTarget } from "../shared/contracts/workspace";
@@ -16,7 +17,7 @@ export interface CoreApplicationServices {
 }
 
 /** Transport-neutral application facade. Electron, a future mobile transport, or tests can host it. */
-export class CoreService implements AgentRuntimePort {
+export class CoreService implements CorePort {
   private sequence = 0;
   private readonly listeners = new Set<(envelope: CoreEventEnvelope) => void>();
   private readonly runtime: AgentRuntimePort;

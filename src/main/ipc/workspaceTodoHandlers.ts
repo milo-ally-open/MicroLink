@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { IPC } from "../../shared/ipc";
-import type { CoreService } from "../../core/CoreService";
+import type { CorePort } from "../../core/application/ports/CorePort";
 import { requireText, requireWorkspaceId } from "./validate";
 import type { IpcContract } from "../../shared/ipc";
 
@@ -12,7 +12,7 @@ function registerHandler<K extends keyof IpcContract>(
 }
 
 /** Renderer-facing IPC adapter for workspace-scoped todo use cases. */
-export function registerWorkspaceTodoIpcHandlers(core: CoreService): void {
+export function registerWorkspaceTodoIpcHandlers(core: CorePort): void {
   registerHandler(IPC.workspaceTodosList, (workspaceId) =>
     core.listWorkspaceTodos(requireWorkspaceId(workspaceId, "Invalid workspace task list request."))
   );

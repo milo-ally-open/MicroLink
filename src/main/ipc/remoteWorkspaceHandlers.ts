@@ -1,11 +1,11 @@
 import { ipcMain } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { RemoteAuthMethod, RemoteConnectionInput } from "../../shared/contracts/workspace";
-import type { CoreService } from "../../core/CoreService";
+import type { CorePort } from "../../core/application/ports/CorePort";
 
 const AUTH_METHODS = new Set<RemoteAuthMethod>(["password", "private-key", "ssh-agent"]);
 
-export function registerRemoteWorkspaceIpcHandlers(core: CoreService): void {
+export function registerRemoteWorkspaceIpcHandlers(core: CorePort): void {
   ipcMain.handle(IPC.remoteConnectionsList, () => core.listRemoteConnections());
   ipcMain.handle(IPC.remoteConnectionTest, (_event, value, fingerprint) => {
     if (fingerprint !== undefined && (typeof fingerprint !== "string" || fingerprint.length > 160)) throw new Error("Invalid host fingerprint.");
