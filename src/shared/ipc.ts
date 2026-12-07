@@ -4,7 +4,7 @@ import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTe
 
 export const IPC = {
   loadAppData: "app-data:load",
-  saveAppData: "app-data:save",
+  appDataCommand: "app-data:command",
   status: "runtime:status",
   extensionInventory: "settings:extension-inventory",
   prompt: "runtime:prompt",
@@ -78,7 +78,6 @@ export const IPC = {
   downloadsShow: "downloads:show",
   downloadsClear: "downloads:clear",
   downloadsEvent: "downloads:event",
-  event: "runtime:event",
   coreConnect: "core:connect",
   coreDisconnect: "core:disconnect",
   coreEvent: "core:event"

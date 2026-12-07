@@ -1,6 +1,5 @@
 import { realpath, stat, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { dialog } from "electron";
 
 function isInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
@@ -41,21 +40,6 @@ export class WorkspaceService {
     }));
     this.roots = [...new Set(resolved)];
     return this.paths;
-  }
-
-  async choosePaths(): Promise<string[] | null> {
-    const result = await dialog.showOpenDialog({
-      title: "Add folders to workspace",
-      defaultPath: this.path,
-      properties: ["openDirectory", "createDirectory", "multiSelections"]
-    });
-    if (result.canceled || !result.filePaths.length) return null;
-    const selected = await Promise.all(result.filePaths.map(async (folder) => {
-      const resolved = await realpath(path.resolve(folder));
-      if (!(await stat(resolved)).isDirectory()) throw new Error("Select a folder.");
-      return resolved;
-    }));
-    return [...new Set(selected)];
   }
 
   async readTextFile(filePath: string, line?: number, limit?: number): Promise<string> {

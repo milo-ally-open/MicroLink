@@ -40,11 +40,14 @@ import { CompositeWorkspaceFileAccess } from "./infrastructure/CompositeWorkspac
 import { HarnessInstallationApplicationService } from "../core/application/harness/HarnessInstallationApplicationService";
 import { LocalHarnessInstallationProvider } from "./infrastructure/LocalHarnessInstallationProvider";
 import { TerminalService } from "./services/terminal/TerminalService";
+import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
+import { resolveCodexHome } from "./services/acp/common/harnessAccountHome";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let manager: AcpManager | null = null;
 let core: CoreService | null = null;
+let desktopRuntime: ElectronDesktopRuntime | null = null;
 let downloads: DownloadManager | null = null;
 const terminalService = new TerminalService();
 let workspaceFiles: WorkspaceFileApplicationService | null = null;
@@ -308,7 +311,7 @@ app.whenReady().then(async () => {
     try {
       const url = new URL(request.url);
       const preview = url.protocol === "microlink-image:" && url.hostname === "preview"
-        ? await manager?.resolveImagePreview(url.pathname.replace(/^\//, ""))
+        ? await desktopRuntime?.resolveImagePreview(url.pathname.replace(/^\//, ""))
         : null;
       if (!preview) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
       const key = `${preview.path}\u0000${preview.size}\u0000${preview.mtimeMs}`;
@@ -390,7 +393,19 @@ app.whenReady().then(async () => {
   const database = new SqliteDatabase(app.getPath("userData"));
   const applicationState = new SqliteApplicationStateRepository(database);
   stateRepository = applicationState;
-  const applicationData = new ApplicationDataApplicationService(applicationState);
+  const applicationData = new ApplicationDataApplicationService(applicationState, applicationState);
+  const applicationRoot = app.getAppPath();
+  const resourcesRoot = app.isPackaged ? process.resourcesPath : null;
+  const initialWorkspacePath = app.isPackaged ? app.getPath("documents") : applicationRoot;
+  const electronDesktop = new ElectronDesktopRuntime({
+    initialWorkspacePath,
+    generatedImagesRoot: path.join(resolveCodexHome(undefined, app.getPath("userData")).path, "generated_images"),
+    workspaceRoots: () => [...new Set([
+      ...applicationData.getWorkspaceRoots(),
+      ...(manager?.workspace.paths ?? [])
+    ])]
+  });
+  desktopRuntime = electronDesktop;
   const remoteWorkspace = new RemoteWorkspaceService(
     new SqliteRemoteConnectionRepository(database),
     safeStorage,
@@ -413,12 +428,11 @@ app.whenReady().then(async () => {
     () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused())
   );
   workspaceFiles = new WorkspaceFileApplicationService(workspaceFileAccess, {
-    createImagePreviewToken: (imagePath) => manager?.workspaceImagePreview(imagePath) ?? Promise.resolve(null),
+    createImagePreviewToken: (imagePath) => electronDesktop.workspaceImagePreview(imagePath),
     openPath: (filePath) => shell.openPath(filePath)
   });
   const emit = (event: AcpEvent) => {
     core?.publish(sanitizeEventForRenderer(event));
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.event, sanitizeEventForRenderer(event));
   };
   applicationEvents.subscribe((event) => {
     if (event.type === "WorkspaceMcpOperation") {
@@ -439,7 +453,6 @@ app.whenReady().then(async () => {
     getAgentStatus: (roomId, agentId) => manager?.getCollaborationAgentStatus(roomId, agentId) ?? "offline",
     deliverMessage: (input) => manager?.deliverCollaborationMessage(input) ?? Promise.resolve(false)
   });
-  const applicationRoot = app.getAppPath();
   const adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : applicationRoot;
   const applicationApi = new McpApplicationApiService(workspaceTodos, {
     listAgents: (roomId, sourceAgentId) => collaboration.listAgents(roomId, sourceAgentId),
@@ -488,7 +501,15 @@ app.whenReady().then(async () => {
       : path.join(applicationRoot, "build", "codex-acp-runtime", "node_modules"),
     runtime
   }));
-  manager = new AcpManager(userDataPath, emit, { agentSettings, applicationData, collaboration, conversations, communication, questions, runtime, installations: harnessInstallations });
+  manager = new AcpManager(userDataPath, emit, {
+    agentSettings,
+    workspaceFolders: applicationData,
+    applicationRoot: resourcesRoot ?? applicationRoot,
+    resourcesRoot,
+    initialWorkspacePath,
+    openExternal: (url) => shell.openExternal(url),
+    collaboration, conversations, communication, questions, runtime, installations: harnessInstallations
+  });
   core = new CoreService(manager, applicationData, questions);
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
@@ -496,7 +517,7 @@ app.whenReady().then(async () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
   registerDownloadHandlers(downloads);
-  registerIpcHandlers(core, manager, manager, workspaceFiles, applicationData);
+  registerIpcHandlers(core, electronDesktop, workspaceFiles);
   registerWorkspaceTodoIpcHandlers(workspaceTodos);
   registerTerminalIpcHandlers(terminalService);
   registerRemoteWorkspaceIpcHandlers(remoteWorkspace);
@@ -521,6 +542,8 @@ app.on("before-quit", (event) => {
     catch (error) { console.error("Could not shut down Agent services cleanly:", diagnosticError(error)); }
     finally {
       terminalService.dispose();
+      desktopRuntime?.dispose();
+      desktopRuntime = null;
       workspaceFiles?.dispose();
       remoteWorkspaceService?.dispose();
       remoteWorkspaceService = null;

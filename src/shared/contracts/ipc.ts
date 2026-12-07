@@ -1,8 +1,7 @@
 import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate, RuntimeStatus } from "./agent";
 import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "./harness";
-import type { AppLanguage, PersistedAppData } from "./application";
+import type { AppLanguage, ApplicationDataCommand, PersistedAppData } from "./application";
 import type { AttachmentReference, PromptRequest, StartAttachmentUploadRequest } from "./acp";
-import type { AcpEvent } from "./events";
 import type { CoreEventEnvelope, CoreSnapshot } from "./core";
 import type { DownloadItem } from "./downloads";
 import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTestResult, RemoteDirectoryListing, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceTodo, WorkspaceTodoStatus, WorkspaceWatchTarget } from "./workspace";
@@ -11,7 +10,7 @@ export interface DesktopApi {
   connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
   disconnectCore(): Promise<void>;
   loadAppData(): Promise<PersistedAppData | null>;
-  saveAppData(data: PersistedAppData): Promise<void>;
+  updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
   getExtensionInventory(): Promise<ExtensionInventory>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
@@ -91,7 +90,6 @@ export interface DesktopApi {
   showDownloadInFolder(id: string): Promise<string | null>;
   clearDownloads(): Promise<void>;
   onDownloads(listener: (items: DownloadItem[]) => void): () => void;
-  onEvent(listener: (event: AcpEvent) => void): () => void;
   respondPermission(approvalId: string, optionId: string): Promise<void>;
   answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): Promise<void>;
 }

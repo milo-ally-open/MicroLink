@@ -1,4 +1,4 @@
-import type { ApplicationStateRepository, AgentSettingsSnapshot } from "../ports/ApplicationStateRepository";
+import type { AgentSettingsRepository, AgentSettingsSnapshot } from "../ports/ApplicationStateRepository";
 import type { AgentId, AgentUpdate } from "../../../shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId, HarnessVerification } from "../../../shared/contracts/harness";
 import { AGENT_CAPABILITY_OPTIONS, capabilityProfileOf } from "../../../shared/agentCapabilities.ts";
@@ -12,9 +12,9 @@ export interface PreparedAgentConfiguration {
 
 /** Application boundary for durable Harness and Agent configuration. */
 export class AgentSettingsApplicationService {
-  private readonly repository: ApplicationStateRepository;
+  private readonly repository: AgentSettingsRepository;
 
-  constructor(repository: ApplicationStateRepository) { this.repository = repository; }
+  constructor(repository: AgentSettingsRepository) { this.repository = repository; }
 
   load(): AgentSettingsSnapshot {
     return this.repository.loadAgentSettings();

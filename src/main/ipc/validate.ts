@@ -5,7 +5,7 @@
 import { isHarnessId } from "../../core/domain/harness/HarnessConfiguration.ts";
 import type { HarnessId } from "../../shared/contracts/harness";
 import type { StartAttachmentUploadRequest } from "../../shared/contracts/acp";
-import type { PersistedAppData } from "../../shared/contracts/application";
+import type { ApplicationDataCommand, PersistedAppData } from "../../shared/contracts/application";
 import type { WorkspaceWatchTarget } from "../../shared/contracts/workspace";
 
 const AGENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -139,6 +139,41 @@ export function requirePersistedAppData(value: unknown, message: string): Persis
     }
   }
   return value as unknown as PersistedAppData;
+}
+
+/** Validates Core application commands and enforces bounds before persistence. */
+export function requireApplicationDataCommand(value: unknown, current: PersistedAppData | null, message: string): ApplicationDataCommand {
+  if (!isRecord(value) || typeof value.type !== "string") throw new Error(message);
+  if (value.type === "initialize") {
+    if (current) return { type: "initialize", data: current };
+    return { type: "initialize", data: requirePersistedAppData(value.data, message) };
+  }
+  if (!current) throw new Error(message);
+  if (value.type === "replace-workspaces") {
+    if (!Array.isArray(value.workspaces)) throw new Error(message);
+    const fallbackId = value.workspaces.find((workspace) => isRecord(workspace) && typeof workspace.id === "string")?.id;
+    const ids = new Set(value.workspaces.filter(isRecord).map((workspace) => workspace.id));
+    const conversations = current.conversations.map((item) => {
+      if (!isRecord(item) || ids.has(item.workspaceId) || typeof fallbackId !== "string") return item;
+      return { ...item, workspaceId: fallbackId };
+    });
+    requirePersistedAppData({ ...current, workspaces: value.workspaces, conversations }, message);
+    return { type: "replace-workspaces", workspaces: value.workspaces };
+  }
+  if (value.type === "replace-conversations") {
+    if (!Array.isArray(value.conversations)) throw new Error(message);
+    requirePersistedAppData({ ...current, conversations: value.conversations }, message);
+    return { type: "replace-conversations", conversations: value.conversations };
+  }
+  if (value.type === "set-user-profile") {
+    requirePersistedAppData({ ...current, userProfile: value.userProfile }, message);
+    return { type: "set-user-profile", userProfile: value.userProfile as PersistedAppData["userProfile"] };
+  }
+  if (value.type === "set-language") {
+    requirePersistedAppData({ ...current, language: value.language }, message);
+    return { type: "set-language", language: value.language as PersistedAppData["language"] };
+  }
+  throw new Error(message);
 }
 
 export function requireFilePath(value: unknown, message: string): string {

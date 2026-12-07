@@ -1,12 +1,11 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { IPC, type IpcContract } from "../shared/ipc";
-import type { AcpEvent } from "../shared/contracts/events";
 import type { CoreEventEnvelope, CoreSnapshot } from "../shared/contracts/core";
 import type { AgentId, AgentUpdate } from "../shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId } from "../shared/contracts/harness";
 import type { DesktopApi } from "../shared/contracts/ipc";
 import type { DownloadItem } from "../shared/contracts/downloads";
-import type { PersistedAppData } from "../shared/contracts/application";
+import type { ApplicationDataCommand } from "../shared/contracts/application";
 import type { PromptRequest, StartAttachmentUploadRequest } from "../shared/contracts/acp";
 import type { RemoteConnectionInput, WorkspaceFileChange, WorkspaceTodoStatus, WorkspaceWatchTarget } from "../shared/contracts/workspace";
 
@@ -46,7 +45,7 @@ const api: DesktopApi = {
     await ipcRenderer.invoke(IPC.coreDisconnect);
   },
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
-  saveAppData: (data: PersistedAppData) => ipcRenderer.invoke(IPC.saveAppData, data),
+  updateAppData: (command: ApplicationDataCommand) => ipcRenderer.invoke(IPC.appDataCommand, command),
   getStatus: () => ipcRenderer.invoke(IPC.status),
   getExtensionInventory: () => ipcRenderer.invoke(IPC.extensionInventory),
   prompt: (request: PromptRequest) => ipcRenderer.invoke(IPC.prompt, request),
@@ -140,11 +139,6 @@ const api: DesktopApi = {
     const handler = (_event: Electron.IpcRendererEvent, payload: DownloadItem[]) => listener(payload);
     ipcRenderer.on(IPC.downloadsEvent, handler);
     return () => ipcRenderer.removeListener(IPC.downloadsEvent, handler);
-  },
-  onEvent: (listener: (event: AcpEvent) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, payload: AcpEvent) => listener(payload);
-    ipcRenderer.on(IPC.event, handler);
-    return () => ipcRenderer.removeListener(IPC.event, handler);
   }
 };
 

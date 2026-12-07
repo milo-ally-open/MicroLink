@@ -7,7 +7,7 @@ import type { AppLanguage } from "../../../../shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "../../../../shared/contracts/workspace";
 import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../../shared/agentPromptI18n";
-import { PermissionService } from "../../PermissionService";
+import { PermissionService } from "../../permission/PermissionService";
 import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";

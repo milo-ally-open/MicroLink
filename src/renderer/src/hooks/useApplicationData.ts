@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { AgentId, RuntimeStatus } from "@shared/contracts/agent";
-import type { AppLanguage, PersistedAppData } from "@shared/contracts/application";
+import type { AppLanguage, ApplicationDataCommand } from "@shared/contracts/application";
 import {
-  clearLegacyApplicationStorage, createConversation, createWorkspace, DEFAULT_WORKSPACE_ID,
+  clearLegacyApplicationStorage, createConversation, createWorkspace, DEFAULT_USER_PROFILE, DEFAULT_WORKSPACE_ID,
   loadConversations, loadUserProfile, loadWorkspaces, readLegacyLanguage, workspaceNameFromPath
 } from "../model";
 import type { Conversation, ProjectWorkspace, UserProfile } from "../model";
@@ -17,33 +17,55 @@ interface Options {
   setRuntimeError: Dispatch<SetStateAction<string>>;
 }
 
-/** Owns persisted workspace, chat, and profile state plus its Main-process sync. */
-export function useApplicationData({ language, setLanguage, translate, statusRef, setRuntimeError }: Options) {
-  const [workspaces, setWorkspaces] = useState<ProjectWorkspace[]>(loadWorkspaces);
+/** Renderer state is a UI cache; Core is the only writer of persisted application data. */
+export function useApplicationData({ setLanguage, translate, statusRef, setRuntimeError }: Options) {
+  const [workspaces, setWorkspacesState] = useState<ProjectWorkspace[]>([]);
   const workspacesRef = useRef(workspaces);
-  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
-  const [activeId, setActiveId] = useState(conversations[0]?.id ?? "");
-  const activeWorkspaceIdRef = useRef(conversations[0]?.workspaceId ?? DEFAULT_WORKSPACE_ID);
-  const [userProfile, setUserProfile] = useState<UserProfile>(loadUserProfile);
+  const [conversations, setConversationsState] = useState<Conversation[]>([]);
+  const conversationsRef = useRef(conversations);
+  const [activeId, setActiveId] = useState("");
+  const activeWorkspaceIdRef = useRef(DEFAULT_WORKSPACE_ID);
+  const [userProfile, setUserProfileState] = useState<UserProfile>(DEFAULT_USER_PROFILE);
+  const userProfileRef = useRef(userProfile);
   const [dataHydrated, setDataHydrated] = useState(false);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const hydratedRef = useRef(false);
   const translateRef = useRef(translate);
   translateRef.current = translate;
 
-  const persistSnapshot = useCallback((snapshot: PersistedAppData): Promise<void> => {
-    const task = saveQueue.current.then(() => window.microlink.saveAppData(snapshot));
-    saveQueue.current = task.catch((error: unknown) => {
+  const execute = useCallback(async (command: ApplicationDataCommand) => {
+    try { await window.microlink.updateAppData(command); }
+    catch (error) {
       setRuntimeError(translateRef.current("databaseSaveError", { error: error instanceof Error ? error.message : String(error) }));
-    });
-    return task;
+    }
   }, [setRuntimeError]);
+
+  const setWorkspaces: Dispatch<SetStateAction<ProjectWorkspace[]>> = useCallback((action) => {
+    const next = typeof action === "function" ? action(workspacesRef.current) : action;
+    workspacesRef.current = next;
+    setWorkspacesState(next);
+    if (hydratedRef.current) void execute({ type: "replace-workspaces", workspaces: next });
+  }, [execute]);
+
+  const setConversations: Dispatch<SetStateAction<Conversation[]>> = useCallback((action) => {
+    const next = typeof action === "function" ? action(conversationsRef.current) : action;
+    conversationsRef.current = next;
+    setConversationsState(next);
+    if (hydratedRef.current) void execute({ type: "replace-conversations", conversations: next });
+  }, [execute]);
+
+  const setUserProfile: Dispatch<SetStateAction<UserProfile>> = useCallback((action) => {
+    const next = typeof action === "function" ? action(userProfileRef.current) : action;
+    userProfileRef.current = next;
+    setUserProfileState(next);
+    if (hydratedRef.current) void execute({ type: "set-user-profile", userProfile: next });
+  }, [execute]);
 
   useEffect(() => {
     let disposed = false;
     const hydrate = async () => {
       try {
         const stored = await window.microlink.loadAppData();
-        const data: PersistedAppData = stored ?? {
+        const data = stored ?? {
           workspaces: loadWorkspaces(),
           conversations: loadConversations(),
           userProfile: loadUserProfile(),
@@ -65,22 +87,32 @@ export function useApplicationData({ language, setLanguage, translate, statusRef
         }
         const restoredProfile = data.userProfile && typeof data.userProfile.name === "string" ? data.userProfile : loadUserProfile();
         if (!stored) {
-          await window.microlink.saveAppData({ ...data, workspaces: restoredWorkspaces, conversations: restoredConversations, userProfile: restoredProfile });
+          await window.microlink.updateAppData({ type: "initialize", data: {
+            workspaces: restoredWorkspaces,
+            conversations: restoredConversations,
+            userProfile: restoredProfile,
+            language: data.language
+          } });
           clearLegacyApplicationStorage();
         }
         if (disposed) return;
         workspacesRef.current = restoredWorkspaces;
-        setWorkspaces(restoredWorkspaces);
-        setConversations(restoredConversations);
+        conversationsRef.current = restoredConversations;
+        setWorkspacesState(restoredWorkspaces);
+        setConversationsState(restoredConversations);
         setActiveId(restoredConversations[0]?.id ?? "");
         activeWorkspaceIdRef.current = restoredConversations[0]?.workspaceId ?? restoredWorkspaces[0]?.id ?? DEFAULT_WORKSPACE_ID;
-        setUserProfile(restoredProfile);
-        setLanguage(data.language === "ja" || data.language === "en" ? data.language : "zh-CN");
+        setUserProfileState(restoredProfile);
+        userProfileRef.current = restoredProfile;
+        const restoredLanguage = data.language === "ja" || data.language === "en" ? data.language : "zh-CN";
+        setLanguage(restoredLanguage);
+        hydratedRef.current = true;
         setDataHydrated(true);
       } catch (error) {
         if (disposed) return;
         setRuntimeError(translateRef.current("databaseLoadError", { error: error instanceof Error ? error.message : String(error) }));
         setDataHydrated(true);
+        hydratedRef.current = true;
       }
     };
     void hydrate();
@@ -89,16 +121,10 @@ export function useApplicationData({ language, setLanguage, translate, statusRef
 
   useEffect(() => { workspacesRef.current = workspaces; }, [workspaces]);
 
-  useEffect(() => {
-    if (!dataHydrated) return;
-    const snapshot: PersistedAppData = { workspaces, conversations, userProfile, language };
-    void persistSnapshot(snapshot).catch(() => undefined);
-  }, [conversations, workspaces, userProfile, language, dataHydrated, persistSnapshot]);
-
   return {
     workspaces, setWorkspaces, workspacesRef,
     conversations, setConversations,
     activeId, setActiveId, activeWorkspaceIdRef,
-    userProfile, setUserProfile, dataHydrated, persistSnapshot
+    userProfile, setUserProfile, dataHydrated
   };
 }

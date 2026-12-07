@@ -33,10 +33,41 @@ test("application, protocol, and UI source imports feature contracts instead of 
 test("IPC handlers depend on runtime and application ports, not ACP implementation classes", async () => {
   const handler = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
   const runtime = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
-  assert.match(handler, /application\/ports\/AgentRuntimePort/);
+  assert.match(handler, /CoreService/);
+  assert.doesNotMatch(handler, /AgentRuntimePort/);
   assert.doesNotMatch(handler, /services\/acp\/AcpManager/);
   assert.match(runtime, /application\/ports\/AgentRuntimePort/);
+  assert.match(runtime, /WorkspaceFolderLookupPort/);
+  assert.doesNotMatch(runtime, /ApplicationDataApplicationService/);
   assert.doesNotMatch(runtime, /from ["'][^"']*\/ipc\//);
+});
+
+test("Electron IPC adapter does not receive Core persistence services directly", async () => {
+  const handler = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
+  assert.match(handler, /core\.loadApplicationData\(\)/);
+  assert.match(handler, /core\.updateApplicationData\(/);
+  assert.doesNotMatch(handler, /ApplicationDataApplicationService/);
+  assert.doesNotMatch(handler, /applicationData/);
+});
+
+test("ACP runtime manager has no direct Electron dependency or desktop-port responsibilities", async () => {
+  const manager = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
+  const workspace = await readFile(path.join(root, "src/main/services/workspace/WorkspaceService.ts"), "utf8");
+  assert.doesNotMatch(manager, /from ["']electron["']/);
+  assert.doesNotMatch(manager, /DesktopRuntimePort|generatedImagePreview|chooseWorkspaceFolders|openWorkspacePath/);
+  assert.doesNotMatch(workspace, /from ["']electron["']/);
+  assert.match(manager, /openExternal: \(url: string\) => Promise<void>/);
+});
+
+test("PermissionService lives under its dedicated service area and all imports use that path", async () => {
+  const permissionService = path.join(root, "src/main/services/permission/PermissionService.ts");
+  const oldPermissionService = path.join(root, "src/main/services/PermissionService.ts");
+  await readFile(permissionService, "utf8");
+  await assert.rejects(readFile(oldPermissionService, "utf8"), { code: "ENOENT" });
+  const manager = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
+  const connection = await readFile(path.join(root, "src/main/services/acp/common/AcpConnection.ts"), "utf8");
+  assert.match(manager, /\.\.\/permission\/PermissionService/);
+  assert.match(connection, /\.\.\/\.\.\/permission\/PermissionService/);
 });
 
 test("Core source is transport and framework independent", async () => {
@@ -51,6 +82,17 @@ test("Core source is transport and framework independent", async () => {
   assert.deepEqual(violations, [], "Core must not depend on Electron, UI, or transport adapters.");
 });
 
+test("Renderer can issue Core data commands but cannot replace the persisted snapshot", async () => {
+  const preload = await readFile(path.join(root, "src/preload/index.ts"), "utf8");
+  const api = await readFile(path.join(root, "src/shared/contracts/ipc.ts"), "utf8");
+  const persistence = await readFile(path.join(root, "src/renderer/src/hooks/useApplicationData.ts"), "utf8");
+  assert.match(preload, /updateAppData: .*IPC\.appDataCommand/);
+  assert.match(api, /updateAppData\(command: ApplicationDataCommand\)/);
+  assert.doesNotMatch(preload + api + persistence, /saveAppData/);
+  assert.match(persistence, /type: "replace-workspaces"/);
+  assert.match(persistence, /type: "replace-conversations"/);
+});
+
 test("Core connection API exposes snapshot plus sequenced live events", async () => {
   const core = await readFile(path.join(root, "src/core/CoreService.ts"), "utf8");
   const ipc = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
@@ -60,4 +102,5 @@ test("Core connection API exposes snapshot plus sequenced live events", async ()
   assert.match(ipc, /core\.subscribe/);
   assert.match(ipc, /core\.getSnapshot/);
   assert.match(preload, /envelope\.sequence > snapshotSequence/);
+  assert.doesNotMatch(preload + ipc, /onEvent|IPC\.event/);
 });

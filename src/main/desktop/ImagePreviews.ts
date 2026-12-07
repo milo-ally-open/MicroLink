@@ -1,9 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { ClipboardItem, clipboard } from "electron";
 import sharp from "sharp";
-import { isInside, resolveWorkspaceFile } from "./workspaceFiles";
+import { isInside, resolveWorkspaceFile } from "../infrastructure/path-security/workspaceFiles";
 
 /** The formats MicroLink is willing to decode for a preview or thumbnail. */
 const MIME_BY_EXTENSION: Record<string, string> = {
@@ -31,6 +30,10 @@ export interface ImagePreviewTarget {
   mimeType: string;
   size: number;
   mtimeMs: number;
+}
+
+export interface ImageClipboardPort {
+  writePng(data: Buffer): Promise<void>;
 }
 
 export function imageMimeType(filePath: string): string {
@@ -102,7 +105,7 @@ export class ImagePreviews {
   }
 
   /** Puts a generated image on the clipboard as PNG, whatever its source format. */
-  async copyGeneratedToClipboard(requestedPath: string): Promise<void> {
+  async copyGeneratedToClipboard(requestedPath: string, clipboard: ImageClipboardPort): Promise<void> {
     let root: string;
     let file: string;
     try {
@@ -114,7 +117,7 @@ export class ImagePreviews {
     if (!imageMimeType(file)) throw new Error("Unsupported image format.");
     if (!(await this.isPreviewable(file))) throw new Error("The generated image is too large or invalid.");
     const png = await sharp(file, { limitInputPixels: 80_000_000, failOn: "error" }).rotate().png().toBuffer();
-    await clipboard.write([new ClipboardItem({ "image/png": new Blob([png], { type: "image/png" }) })]);
+    await clipboard.writePng(png);
   }
 
   dispose(): void {

@@ -1,34 +1,92 @@
-import type { PersistedAppData } from "../../../shared/contracts/application";
-import type { ApplicationStateRepository } from "../ports/ApplicationStateRepository";
+import type { ApplicationDataCommand, PersistedAppData } from "../../../shared/contracts/application";
+import type { ApplicationDataRepository, WorkspaceFolderLookupPort } from "../ports/ApplicationStateRepository";
 import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace";
 
 /** Owns persisted GUI state and exposes workspace folder lookup to application adapters. */
 export class ApplicationDataApplicationService {
-  private readonly repository: ApplicationStateRepository;
+  private readonly repository: ApplicationDataRepository;
+  private readonly workspaceFolders: WorkspaceFolderLookupPort;
+  private loaded = false;
+  private state: PersistedAppData | null = null;
 
-  constructor(repository: ApplicationStateRepository) { this.repository = repository; }
-
-  load(): PersistedAppData | null {
-    return this.repository.loadAppData();
+  constructor(repository: ApplicationDataRepository, workspaceFolders: WorkspaceFolderLookupPort) {
+    this.repository = repository;
+    this.workspaceFolders = workspaceFolders;
   }
 
-  save(data: PersistedAppData): void {
+  load(): PersistedAppData | null {
+    if (!this.loaded) {
+      this.state = this.repository.loadAppData();
+      this.loaded = true;
+    }
+    return this.state;
+  }
+
+  execute(command: ApplicationDataCommand): PersistedAppData {
+    const current = this.load();
+    let next: PersistedAppData;
+    if (command.type === "initialize") {
+      if (current) return current;
+      this.assertValid(command.data);
+      next = command.data;
+    } else {
+      if (!current) throw new Error("Application data has not been initialized.");
+      switch (command.type) {
+        case "replace-workspaces":
+          if (!Array.isArray(command.workspaces)) throw new Error("Invalid workspace update.");
+          {
+            const workspaceIds = new Set(command.workspaces.flatMap((workspace) =>
+              workspace && typeof workspace === "object" && typeof (workspace as { id?: unknown }).id === "string"
+                ? [(workspace as { id: string }).id] : []));
+            const fallbackId = command.workspaces.find((workspace) => workspace && typeof workspace === "object" && typeof (workspace as { id?: unknown }).id === "string") as { id: string } | undefined;
+            const conversations = current.conversations.map((value) => {
+              const conversation = value as { workspaceId?: unknown };
+              return !workspaceIds.has(String(conversation?.workspaceId)) && fallbackId
+                ? { ...conversation, workspaceId: fallbackId.id }
+                : value;
+            });
+            next = { ...current, workspaces: command.workspaces, conversations };
+          }
+          break;
+        case "replace-conversations":
+          if (!Array.isArray(command.conversations)) throw new Error("Invalid conversation update.");
+          next = { ...current, conversations: command.conversations };
+          break;
+        case "set-user-profile":
+          if (!command.userProfile || typeof command.userProfile.name !== "string" || typeof command.userProfile.avatar !== "string") throw new Error("Invalid user profile update.");
+          next = { ...current, userProfile: command.userProfile };
+          break;
+        case "set-language":
+          if (!["zh-CN", "ja", "en"].includes(command.language)) throw new Error("Invalid language update.");
+          next = { ...current, language: command.language };
+          break;
+        default:
+          throw new Error("Unsupported application data command.");
+      }
+    }
+    this.repository.saveAppData(next);
+    this.state = next;
+    this.loaded = true;
+    return next;
+  }
+
+  private assertValid(data: PersistedAppData): void {
     if (!data || !Array.isArray(data.workspaces) || !Array.isArray(data.conversations) ||
-        !data.userProfile || typeof data.userProfile.name !== "string" || typeof data.userProfile.avatar !== "string") {
+        !data.userProfile || typeof data.userProfile.name !== "string" || typeof data.userProfile.avatar !== "string" ||
+        !["zh-CN", "ja", "en"].includes(data.language)) {
       throw new Error("Invalid application state; nothing was saved.");
     }
-    this.repository.saveAppData(data);
   }
 
   getWorkspaceFolders(workspaceId: string): string[] | null {
-    return this.repository.getWorkspaceFolders(workspaceId);
+    return this.workspaceFolders.getWorkspaceFolders(workspaceId);
   }
 
   getWorkspaceFolderAssociations(workspaceId: string): WorkspaceFolderAssociation[] | null {
-    return this.repository.getWorkspaceFolderAssociations(workspaceId);
+    return this.workspaceFolders.getWorkspaceFolderAssociations(workspaceId);
   }
 
   getWorkspaceRoots(): string[] {
-    return this.repository.getWorkspaceRoots();
+    return this.workspaceFolders.getWorkspaceRoots();
   }
 }

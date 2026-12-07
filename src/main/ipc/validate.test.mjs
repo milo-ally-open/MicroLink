@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   requireAttachmentUploadRequest,
+  requireApplicationDataCommand,
   requireFilePath,
   requirePersistedAppData,
   requireUploadChunk,
@@ -32,6 +33,13 @@ test("IPC rejects invalid identifiers and cross-workspace conversation reference
   const crossWorkspace = validState();
   crossWorkspace.conversations[0].workspaceId = "another_workspace";
   assert.throws(() => requirePersistedAppData(crossWorkspace, errorMessage), /invalid payload/);
+});
+
+test("IPC accepts bounded Core application commands and rejects malformed mutations", () => {
+  const current = validState();
+  assert.deepEqual(requireApplicationDataCommand({ type: "set-language", language: "ja" }, current, errorMessage), { type: "set-language", language: "ja" });
+  assert.throws(() => requireApplicationDataCommand({ type: "set-language", language: "fr" }, current, errorMessage), /invalid payload/);
+  assert.throws(() => requireApplicationDataCommand({ type: "replace-conversations", conversations: [{ ...current.conversations[0], workspaceId: "outside" }] }, current, errorMessage), /invalid payload/);
 });
 
 test("IPC bounds snapshot message fields and validates attachment metadata", () => {

@@ -1,11 +1,9 @@
 import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
-import type { AgentRuntimePort } from "../../core/application/ports/AgentRuntimePort";
 import type { DesktopRuntimePort } from "../desktop/DesktopRuntimePort";
 import type { WorkspaceFileApplicationService } from "../../core/application/workspace/WorkspaceFileApplicationService";
-import type { ApplicationDataApplicationService } from "../../core/application/state/ApplicationDataApplicationService";
 import type { CoreService } from "../../core/CoreService";
-import { requireAgentId, requireAttachmentUploadRequest, requireConversationId, requireFilePath, requireHarnessId, requirePersistedAppData, requireText, requireUploadChunk, requireUploadChunkIndex, requireUploadId, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
+import { requireAgentId, requireApplicationDataCommand, requireAttachmentUploadRequest, requireConversationId, requireFilePath, requireHarnessId, requireText, requireUploadChunk, requireUploadChunkIndex, requireUploadId, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
 
 const workspaceWatchStops = new Map<string, () => void>();
 
@@ -19,7 +17,7 @@ function workspaceWatchKey(webContentsId: number, subscriptionId: string): strin
  */
 const coreConnections = new Map<number, { id: string; stop: () => void }>();
 
-export function registerIpcHandlers(core: CoreService, manager: AgentRuntimePort, desktop: DesktopRuntimePort, workspaceFiles: WorkspaceFileApplicationService, applicationData: ApplicationDataApplicationService): void {
+export function registerIpcHandlers(core: CoreService, desktop: DesktopRuntimePort, workspaceFiles: WorkspaceFileApplicationService): void {
   ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
     if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
     coreConnections.get(event.sender.id)?.stop();
@@ -40,30 +38,30 @@ export function registerIpcHandlers(core: CoreService, manager: AgentRuntimePort
     coreConnections.get(event.sender.id)?.stop();
     coreConnections.delete(event.sender.id);
   });
-  ipcMain.handle(IPC.loadAppData, () => applicationData.load());
-  ipcMain.handle(IPC.saveAppData, (_event, data) => applicationData.save(requirePersistedAppData(data, "Invalid application state payload.")));
-  ipcMain.handle(IPC.status, () => manager.getStatus());
-  ipcMain.handle(IPC.extensionInventory, () => manager.getExtensionInventory());
-  ipcMain.handle(IPC.prompt, (_event, request) => manager.prompt(request));
-  ipcMain.handle(IPC.deleteConversation, (_event, roomId) => manager.deleteConversation(requireConversationId(roomId, "无效的对话删除请求。")));
+  ipcMain.handle(IPC.loadAppData, () => core.loadApplicationData());
+  ipcMain.handle(IPC.appDataCommand, (_event, command) => core.updateApplicationData(requireApplicationDataCommand(command, core.loadApplicationData(), "Invalid application data command.")));
+  ipcMain.handle(IPC.status, () => core.getStatus());
+  ipcMain.handle(IPC.extensionInventory, () => core.getExtensionInventory());
+  ipcMain.handle(IPC.prompt, (_event, request) => core.prompt(request));
+  ipcMain.handle(IPC.deleteConversation, (_event, roomId) => core.deleteConversation(requireConversationId(roomId, "无效的对话删除请求。")));
   ipcMain.handle(IPC.cancel, (_event, roomId) => {
-    manager.cancel(requireText(roomId, "无效会话 ID。"));
+    core.cancel(requireText(roomId, "无效会话 ID。"));
     return { cancelled: true };
   });
   ipcMain.handle(IPC.cancelAgent, (_event, roomId, agentId) => {
-    manager.cancelAgent(requireConversationId(roomId, "无效 Agent 停止请求。"), requireAgentId(agentId, "无效 Agent 停止请求。"));
+    core.cancelAgent(requireConversationId(roomId, "无效 Agent 停止请求。"), requireAgentId(agentId, "无效 Agent 停止请求。"));
     return { cancelled: true };
   });
-  ipcMain.handle(IPC.configureAgents, (_event, agents) => manager.configureAgents(agents));
-  ipcMain.handle(IPC.configureHarnesses, (_event, harnesses) => manager.configureHarnesses(harnesses));
+  ipcMain.handle(IPC.configureAgents, (_event, agents) => core.configureAgents(agents));
+  ipcMain.handle(IPC.configureHarnesses, (_event, harnesses) => core.configureHarnesses(harnesses));
   ipcMain.handle(IPC.refreshHarnessInstallations, (_event, harnesses) => {
-    if (harnesses === undefined) return manager.refreshHarnessInstallations();
+    if (harnesses === undefined) return core.refreshHarnessInstallations();
     if (!Array.isArray(harnesses) || harnesses.length < 1 || harnesses.length > 2) throw new Error("Invalid Harness discovery request.");
-    return manager.refreshHarnessInstallations(harnesses);
+    return core.refreshHarnessInstallations(harnesses);
   });
   ipcMain.handle(IPC.testHarnessConfiguration, (_event, harness) => {
     if (!harness || typeof harness !== "object" || Array.isArray(harness)) throw new Error("无效的 Harness 连通测试请求。");
-    return manager.testHarnessConfiguration(harness);
+    return core.testHarnessConfiguration(harness);
   });
   ipcMain.handle(IPC.chooseHarnessExecutable, async () => {
     // A harness installed outside PATH is a normal case; let the user point at it.
@@ -77,20 +75,20 @@ export function registerIpcHandlers(core: CoreService, manager: AgentRuntimePort
   ipcMain.handle(IPC.listAgentModels, (_event, agentId, modelOverride?: unknown) => {
     const id = requireAgentId(agentId, "无效的模型列表请求。");
     if (modelOverride !== undefined && (typeof modelOverride !== "string" || modelOverride.length > 180 || /[\r\n\0]/.test(modelOverride))) throw new Error("无效的模型列表请求。");
-    return manager.listAgentModels(id, modelOverride);
+    return core.listAgentModels(id, modelOverride);
   });
-  ipcMain.handle(IPC.agentCapabilities, (_event, agentId) => manager.getAgentCapabilities(requireAgentId(agentId, "无效的能力查询请求。")));
-  ipcMain.handle(IPC.authenticateAgent, (_event, agentId) => manager.authenticateAgent(requireAgentId(agentId, "无效的 Agent 认证请求。")));
-  ipcMain.handle(IPC.authenticateHarness, (_event, harnessId) => manager.authenticateHarness(requireHarnessId(harnessId, "无效的 Harness 认证请求。")));
-  ipcMain.handle(IPC.deepseekLoginStart, (_event, harnessId) => manager.startDeepSeekLogin(requireHarnessId(harnessId, "无效的 DeepSeek 登录请求。")));
-  ipcMain.handle(IPC.deepseekLoginState, (_event, harnessId) => manager.getDeepSeekLoginState(requireHarnessId(harnessId, "无效的 DeepSeek 登录状态请求。")));
-  ipcMain.handle(IPC.deepseekLoginCancel, (_event, harnessId) => manager.cancelDeepSeekLogin(requireHarnessId(harnessId, "无效的 DeepSeek 登录取消请求。")));
-  ipcMain.handle(IPC.codexLoginStart, (_event, harnessId) => manager.startCodexLogin(requireHarnessId(harnessId, "无效的 Codex 登录请求。")));
-  ipcMain.handle(IPC.codexLoginState, (_event, harnessId) => manager.getCodexLoginState(requireHarnessId(harnessId, "无效的 Codex 登录状态请求。")));
-  ipcMain.handle(IPC.codexLoginCancel, (_event, harnessId) => manager.cancelCodexLogin(requireHarnessId(harnessId, "无效的 Codex 登录取消请求。")));
-  ipcMain.handle(IPC.harnessUsage, (_event, harnessId) => manager.getHarnessUsage(requireHarnessId(harnessId, "Invalid Harness usage request.")));
-  ipcMain.handle(IPC.deepSeekUsageApiKeyStatus, () => manager.hasDeepSeekUsageApiKey());
-  ipcMain.handle(IPC.saveDeepSeekUsageApiKey, (_event, apiKey) => manager.saveDeepSeekUsageApiKey(requireText(apiKey, "Invalid API key.")));
+  ipcMain.handle(IPC.agentCapabilities, (_event, agentId) => core.getAgentCapabilities(requireAgentId(agentId, "无效的能力查询请求。")));
+  ipcMain.handle(IPC.authenticateAgent, (_event, agentId) => core.authenticateAgent(requireAgentId(agentId, "无效的 Agent 认证请求。")));
+  ipcMain.handle(IPC.authenticateHarness, (_event, harnessId) => core.authenticateHarness(requireHarnessId(harnessId, "无效的 Harness 认证请求。")));
+  ipcMain.handle(IPC.deepseekLoginStart, (_event, harnessId) => core.startDeepSeekLogin(requireHarnessId(harnessId, "无效的 DeepSeek 登录请求。")));
+  ipcMain.handle(IPC.deepseekLoginState, (_event, harnessId) => core.getDeepSeekLoginState(requireHarnessId(harnessId, "无效的 DeepSeek 登录状态请求。")));
+  ipcMain.handle(IPC.deepseekLoginCancel, (_event, harnessId) => core.cancelDeepSeekLogin(requireHarnessId(harnessId, "无效的 DeepSeek 登录取消请求。")));
+  ipcMain.handle(IPC.codexLoginStart, (_event, harnessId) => core.startCodexLogin(requireHarnessId(harnessId, "无效的 Codex 登录请求。")));
+  ipcMain.handle(IPC.codexLoginState, (_event, harnessId) => core.getCodexLoginState(requireHarnessId(harnessId, "无效的 Codex 登录状态请求。")));
+  ipcMain.handle(IPC.codexLoginCancel, (_event, harnessId) => core.cancelCodexLogin(requireHarnessId(harnessId, "无效的 Codex 登录取消请求。")));
+  ipcMain.handle(IPC.harnessUsage, (_event, harnessId) => core.getHarnessUsage(requireHarnessId(harnessId, "Invalid Harness usage request.")));
+  ipcMain.handle(IPC.deepSeekUsageApiKeyStatus, () => core.hasDeepSeekUsageApiKey());
+  ipcMain.handle(IPC.saveDeepSeekUsageApiKey, (_event, apiKey) => core.saveDeepSeekUsageApiKey(requireText(apiKey, "Invalid API key.")));
   ipcMain.handle(IPC.openExternal, async (_event, value) => {
     let url: URL;
     try { url = new URL(requireText(value, "无效的登录地址。")); } catch { throw new Error("无效的登录地址。"); }
@@ -98,14 +96,14 @@ export function registerIpcHandlers(core: CoreService, manager: AgentRuntimePort
     await shell.openExternal(url.toString());
   });
   ipcMain.handle(IPC.chooseWorkspaceFolders, () => desktop.chooseWorkspaceFolders());
-  ipcMain.handle(IPC.startAttachmentUpload, (_event, request) => manager.startAttachmentUpload(requireAttachmentUploadRequest(request, "Invalid attachment upload request.")));
-  ipcMain.handle(IPC.writeAttachmentUploadChunk, (_event, uploadId, index, chunk) => manager.writeAttachmentUploadChunk(
+  ipcMain.handle(IPC.startAttachmentUpload, (_event, request) => core.startAttachmentUpload(requireAttachmentUploadRequest(request, "Invalid attachment upload request.")));
+  ipcMain.handle(IPC.writeAttachmentUploadChunk, (_event, uploadId, index, chunk) => core.writeAttachmentUploadChunk(
     requireUploadId(uploadId, "Invalid attachment upload id."),
     requireUploadChunkIndex(index, "Invalid attachment upload chunk index."),
     requireUploadChunk(chunk, "Invalid attachment upload chunk.")
   ));
-  ipcMain.handle(IPC.finishAttachmentUpload, (_event, uploadId) => manager.finishAttachmentUpload(requireUploadId(uploadId, "Invalid attachment upload id.")));
-  ipcMain.handle(IPC.abortAttachmentUpload, (_event, uploadId) => manager.abortAttachmentUpload(requireUploadId(uploadId, "Invalid attachment upload id.")));
+  ipcMain.handle(IPC.finishAttachmentUpload, (_event, uploadId) => core.finishAttachmentUpload(requireUploadId(uploadId, "Invalid attachment upload id.")));
+  ipcMain.handle(IPC.abortAttachmentUpload, (_event, uploadId) => core.abortAttachmentUpload(requireUploadId(uploadId, "Invalid attachment upload id.")));
   ipcMain.handle(IPC.generatedImagePreview, (_event, imagePath) => desktop.generatedImagePreview(requireFilePath(imagePath, "无效的图片路径。")));
   ipcMain.handle(IPC.workspaceImagePreview, (_event, filePath) => desktop.workspaceImagePreview(requireFilePath(filePath, "无效的图片路径。")));
   ipcMain.handle(IPC.openWorkspacePath, (_event, filePath) => desktop.openWorkspacePath(requireFilePath(filePath, "无效的文件路径。")));
@@ -197,13 +195,13 @@ export function registerIpcHandlers(core: CoreService, manager: AgentRuntimePort
     requireFilePath(relativePath, "Invalid workspace-relative path.")
   ));
   ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath) => desktop.copyGeneratedImageToClipboard(requireFilePath(imagePath, "Invalid image copy request.")));
-  ipcMain.handle(IPC.startCommunication, () => manager.startCommunication());
+  ipcMain.handle(IPC.startCommunication, () => core.startCommunication());
   ipcMain.handle(IPC.respondPermission, (_event, approvalId, optionId) => {
-    manager.answerPermission(requireText(approvalId, "权限回复格式无效。"), requireText(optionId, "权限回复格式无效。"));
+    core.answerPermission(requireText(approvalId, "权限回复格式无效。"), requireText(optionId, "权限回复格式无效。"));
   });
   ipcMain.handle(IPC.answerQuestion, (_event, questionId, action, answer) => {
     if (action !== "accept" && action !== "cancel") throw new Error("无效的回答操作。");
     if (answer !== undefined && typeof answer !== "string") throw new Error("无效的回答内容。");
-    manager.answerQuestion(requireText(questionId, "无效的提问 ID。"), action, answer);
+    core.answerQuestion(requireText(questionId, "无效的提问 ID。"), action, answer);
   });
 }

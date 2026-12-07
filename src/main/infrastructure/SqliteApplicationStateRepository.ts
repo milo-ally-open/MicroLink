@@ -1,10 +1,10 @@
 import type { PersistedAppData } from "../../shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "../../shared/contracts/workspace";
-import type { AgentSettingsSnapshot, ApplicationStateRepository } from "../../core/application/ports/ApplicationStateRepository";
+import type { AgentSettingsRepository, AgentSettingsSnapshot, ApplicationDataRepository, WorkspaceFolderLookupPort } from "../../core/application/ports/ApplicationStateRepository";
 import { SqliteDatabase } from "./SqliteDatabase";
 
 /** SQLite-backed application-state persistence adapter. */
-export class SqliteApplicationStateRepository implements ApplicationStateRepository {
+export class SqliteApplicationStateRepository implements ApplicationDataRepository, AgentSettingsRepository, WorkspaceFolderLookupPort {
   private readonly database: SqliteDatabase;
 
   constructor(database: SqliteDatabase) {

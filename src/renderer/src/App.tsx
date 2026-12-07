@@ -83,7 +83,11 @@ function newInspectorTabId(kind: InspectorTabKind): string {
 }
 
 export function App() {
-  const [language, setLanguage] = useState<AppLanguage>("zh-CN");
+  const [language, setLanguageState] = useState<AppLanguage>("zh-CN");
+  const setLanguage = useCallback((next: AppLanguage) => {
+    setLanguageState(next);
+    if (window.microlink) void window.microlink.updateAppData({ type: "set-language", language: next }).catch((error) => console.error("Could not save language preference:", error));
+  }, []);
   return <I18nProvider language={language} setLanguage={setLanguage}><AppContent language={language} /></I18nProvider>;
 }
 
@@ -131,7 +135,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const {
     workspaces, setWorkspaces, workspacesRef, conversations, setConversations,
     activeId, setActiveId, activeWorkspaceIdRef, userProfile, setUserProfile,
-    dataHydrated, persistSnapshot
+    dataHydrated
   } = useApplicationData({ language, setLanguage, translate: t, statusRef, setRuntimeError });
   const { revisions: workspaceTodoRevisions, markWorkspaceTodoChanged } = useWorkspaceTodoRevisions();
 
@@ -399,7 +403,6 @@ function AppContent({ language }: { language: AppLanguage }) {
         const next = replacement ? [replacement] : remaining;
         try {
           await window.microlink.deleteConversation(id);
-          await persistSnapshot({ workspaces, conversations: next, userProfile, language });
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error));
           return;
@@ -437,12 +440,6 @@ function AppContent({ language }: { language: AppLanguage }) {
         const nextConversations = conversations.map((room) => room.workspaceId === id
           ? { ...room, workspaceId: fallback!.id, updatedAt: Date.now() }
           : room);
-        try {
-          await persistSnapshot({ workspaces: nextWorkspaces, conversations: nextConversations, userProfile, language });
-        } catch (error) {
-          toast(error instanceof Error ? error.message : String(error));
-          return;
-        }
         workspacesRef.current = nextWorkspaces;
         setWorkspaces(nextWorkspaces);
         setConversations(nextConversations);
@@ -483,12 +480,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       if (room.workspaceId !== workspaceId) return room;
       return { ...room, agentIds: availableMembers, updatedAt: Date.now() };
     });
-    try {
-      await persistSnapshot({ workspaces: next, conversations: nextConversations, userProfile, language });
-    } catch (error) {
-      toast(error instanceof Error ? error.message : String(error));
-      return;
-    }
     workspacesRef.current = next;
     setWorkspaces(next);
     setConversations(nextConversations);
@@ -505,7 +496,6 @@ function AppContent({ language }: { language: AppLanguage }) {
         folderAssociations: [...(workspace.folderAssociations ?? workspace.folders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))), ...selected.filter((folder) => !workspace.folders.includes(folder)).map((folder) => ({ id: crypto.randomUUID(), kind: "local" as const, path: folder }))],
         updatedAt: Date.now()
       });
-      await persistSnapshot({ workspaces: next, conversations, userProfile, language });
       workspacesRef.current = next;
       setWorkspaces(next);
       toast(t("foldersAdded", { count: selected.length }));

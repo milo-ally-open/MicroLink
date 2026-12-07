@@ -1,4 +1,3 @@
-import { app, shell } from "electron";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -9,7 +8,7 @@ import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, 
 import type { AttachmentReference, PromptRequest, StartAttachmentUploadRequest } from "../../../shared/contracts/acp";
 import { capabilityProfileOf } from "../../../shared/agentCapabilities";
 import { ACP_PROTOCOL_LABEL } from "../../../shared/acpProtocol";
-import { PermissionService } from "../PermissionService";
+import { PermissionService } from "../permission/PermissionService";
 import type { NodeRuntime } from "../../utils/nodeRuntime";
 import { diagnosticError } from "../../utils/diagnosticLog";
 import { resolveApplicationWorkingDirectory } from "../../infrastructure/applicationWorkingDirectory";
@@ -31,19 +30,16 @@ import { probeHarnessConfiguration } from "./common/HarnessProbe";
 import { AttachmentUploads } from "./common/attachmentUploads";
 import { collectExtensionInventory } from "./common/extensionInventory";
 import { buildHarnessEnvironment } from "./common/harnessEnvironment";
-import { ImagePreviews, type ImagePreviewTarget } from "./common/imagePreviews";
-import { resolveWorkspaceFile } from "./common/workspaceFiles";
 import { CodexLoginService } from "./codex/CodexLoginService";
 import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
 import { DeepSeekPatches } from "./dsh/dshPatches";
 import type { AgentSettingsApplicationService } from "../../../core/application/agent/AgentSettingsApplicationService";
-import type { ApplicationDataApplicationService } from "../../../core/application/state/ApplicationDataApplicationService";
+import type { WorkspaceFolderLookupPort } from "../../../core/application/ports/ApplicationStateRepository";
 import type { UserQuestionPort } from "../../../core/application/ports/UserQuestionPort";
 import { HarnessUsageService } from "../usage/HarnessUsageService";
 import { WorkspaceService } from "../workspace";
 import { AcpSessionRuntime } from "./AcpSessionRuntime";
 import type { AgentRuntimePort } from "../../../core/application/ports/AgentRuntimePort";
-import type { DesktopRuntimePort } from "../../desktop/DesktopRuntimePort";
 import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
 import type { ResolvedHarnessLaunch } from "../../../core/application/ports/HarnessInstallationPort";
 
@@ -55,14 +51,14 @@ const SETTINGS_VERSION = 2;
 /** How long a test result may be attached to a save without re-testing. */
 const PROBE_RESULT_TTL_MS = 30 * 60 * 1000;
 
-export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
+export class AcpManager implements AgentRuntimePort {
   readonly workspace: WorkspaceService;
   readonly permissions: PermissionService;
   private readonly runtime: NodeRuntime | null;
   private readonly installations: HarnessInstallationApplicationService;
   private readonly settingsPath: string;
   private readonly agentSettingsStore: AgentSettingsApplicationService;
-  private readonly applicationData: ApplicationDataApplicationService;
+  private readonly workspaceFolders: WorkspaceFolderLookupPort;
   private readonly codexHomePath: string;
   private readonly codexTempPath: string;
   private readonly appRoot: string;
@@ -72,7 +68,7 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
   private readonly agentSettings = new Map<AgentId, AgentDefinition>();
   /** Recent connectivity-test results, keyed by launch signature. */
   private readonly probeResults = new Map<string, { verification: HarnessVerification; at: number }>();
-  private readonly images: ImagePreviews;
+  private readonly openExternal: (url: string) => Promise<void>;
   private readonly uploads: AttachmentUploads;
   private readonly deepSeekLogin: DeepSeekLoginService;
   private readonly codexLogin: CodexLoginService;
@@ -89,7 +85,11 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
     private readonly emit: (event: AcpEvent) => void,
     dependencies: {
       agentSettings: AgentSettingsApplicationService;
-      applicationData: ApplicationDataApplicationService;
+      workspaceFolders: WorkspaceFolderLookupPort;
+      applicationRoot: string;
+      resourcesRoot: string | null;
+      initialWorkspacePath: string;
+      openExternal: (url: string) => Promise<void>;
       collaboration: AgentCollaborationApplicationService;
       conversations: ConversationApplicationService;
       communication: AgentToolServerPort;
@@ -98,21 +98,22 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
       installations: HarnessInstallationApplicationService;
     }
   ) {
-    this.appRoot = resolveApplicationWorkingDirectory(app.isPackaged ? process.resourcesPath : app.getAppPath());
+    this.appRoot = resolveApplicationWorkingDirectory(dependencies.applicationRoot);
+    this.openExternal = dependencies.openExternal;
     this.settingsPath = path.join(userDataPath, "settings.json");
     this.agentSettingsStore = dependencies.agentSettings;
-    this.applicationData = dependencies.applicationData;
+    this.workspaceFolders = dependencies.workspaceFolders;
     this.collaboration = dependencies.collaboration;
     this.conversations = dependencies.conversations;
     this.codexHomePath = resolveCodexHome(undefined, userDataPath).path;
     this.codexTempPath = path.join(userDataPath, "codex-temp");
     this.deepseekPatches = new DeepSeekPatches({
       userDataPath,
-      templatePath: app.isPackaged
-        ? path.join(process.resourcesPath, "dsh-acp.patch.yml")
+      templatePath: dependencies.resourcesRoot
+        ? path.join(dependencies.resourcesRoot, "dsh-acp.patch.yml")
         : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-acp.patch.yml"),
-      capabilityPolicyPath: app.isPackaged
-        ? path.join(process.resourcesPath, "dsh-agent-capability-policy.mjs")
+      capabilityPolicyPath: dependencies.resourcesRoot
+        ? path.join(dependencies.resourcesRoot, "dsh-agent-capability-policy.mjs")
         : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-agent-capability-policy.mjs")
     });
     this.defaultDshHomePath = resolveHarnessDshHome(undefined, userDataPath);
@@ -126,8 +127,7 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
       searchDirectories: () => this.harnessSearchPaths(),
       environmentFor: (harness) => this.harnessEnvironment(harness)
     });
-    const initialWorkspace = app.isPackaged ? app.getPath("documents") : this.appRoot;
-    this.workspace = new WorkspaceService(initialWorkspace);
+    this.workspace = new WorkspaceService(dependencies.initialWorkspacePath);
     this.permissions = new PermissionService(emit);
     this.questions = dependencies.questions;
     this.installations = dependencies.installations;
@@ -145,16 +145,12 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
         this.communication,
         emit,
         environment,
-        (url) => shell.openExternal(url),
+        this.openExternal,
         context.workspaceId,
         context.language,
         context.workspaceAssociations
       );
     }, emit, (roomId) => this.permissions.cancelRoom(roomId), (agentId) => this.permissions.cancelAgent(agentId));
-    this.images = new ImagePreviews({
-      generatedImagesRoot: path.join(this.codexHomePath, "generated_images"),
-      workspaceRoots: () => this.workspaceRoots()
-    });
     this.uploads = new AttachmentUploads();
     const loginOptions = {
       appRoot: this.appRoot,
@@ -551,7 +547,7 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
       this.communication,
       () => undefined,
       requestedModel === undefined ? environment : this.agentEnvironment(probeAgent),
-      (url) => shell.openExternal(url)
+      this.openExternal
     );
     try {
       await probe.start();
@@ -581,7 +577,7 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
       this.communication,
       () => undefined,
       environment,
-      (url) => shell.openExternal(url)
+      this.openExternal
     );
     try {
       await probe.start();
@@ -643,7 +639,7 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
         if (event.type === "auth_url") this.emit(harnessId ? { ...event, harnessId } : event);
       },
       environment,
-      (url) => shell.openExternal(url)
+      this.openExternal
     );
   }
 
@@ -696,10 +692,6 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
     return harness;
   }
 
-  async chooseWorkspaceFolders(): Promise<string[] | null> {
-    return this.workspace.choosePaths();
-  }
-
   startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string> {
     return this.uploads.start(request);
   }
@@ -716,43 +708,13 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
     this.uploads.abort(uploadId);
   }
 
-  generatedImagePreview(requestedPath: string): Promise<string | null> {
-    return this.images.generatedToken(requestedPath);
-  }
-
   /**
    * Preview an image that a chat message references by local path. Paths are
    * validated against every registered workspace folder; the token only carries
    * a realpath captured after that validation.
    */
-  workspaceImagePreview(requestedPath: string): Promise<string | null> {
-    return this.images.workspaceToken(requestedPath);
-  }
-
   /** Open a workspace file with the operating system's default application. */
-  async openWorkspacePath(requestedPath: string): Promise<void> {
-    const trustedFile = await resolveWorkspaceFile(this.workspaceRoots(), requestedPath);
-    if (!trustedFile) throw new Error("该路径不在当前工作区内，或文件不存在。");
-    const error = await shell.openPath(trustedFile);
-    if (error) throw new Error(error);
-  }
-
   /** Every folder registered by any workspace, not just the active one. */
-  private workspaceRoots(): string[] {
-    const roots = new Set<string>(this.workspace.paths);
-    try { for (const folder of this.applicationData.getWorkspaceRoots()) roots.add(folder); }
-    catch { /* an unreadable database falls back to the active workspace */ }
-    return [...roots];
-  }
-
-  resolveImagePreview(token: string): Promise<ImagePreviewTarget | null> {
-    return this.images.resolve(token);
-  }
-
-  copyGeneratedImageToClipboard(requestedPath: string): Promise<void> {
-    return this.images.copyGeneratedToClipboard(requestedPath);
-  }
-
   async startCommunication(): Promise<RuntimeStatus["communicationMcp"]> {
     await this.communication.start();
     return this.communication.getStatus();
@@ -772,7 +734,7 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
 
   private async prepareConversationWorkspace(turn: ReturnType<ConversationApplicationService["prepare"]>, attachments: AttachmentReference[]): Promise<void> {
     const { roomId, workspaceId, workspaceFolders, language } = turn;
-    const savedAssociations = this.applicationData.getWorkspaceFolderAssociations(workspaceId);
+    const savedAssociations = this.workspaceFolders.getWorkspaceFolderAssociations(workspaceId);
     const workspaceAssociations = savedAssociations
       ?? workspaceFolders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }));
     // Persisted workspace associations are authoritative. The request's local
@@ -822,7 +784,6 @@ export class AcpManager implements AgentRuntimePort, DesktopRuntimePort {
   }
 
   async dispose(): Promise<void> {
-    this.images.dispose();
     this.uploads.dispose();
     this.deepSeekLogin.dispose();
     this.codexLogin.dispose();
