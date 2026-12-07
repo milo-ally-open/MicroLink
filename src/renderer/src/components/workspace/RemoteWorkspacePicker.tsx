@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, ChevronLeft, File, Folder, FolderOpen, Home, Link2, LoaderCircle, Plus, RefreshCw, Server, ShieldCheck, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, File, Folder, FolderOpen, Home, Link2, LoaderCircle, Pencil, Plus, RefreshCw, Server, ShieldCheck, Trash2, X } from "lucide-react";
 import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteDirectoryEntry, RemoteDirectoryListing, RemoteAuthMethod, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { useI18n } from "../../i18n";
 
@@ -29,6 +29,7 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
   const [highlightedPath, setHighlightedPath] = useState("");
   const [input, setInput] = useState<RemoteConnectionInput>(EMPTY_INPUT);
   const [adding, setAdding] = useState(false);
+  const [editingConnectionId, setEditingConnectionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingConnections, setLoadingConnections] = useState(false);
   const [fingerprint, setFingerprint] = useState("");
@@ -67,6 +68,8 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
     setError("");
     setLoadingConnections(true);
     setSelectedFolders([]);
+    setEditingConnectionId(null);
+    setInput(EMPTY_INPUT);
     void window.microlink.listRemoteConnections()
       .then((profiles) => {
         if (!current) return;
@@ -126,7 +129,8 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
       const profiles = await window.microlink.listRemoteConnections();
       setConnections(profiles);
       setConnectionId(profile.id);
-      setPath("~"); setPathInput("~"); setAdding(false); setInput(EMPTY_INPUT); setFingerprint(""); setTrusted(false);
+      setPath("~"); setPathInput("~"); setAdding(false); setEditingConnectionId(null); setInput(EMPTY_INPUT); setFingerprint(""); setTrusted(false);
+      void browseTo("~", profile.id);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
   };
@@ -140,6 +144,7 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
       const profiles = await window.microlink.listRemoteConnections();
       setConnections(profiles);
       setSelectedFolders((current) => current.filter((folder) => folder.connectionId !== profile.id));
+      if (editingConnectionId === profile.id) { setEditingConnectionId(null); setInput(EMPTY_INPUT); setAdding(false); }
       if (connectionId === profile.id) {
         setConnectionId(profiles[0]?.id ?? "");
         setPath("~");
@@ -182,7 +187,17 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
   };
   const changeConnection = (profileId: string) => {
     setConnectionId(profileId);
-    setPath("~"); setPathInput("~"); setAdding(false); setError("");
+    setPath("~"); setPathInput("~"); setAdding(false); setEditingConnectionId(null); setInput(EMPTY_INPUT); setFingerprint(""); setTrusted(false); setError("");
+  };
+  const editConnection = (profile: RemoteConnectionProfile) => {
+    setConnectionId(profile.id);
+    setAdding(true);
+    setEditingConnectionId(profile.id);
+    setInput({ id: profile.id, name: profile.name, host: profile.host, port: profile.port, username: profile.username, authMethod: profile.authMethod, ...(profile.identityFile ? { identityFile: profile.identityFile } : {}) });
+    setFingerprint(""); setTrusted(false); setError("");
+  };
+  const startAddingConnection = () => {
+    setAdding(true); setEditingConnectionId(null); setInput(EMPTY_INPUT); setFingerprint(""); setTrusted(false); setError("");
   };
 
   return <div className="remote-browser-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -195,12 +210,13 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
 
       <div className="remote-browser-layout">
         <aside className="remote-browser-sidebar">
-          <div className="remote-browser-sidebar-heading"><b>{t("remoteConnectionList")}</b><button type="button" className="secondary-button" onClick={() => { setAdding((value) => !value); setError(""); }}><Plus size={13} />{t("remoteAddHost")}</button></div>
+          <div className="remote-browser-sidebar-heading"><b>{t("remoteConnectionList")}</b><button type="button" className="secondary-button" onClick={startAddingConnection}><Plus size={13} />{t("remoteAddHost")}</button></div>
           <div className="remote-browser-connections">
             {connections.map((profile) => <div key={profile.id} className="remote-browser-connection-item">
               <button type="button" className={`remote-browser-connection ${profile.id === connectionId ? "is-selected" : ""}`} onClick={() => changeConnection(profile.id)}>
                 <Server size={15} /><span><b>{profile.name}</b><small>{profile.username}@{profile.host}:{profile.port}</small></span>{profile.id === connectionId && <Check size={14} />}
               </button>
+              <button type="button" className="remote-browser-edit-connection" disabled={busy} aria-label={`${t("remoteEditHost")} ${profile.name}`} title={`${t("remoteEditHost")} ${profile.name}`} onClick={() => editConnection(profile)}><Pencil size={14} /></button>
               <button type="button" className="remote-browser-delete-connection" disabled={busy} aria-label={`${t("delete")} ${profile.name}`} title={`${t("delete")} ${profile.name}`} onClick={() => void deleteConnection(profile)}><Trash2 size={14} /></button>
             </div>)}
             {loadingConnections && <div className="remote-browser-empty"><LoaderCircle className="spin" size={14} />{t("loading")}</div>}
@@ -218,21 +234,23 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
 
         <main className="remote-browser-main">
           {adding && <div className="remote-connection-form remote-browser-host-form">
+            <div className="remote-browser-form-heading"><b>{t(editingConnectionId ? "remoteEditHost" : "remoteAddHost")}</b>{editingConnectionId && <button type="button" className="text-button" disabled={busy} onClick={() => { setAdding(false); setEditingConnectionId(null); setInput(EMPTY_INPUT); setFingerprint(""); setTrusted(false); setError(""); }}>{t("cancel")}</button>}</div>
             <div className="remote-connection-fields">
               <label><span>{t("remoteConnectionName")}</span><input value={input.name} onChange={(event) => updateInput({ name: event.target.value })} maxLength={80} /></label>
               <label><span>{t("remoteHost")}</span><input value={input.host} onChange={(event) => updateInput({ host: event.target.value })} autoCapitalize="off" /></label>
               <label><span>{t("remotePort")}</span><input type="number" min={1} max={65535} value={input.port} onChange={(event) => updateInput({ port: Number(event.target.value) })} /></label>
               <label><span>{t("remoteUsername")}</span><input value={input.username} onChange={(event) => updateInput({ username: event.target.value })} autoCapitalize="off" /></label>
               <div className="remote-auth-field"><span>{t("remoteAuthentication")}</span><RemoteAuthenticationSelect value={input.authMethod} options={authenticationOptions} label={t("remoteAuthentication")} onChange={(authMethod) => updateInput({ authMethod, password: undefined, privateKey: undefined, passphrase: undefined })} /></div>
-              {input.authMethod === "password" && <label className="remote-connection-wide"><span>{t("remotePassword")}</span><input type="password" value={input.password ?? ""} onChange={(event) => updateInput({ password: event.target.value })} autoComplete="new-password" /></label>}
+              {input.authMethod === "password" && <label className="remote-connection-wide"><span>{t("remotePassword")}</span><input type="password" value={input.password ?? ""} onChange={(event) => updateInput({ password: event.target.value })} autoComplete="new-password" placeholder={editingConnectionId ? t("remoteCredentialKeepHint") : ""} /></label>}
               {input.authMethod === "private-key" && <>
-                <label className="remote-connection-wide"><span>{t("remotePrivateKey")}</span><textarea rows={4} value={input.privateKey ?? ""} onChange={(event) => updateInput({ privateKey: event.target.value })} spellCheck={false} autoCapitalize="off" /></label>
-                <label className="remote-connection-wide"><span>{t("remotePassphrase")}</span><input type="password" value={input.passphrase ?? ""} onChange={(event) => updateInput({ passphrase: event.target.value })} autoComplete="new-password" /></label>
+                <label className="remote-connection-wide"><span>{t("remotePrivateKey")}</span><textarea rows={4} value={input.privateKey ?? ""} onChange={(event) => updateInput({ privateKey: event.target.value })} spellCheck={false} autoCapitalize="off" placeholder={editingConnectionId ? t("remoteCredentialKeepHint") : ""} /></label>
+                <label className="remote-connection-wide"><span>{t("remotePassphrase")}</span><input type="password" value={input.passphrase ?? ""} onChange={(event) => updateInput({ passphrase: event.target.value })} autoComplete="new-password" placeholder={editingConnectionId ? t("remoteCredentialKeepHint") : ""} /></label>
               </>}
             </div>
+            {editingConnectionId && <small className="remote-security-note">{t("remoteCredentialKeepHint")}</small>}
             <small className="remote-security-note">{t("remotePrivateKeyHint")}</small>
             <div className="remote-connection-actions"><button type="button" className="secondary-button" disabled={busy} onClick={() => void test()}>{busy ? <LoaderCircle className="spin" size={14} /> : <ShieldCheck size={14} />}{busy ? t("remoteTesting") : t("remoteTestConnection")}</button></div>
-            {fingerprint && <div className="remote-fingerprint-check"><b>{t("remoteTestSuccess")}</b><code>{t("remoteFingerprint")}: {fingerprint}</code><label><input type="checkbox" checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />{t("remoteTrustFingerprint")}</label><button type="button" className="primary-button" disabled={!trusted || busy} onClick={() => void save()}>{busy ? t("saving") : t("remoteSaveConnection")}</button></div>}
+            {fingerprint && <div className="remote-fingerprint-check"><b>{t("remoteTestSuccess")}</b><code>{t("remoteFingerprint")}: {fingerprint}</code><label><input type="checkbox" checked={trusted} onChange={(event) => setTrusted(event.target.checked)} />{t("remoteTrustFingerprint")}</label><button type="button" className="primary-button" disabled={!trusted || busy} onClick={() => void save()}>{busy ? t("saving") : t(editingConnectionId ? "remoteSaveHostChanges" : "remoteSaveConnection")}</button></div>}
           </div>}
 
           {selected && !adding && <>

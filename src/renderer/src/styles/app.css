@@ -839,7 +839,11 @@ body.is-panel-resizing .app-shell { transition: none; }
 .remote-browser-connection > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
 .remote-browser-connection b { overflow: hidden; font-size: 9px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .remote-browser-connection small { overflow: hidden; color: #888883; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
-.remote-browser-delete-connection { display: grid; width: 30px; flex: none; place-items: center; color: #8b625f; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.remote-browser-edit-connection, .remote-browser-delete-connection { display: grid; width: 30px; flex: none; place-items: center; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.remote-browser-edit-connection { color: #72726d; }
+.remote-browser-edit-connection:hover:not(:disabled) { color: #252523; background: #ededeb; border-color: #deded9; }
+.remote-browser-edit-connection:disabled { opacity: .45; cursor: not-allowed; }
+.remote-browser-delete-connection { color: #8b625f; }
 .remote-browser-delete-connection:hover:not(:disabled) { color: #a93226; background: #f9eceb; border-color: #edcfcc; }
 .remote-browser-delete-connection:disabled { opacity: .45; cursor: not-allowed; }
 .remote-selection-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 6px; overflow: auto; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e1e1dd; }
@@ -880,6 +884,9 @@ body.is-panel-resizing .app-shell { transition: none; }
 .remote-browser-no-host { flex: 1; }
 .remote-connection-form { display: flex; flex-direction: column; gap: 10px; padding: 11px; background: #fff; border: 1px solid #e5e5e1; border-radius: 7px; }
 .remote-browser-host-form { flex: none; max-height: 100%; overflow: auto; }
+.remote-browser-form-heading { display: flex; min-height: 24px; align-items: center; justify-content: space-between; color: #41413d; font-size: 10px; }
+.remote-browser-form-heading .text-button { padding: 3px 6px; color: #777771; background: transparent; border: 0; cursor: pointer; }
+.remote-browser-form-heading .text-button:hover:not(:disabled) { color: #252523; text-decoration: underline; }
 .remote-connection-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
 .remote-connection-fields > label, .remote-connection-fields > .remote-auth-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: #6f6f6a; font-size: 9px; line-height: 1.35; }
 .remote-auth-field { position: relative; z-index: 2; }

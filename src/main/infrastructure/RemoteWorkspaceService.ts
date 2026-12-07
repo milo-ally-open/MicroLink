@@ -56,29 +56,33 @@ export class RemoteWorkspaceService {
 
   async testConnection(input: RemoteConnectionInput, trustedFingerprint?: string): Promise<RemoteConnectionTestResult> {
     const normalized = normalizeInput(input);
+    const existing = normalized.id ? this.repository.get(normalized.id) : null;
+    const secret = await this.resolveInputSecret(normalized, existing);
     const profile = profileOf(normalized, trustedFingerprint ?? "");
-    const secret = secretOf(normalized);
-    const fingerprint = await this.withClient(profile, secret, trustedFingerprint || undefined, async (_client, found) => found);
-    this.testedHosts.add(trustKey(normalized, fingerprint));
+    const sameEndpoint = existing && existing.host.toLowerCase() === normalized.host.toLowerCase() && existing.port === normalized.port && existing.username === normalized.username;
+    const expectedFingerprint = trustedFingerprint || (sameEndpoint ? existing?.hostFingerprint : undefined);
+    const fingerprint = await this.withClient(profile, secret, expectedFingerprint, async (_client, found) => found);
+    this.testedHosts.add(trustKey(normalized, fingerprint, secret));
     return { fingerprint, trusted: Boolean(trustedFingerprint && trustedFingerprint === fingerprint), host: `${normalized.host}:${normalized.port}` };
   }
 
   saveConnection(input: RemoteConnectionInput, trustedFingerprint: string): RemoteConnectionProfile {
     const normalized = normalizeInput(input);
     if (!/^SHA256:[A-Za-z0-9+/=]{20,100}$/.test(trustedFingerprint)) throw new Error("A tested SSH host fingerprint is required before saving this connection.");
-    const testedKey = trustKey(normalized, trustedFingerprint);
+    const existing = normalized.id ? this.repository.get(normalized.id) : null;
+    const secret = this.resolveInputSecretSync(normalized, existing);
+    const testedKey = trustKey(normalized, trustedFingerprint, secret);
     if (!this.testedHosts.has(testedKey)) throw new Error("Test this SSH connection successfully before saving its host fingerprint.");
     this.testedHosts.delete(testedKey);
-    if (normalized.authMethod !== "ssh-agent" && !hasSecret(secretOf(normalized))) throw new Error("Authentication details are required.");
+    if (normalized.authMethod !== "ssh-agent" && !hasSecret(secret)) throw new Error("Authentication details are required.");
     const id = normalized.id && /^[A-Za-z0-9_-]{1,80}$/.test(normalized.id) ? normalized.id : randomUUID();
     const profile = { ...profileOf({ ...normalized, id }, trustedFingerprint), lastTestedAt: Date.now(), credentialStored: false };
-    const secret = secretOf(normalized);
     let encrypted: Buffer | null = null;
+    this.sessionSecrets.delete(id);
     if (hasSecret(secret)) {
       const serialized = JSON.stringify(secret);
       if (this.vault.isEncryptionAvailable()) {
         encrypted = this.vault.encryptString(serialized);
-        this.sessionSecrets.delete(id);
       } else {
         // Never fall back to plaintext persistence on platforms without OS-backed encryption.
         this.sessionSecrets.set(id, secret);
@@ -86,6 +90,31 @@ export class RemoteWorkspaceService {
     }
     this.repository.save({ ...profile, credentialStored: Boolean(encrypted) }, encrypted);
     return this.repository.get(id) ?? profile;
+  }
+
+  private async resolveInputSecret(input: RemoteConnectionInput, existing: RemoteConnectionProfile | null): Promise<SecretBundle> {
+    const submitted = secretOf(input);
+    if (input.authMethod === "ssh-agent") return {};
+    if (!existing || existing.authMethod !== input.authMethod || hasSecret(submitted)) return this.mergeSecret(input.authMethod, {}, submitted);
+    return this.resolveSecret(existing.id, existing.authMethod);
+  }
+
+  private resolveInputSecretSync(input: RemoteConnectionInput, existing: RemoteConnectionProfile | null): SecretBundle {
+    const submitted = secretOf(input);
+    if (input.authMethod === "ssh-agent") return {};
+    if (!existing || existing.authMethod !== input.authMethod || hasSecret(submitted)) return this.mergeSecret(input.authMethod, {}, submitted);
+    const session = this.sessionSecrets.get(existing.id);
+    if (session) return session;
+    const encrypted = this.repository.getEncryptedSecret(existing.id);
+    if (!encrypted || !this.vault.isEncryptionAvailable()) throw new Error("This connection's credentials are available only for the current session. Re-enter them and save again on a device with secure credential storage.");
+    try { return JSON.parse(this.vault.decryptString(encrypted)) as SecretBundle; }
+    catch { throw new Error("Could not decrypt the saved SSH credentials. Re-enter the credentials and save the connection again."); }
+  }
+
+  private mergeSecret(authMethod: RemoteConnectionProfile["authMethod"], existing: SecretBundle, submitted: SecretBundle): SecretBundle {
+    if (authMethod === "password") return { password: submitted.password ?? existing.password };
+    if (authMethod === "private-key") return { privateKey: submitted.privateKey ?? existing.privateKey, passphrase: submitted.passphrase ?? existing.passphrase };
+    return {};
   }
 
   deleteConnection(connectionId: string): void {
@@ -454,8 +483,8 @@ function normalizeInput(input: RemoteConnectionInput): RemoteConnectionInput {
   if (!name || name.length > 80 || !host || host.length > 255 || /[\s/\\\0]/.test(host) || !username || username.length > 128 || /[\0\r\n]/.test(username)) throw new Error("Enter a valid connection name, host, and user.");
   if (!Number.isInteger(input.port) || input.port < 1 || input.port > 65535) throw new Error("SSH port must be between 1 and 65535.");
   if (!["password", "private-key", "ssh-agent"].includes(input.authMethod)) throw new Error("Select a supported SSH authentication method.");
-  if (input.authMethod === "password" && (!input.password || input.password.length > 4096)) throw new Error("Enter a password up to 4096 characters.");
-  if (input.authMethod === "private-key" && (!input.privateKey || input.privateKey.length > 100_000)) throw new Error("Enter a valid private key (maximum 100 KB).");
+  if (input.authMethod === "password" && ((!input.password && !input.id) || (input.password?.length ?? 0) > 4096)) throw new Error("Enter a password up to 4096 characters.");
+  if (input.authMethod === "private-key" && ((!input.privateKey && !input.id) || (input.privateKey?.length ?? 0) > 100_000)) throw new Error("Enter a valid private key (maximum 100 KB).");
   if (input.passphrase && input.passphrase.length > 4096) throw new Error("Private key passphrase is too long.");
   return { ...input, id: input.id?.slice(0, 80), name, host, username };
 }
@@ -470,8 +499,8 @@ function secretOf(input: RemoteConnectionInput): SecretBundle {
 
 function hasSecret(secret: SecretBundle): boolean { return Object.values(secret).some(Boolean); }
 
-function trustKey(input: RemoteConnectionInput, fingerprint: string): string {
-  return [input.host.toLowerCase(), input.port, input.username, input.authMethod, fingerprint, createHash("sha256").update(JSON.stringify(secretOf(input))).digest("hex")].join("|");
+function trustKey(input: RemoteConnectionInput, fingerprint: string, secret: SecretBundle = secretOf(input)): string {
+  return [input.host.toLowerCase(), input.port, input.username, input.authMethod, fingerprint, createHash("sha256").update(JSON.stringify(secret)).digest("hex")].join("|");
 }
 
 function normalizeRemotePath(value: string): string {
