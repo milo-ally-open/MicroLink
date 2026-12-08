@@ -60,8 +60,6 @@ Use this Skill when the user asks to plan, investigate, split, or coordinate wor
 
 Read [the Plan MCP tool guide](./mcp-tools.md) for exact tool inputs, outputs, and limits. Available tools are `list_agents`, `send_message`, `ask_user_question`, `workspace_todo_create`, `workspace_todo_list`, `workspace_todo_get`, `workspace_todo_update`, `workspace_todo_reopen`, and `workspace_todo_delete`.
 
-If this Harness does not show one of those tools, use the always-available **MicroLink Search MCP**. It is a separate MCP server with one tool, `search`: first call it with `query` to find the currently enabled tool and read its `input_schema`; then call `search` again with that exact `tool_name` and its `arguments`. This supports Harnesses that keep an older tool list after a Skill is selected. The Search MCP only exposes tools enabled for this Agent's current Skill.
-
 ## Finish and report
 
 - Report the plan in dependency order and identify decisions awaiting the user or another Agent.

@@ -768,17 +768,6 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
               </section>)}
             </div>
           </div>
-          <div className="slash-communication-tools">
-            <small>{t("searchMcpServer")}</small>
-            <div className="slash-mcp-tool-groups">
-              <section className="slash-mcp-tool-group">
-                <header><b>microlink_search</b><small>{t("searchMcpAlwaysOpen")}</small></header>
-                <div><span className="slash-mcp-tool">
-                  <b>{t("searchMcpDescription")}</b><code>search</code>
-                </span></div>
-              </section>
-            </div>
-          </div>
           <button type="button" className="secondary-button slash-mcp-start" onClick={onStartCommunication}>{result.running ? t("refreshStatus") : t("startMcp")}</button>
         </div>
       ) : null}

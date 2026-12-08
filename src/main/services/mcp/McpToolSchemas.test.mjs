@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspaceMcpInputSchemaMap, workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
-import { WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
+import { DEFAULT_WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS, workspaceMcpToolsForSkillGroups } from "../../../shared/workspaceMcpTools.ts";
 
 test("MCP Host and Core API adapters share one schema for every registered tool", () => {
   const apiSchemas = createWorkspaceMcpInputSchemaMap();
@@ -27,9 +27,24 @@ test("shared MCP schemas normalize inputs and reject malformed commands consiste
 });
 
 test("each MCP tool belongs to exactly one progressive-disclosure Skill group", async () => {
-  const { WORKSPACE_MCP_TOOL_GROUPS } = await import("../../../shared/workspaceMcpTools.ts");
   const grouped = WORKSPACE_MCP_TOOL_GROUPS.flatMap(({ toolIds }) => [...toolIds]);
   assert.equal(new Set(grouped).size, grouped.length);
   assert.deepEqual(new Set(grouped), new Set(WORKSPACE_MCP_TOOLS));
   assert.deepEqual(WORKSPACE_MCP_TOOL_GROUPS.map(({ id }) => id), ["microlink-plan", "microlink-execute", "microlink-remote"]);
+});
+
+test("Skill selection never hides enabled Workspace MCP tools from Agents", () => {
+  const expected = [...DEFAULT_WORKSPACE_MCP_TOOLS];
+  const selections = [
+    [],
+    ["microlink-plan"],
+    ["microlink-execute"],
+    ["microlink-remote"],
+    ["microlink-plan", "microlink-execute", "microlink-remote"]
+  ];
+
+  for (const selectedSkillGroups of selections) {
+    assert.deepEqual(workspaceMcpToolsForSkillGroups(DEFAULT_WORKSPACE_MCP_TOOLS, selectedSkillGroups, true), expected);
+  }
+  assert.deepEqual(workspaceMcpToolsForSkillGroups(DEFAULT_WORKSPACE_MCP_TOOLS, ["microlink-plan"], false), []);
 });

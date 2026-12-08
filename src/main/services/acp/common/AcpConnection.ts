@@ -12,7 +12,7 @@ import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
-import { DEFAULT_WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS } from "../../../../shared/workspaceMcpTools";
+import { DEFAULT_WORKSPACE_MCP_TOOLS, workspaceMcpToolsForSkillGroups } from "../../../../shared/workspaceMcpTools";
 import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol";
 import { resolveAgentPrompt } from "./agentPrompts";
 import { mapAcpNotification } from "./AcpEventMapper";
@@ -280,10 +280,9 @@ export class AcpConnection {
           : capabilities?.mcpTools.microlink_workspace ?? [];
       }
       const enabledTools = this.toolsForSkillGroups(initialMcpGroupIds, communicationEnabled);
-      // The always-available MicroLink Search MCP is hosted alongside the
-      // workspace tools and provides discovery when a Harness caches tools/list.
-      // Workspace operations remain filtered by the selected Skill group.
-      this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, enabledTools, this.language);
+      if (communicationEnabled) {
+        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, enabledTools, this.language);
+      }
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
       this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
       const created = await this.request("session/new", {
@@ -583,17 +582,11 @@ export class AcpConnection {
 
   private toolsForSkillGroups(groupIds: readonly string[], communicationEnabled: boolean): string[] {
     const selected = new Set(groupIds);
-    const groupTools = WORKSPACE_MCP_TOOL_GROUPS.filter(({ id }) => selected.has(id)).flatMap(({ toolIds }) => toolIds);
-    const allowed = new Set(this.baseMcpTools);
-    const enabledTools = [...new Set(groupTools)].filter((toolId) => allowed.has(toolId));
     this.planSkillActive = selected.has("microlink-plan");
     if (groupIds.length && !communicationEnabled) {
       throw new Error("Enable MicroLink Workspace MCP for this Agent before selecting a MicroLink MCP Skill.");
     }
-    if (groupIds.some((id) => WORKSPACE_MCP_TOOL_GROUPS.some((group) => group.id === id)) && !enabledTools.length) {
-      throw new Error("This Agent's MicroLink MCP configuration does not allow tools from the selected Skill.");
-    }
-    return enabledTools;
+    return workspaceMcpToolsForSkillGroups(this.baseMcpTools, groupIds, communicationEnabled);
   }
 
   cancel(): void {

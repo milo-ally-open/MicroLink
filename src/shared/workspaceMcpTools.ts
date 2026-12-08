@@ -9,6 +9,15 @@ export type WorkspaceMcpToolId = typeof WORKSPACE_MCP_TOOLS[number];
 
 export const DEFAULT_WORKSPACE_MCP_TOOLS = WORKSPACE_MCP_TOOLS;
 
+/** Skill selection controls workflow guidance, not which workspace MCP tools an Agent can discover. */
+export function workspaceMcpToolsForSkillGroups(
+  baseTools: readonly string[],
+  _groupIds: readonly string[],
+  communicationEnabled: boolean
+): string[] {
+  return communicationEnabled ? [...new Set(baseTools)] : [];
+}
+
 export const WORKSPACE_MCP_TOOL_GROUPS = [
   { id: "microlink-plan", name: "MicroLink Plan", toolIds: [
     "list_agents", "send_message", "ask_user_question",
