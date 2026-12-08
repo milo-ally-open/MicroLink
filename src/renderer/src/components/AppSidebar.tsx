@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, FolderClosed, FolderOpen, FolderPlus, LoaderCircle, MessageSquareText, Pencil, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
+import { ChevronRight, FolderClosed, FolderOpen, FolderPlus, LoaderCircle, MessageSquareText, Pencil, Plus, Search, Settings2, Trash2, X } from "lucide-react";
 import brandMarkUrl from "../assets/brand-mark.png";
 import type { Conversation, ProjectWorkspace } from "../model";
 import { formatConversationTime } from "../model";
@@ -60,12 +60,6 @@ export function AppSidebar(props: Props) {
         <div className="brand-copy"><strong>MicroLink</strong><small>{t("workspaceSubtitle")}</small></div>
         <span className="brand-version">0.3</span>
       </div>
-
-      <button className="new-chat-button" onClick={() => props.onNew(props.activeWorkspaceId)}>
-        <SquarePen size={16} strokeWidth={1.8} />
-        <span>{t("newChat")}</span>
-        <kbd>Ctrl N</kbd>
-      </button>
 
       <div className="sidebar-section-heading workspace-section-heading">
         <span>{t("workspaces")}</span>

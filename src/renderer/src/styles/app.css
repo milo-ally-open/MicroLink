@@ -98,9 +98,6 @@ body.is-panel-resizing .app-shell { transition: none; }
 .profile-copy { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
 .profile-copy b { font-size: 11px; font-weight: 600; }
 .profile-copy small { overflow: hidden; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-.new-chat-button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 37px; padding: 0 10px; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer; transition: background .18s var(--ease), border-color .18s var(--ease), transform .18s var(--ease); }
-.new-chat-button:hover { background: #fff; border-color: #d8d8d3; transform: translateY(-1px); }
-.new-chat-button kbd, .conversation-search kbd { margin-left: auto; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; font: 9px "Cascadia Mono", Consolas, monospace; }
 .sidebar-section-heading { display: flex; align-items: center; justify-content: space-between; margin: 24px 4px 8px; color: var(--subtle); font-size: 10px; font-weight: 600; letter-spacing: .04em; }
 .workspace-section-heading { margin-top: 21px; }
 .icon-button, .icon-button svg { flex: none; }

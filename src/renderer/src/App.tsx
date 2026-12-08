@@ -349,10 +349,6 @@ function AppContent({ language }: { language: AppLanguage }) {
         setZoomLevel(0);
         return;
       }
-      if (command && event.key.toLowerCase() === "n") {
-        event.preventDefault();
-        createNewConversation();
-      }
       if (event.key === "Escape") {
         // Approvals are non-blocking now; Escape must not reject a request while
         // the user is typing or closing an unrelated dialog.
