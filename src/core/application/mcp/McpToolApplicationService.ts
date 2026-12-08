@@ -50,18 +50,6 @@ export class McpToolApplicationService {
 
   async invoke(registration: McpToolRegistration, toolId: WorkspaceMcpToolId, input: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (!registration.enabledTools.includes(toolId)) throw new McpToolApplicationError("TOOL_NOT_ENABLED", "This tool is not enabled for the registered Agent.");
-    if (toolId === "ask_user_question") {
-      const prompts = getAgentPromptMessages(registration.language).tools;
-      const answer = await this.dependencies.questions.ask({
-        roomId: registration.roomId,
-        agentId: registration.agentId,
-        question: input.question as string,
-        options: (input.options as Array<{ label: string; description?: string }> | undefined) ?? [],
-        allowCustom: input.allow_custom !== false
-      });
-      return { text: answer ?? prompts.questionSkipped };
-    }
-
     const operationId = randomUUID();
     const startedAt = Date.now();
     const base = {
@@ -124,7 +112,17 @@ export class McpToolApplicationService {
       case "workspace_remote_read_file": return await this.requireRemote(remote).readFile(registration.workspaceId, input.connection_id as string, input.path as string);
       case "workspace_remote_write_file": return await this.writeRemoteFile(registration, input);
       case "workspace_remote_exec": return await this.executeRemoteCommand(registration, input);
-      case "ask_user_question": return {};
+      case "ask_user_question": {
+        const prompts = getAgentPromptMessages(registration.language).tools;
+        const answer = await this.dependencies.questions.ask({
+          roomId: registration.roomId,
+          agentId: registration.agentId,
+          question: input.question as string,
+          options: (input.options as Array<{ label: string; description?: string }> | undefined) ?? [],
+          allowCustom: input.allow_custom !== false
+        });
+        return { text: answer ?? prompts.questionSkipped };
+      }
     }
   }
 
@@ -206,6 +204,10 @@ function boundedResult(result: Record<string, unknown>): Record<string, unknown>
 
 function summarizeResult(toolId: WorkspaceMcpToolId, result: Record<string, unknown>, prompts: ReturnType<typeof getAgentPromptMessages>["tools"]): string {
   if (toolId === "list_agents") return formatAgentPrompt(prompts.agentsInChat, { count: (result.agents as unknown[] | undefined)?.length ?? 0 });
+  if (toolId === "ask_user_question") {
+    const answer = typeof result.text === "string" ? result.text : prompts.questionSkipped;
+    return answer.length <= 1200 ? answer : `${answer.slice(0, 1200)}…`;
+  }
   const todo = (result.todo ?? result.deletedTodo) as { title?: string } | undefined;
   if (toolId === "workspace_todo_create" && todo) return formatAgentPrompt(prompts.taskCreated, { title: todo.title ?? "" });
   if (toolId === "workspace_todo_list") return formatAgentPrompt(prompts.workspaceTasks, { count: Number(result.count ?? 0) });

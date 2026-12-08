@@ -314,6 +314,25 @@ body.is-panel-resizing .app-shell { transition: none; }
 .workspace-mcp-delivery.is-failed { color: #9d443d; }
 .workspace-mcp-delivery.is-succeeded { color: #627765; }
 .workspace-mcp-chat-pending { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 8px 11px; color: #767671; background: var(--paper); border: 1px solid var(--line); border-radius: 3px 11px 11px 11px; font-size: 10px; }
+.workspace-mcp-tool-call { display: flex; width: min(100%, 760px); min-width: 0; align-items: flex-start; gap: 9px; margin: 6px auto; padding: 9px 11px; color: var(--ink-soft); background: var(--paper); border: 1px solid var(--line); border-radius: 9px; animation: message-in .2s var(--ease) both; }
+.workspace-mcp-tool-call.is-failed { border-color: color-mix(in srgb, #bd6258 30%, var(--line)); }
+.workspace-mcp-tool-avatar { width: 25px !important; height: 25px !important; flex: none; }
+.workspace-mcp-tool-body { flex: 1; min-width: 0; }
+.workspace-mcp-tool-heading { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--muted); }
+.workspace-mcp-tool-heading > b { overflow: hidden; color: var(--ink-soft); font-size: 9px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-mcp-tool-heading time { margin-left: auto; color: var(--muted); font-size: 8px; white-space: nowrap; }
+.workspace-mcp-tool-status { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted); font-size: 8px; }
+.workspace-mcp-tool-status.is-succeeded { color: #67866c; }
+.workspace-mcp-tool-status.is-failed, .workspace-mcp-tool-preview.is-error { color: #b3665c; }
+.workspace-mcp-tool-agent { margin-top: 2px; color: var(--muted); font-size: 8px; }
+.workspace-mcp-tool-preview { margin-top: 4px; overflow: hidden; color: var(--muted); font-size: 9px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-mcp-tool-details { margin-top: 5px; color: var(--muted); font-size: 8px; }
+.workspace-mcp-tool-details summary { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; }
+.workspace-mcp-tool-details summary::-webkit-details-marker { display: none; }
+.workspace-mcp-tool-details[open] summary svg { transform: rotate(180deg); }
+.workspace-mcp-tool-details section { margin-top: 6px; }
+.workspace-mcp-tool-details h4 { margin: 0 0 3px; color: var(--muted); font-size: 8px; font-weight: 600; }
+.workspace-mcp-tool-details pre { max-height: 180px; margin: 0; padding: 7px 8px; overflow: auto; color: var(--muted); background: var(--paper-soft); border: 1px solid var(--line); border-radius: 5px; font: 8px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .workspace-todo-panel { display: flex; flex: none; flex-direction: column; max-height: min(43vh, 370px); min-height: 0; margin: 0 1px 10px; overflow: hidden; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
 .workspace-todo-panel-heading { display: flex; align-items: center; gap: 8px; padding: 9px 10px 6px; }
 .workspace-todo-panel-heading > div { display: flex; flex: 1; flex-direction: column; gap: 2px; }
@@ -424,6 +443,9 @@ body.is-panel-resizing .app-shell { transition: none; }
 .skill-agent-heading .tiny-avatar { width: 18px; height: 18px; }
 .skill-agent-heading small { margin-left: auto; color: #999995; font-size: 8px; }
 .skill-agent-heading .skill-picker-change-agent { width: auto; flex: none; margin-left: auto; padding: 4px 6px; color: #777773; font-size: 8px; }
+.skill-picker-popover .skill-picker-option { align-items: flex-start; }
+.skill-picker-option-copy { gap: 3px; }
+.skill-picker-option-copy small { display: -webkit-box; overflow: hidden; color: #858580; font-size: 8px; line-height: 1.35; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .composer-skill-tag { margin: 2px 4px 4px; }
 .composer-skill-tag small { color: #858580; }
 .slash-info-panel { position: absolute; z-index: 8; right: 0; bottom: calc(100% + 10px); left: 0; max-height: min(54vh, 430px); overflow: auto; color: #30302e; background: #fff; border: 1px solid #dededb; border-radius: 12px; box-shadow: 0 18px 48px #0000001a; animation: surface-in .2s var(--ease) both; scrollbar-width: thin; scrollbar-color: #d0d0cc transparent; }

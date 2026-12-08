@@ -11,9 +11,7 @@ export function routeWorkspaceRuntimeEvent(event: CoreEvent): WorkspaceRuntimeAc
     return { type: "refresh_todos", workspaceId: event.workspaceId };
   }
   if (event.type === "workspace_mcp_operation") {
-    return event.presentation === "todo_panel"
-      ? { type: "ignore" }
-      : { type: "apply_chat_operation", event };
+    return { type: "apply_chat_operation", event };
   }
   return null;
 }

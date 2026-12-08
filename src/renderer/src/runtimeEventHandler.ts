@@ -197,7 +197,7 @@ function isWorkspaceMcpPresentationTool(update: AcpToolActivityUpdate): boolean 
   const rawOutput = update.rawOutput ?? update.content;
   if (isWorkspaceTodoOutput(rawOutput)) return true;
   const namedTool = [update.name, update.toolName, update.title, nestedTool.name, nestedTool.toolName, nestedTool.tool_name, metadata.toolName, metadata.tool_name, rawInput.name, rawInput.toolName, rawInput.tool_name, rawInput.tool]
-    .find((value) => typeof value === "string" && /(?:workspace_todo_(create|list|get|update|complete|reopen|delete)|send_message|ask_user_question)/.test(value));
+    .find((value) => typeof value === "string" && /(?:list_agents|send_message|ask_user_question|workspace_todo_(create|list|get|update|claim_next|complete|release|reopen|delete)|workspace_remote_(list_directory|read_file|write_file|exec))/.test(value));
   if (namedTool) return true;
   if (typeof rawInput.target_agent_id === "string" && typeof rawInput.message === "string") return true;
   if (typeof rawInput.question === "string") return true;

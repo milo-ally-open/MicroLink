@@ -625,8 +625,8 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
               </div>}
               {skillsLoading ? <div className="mention-empty">{t("loading")}</div> : visibleSkills.length ? visibleSkills.map((skill, index) => {
                 const checked = Boolean(skillSelections[skill.agentId]?.some((entry) => entry.id === skill.id));
-                return <button type="button" role="option" aria-selected={checked || index === activeSkill} className={checked || index === activeSkill ? "is-highlighted" : ""} key={skill.id} data-picker-index={index} onMouseEnter={() => setActiveSkill(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}>
-                  <span className="mention-option-copy"><b>{skill.name}</b></span><kbd>{checked ? "✓" : "$"}</kbd>
+                return <button type="button" role="option" aria-selected={checked || index === activeSkill} className={`skill-picker-option${checked || index === activeSkill ? " is-highlighted" : ""}`} title={skill.description || t("noSkillDescription")} key={skill.id} data-picker-index={index} onMouseEnter={() => setActiveSkill(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}>
+                  <span className="mention-option-copy skill-picker-option-copy"><b>{skill.name}</b><small>{skill.description || t("noSkillDescription")}</small></span><kbd>{checked ? "✓" : "$"}</kbd>
                 </button>;
               }) : <div className="mention-empty">{t("noSkillsFound")}</div>}
             </>}

@@ -17,6 +17,7 @@ import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform }
 import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
 import { WorkspaceMcpOperationCard } from "./WorkspaceMcpOperationCard";
+import { WorkspaceMcpToolCallCard } from "./WorkspaceMcpToolCallCard";
 import { isWorkspaceTodoOutput } from "../agentToolOutput";
 import { groupToolActivities } from "../messageActivityGroups";
 
@@ -45,7 +46,6 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
     rendered,
     (message) => message.kind === "activity" && message.id.startsWith("tool:") && !isWorkspaceMcpActivity(message),
     (message) => !(message.kind === "activity" && isWorkspaceMcpActivity(message))
-      && !(message.kind === "workspace_mcp" && message.workspaceMcp?.toolId !== "send_message")
   );
 
   useEffect(() => setLimit(60), [conversation.id]);
@@ -126,7 +126,7 @@ function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile
   if (message.kind === "workspace_mcp" && message.workspaceMcp) {
     return message.workspaceMcp.toolId === "send_message"
       ? <WorkspaceMcpOperationCard operation={message.workspaceMcp} agents={agents} />
-      : null;
+      : <WorkspaceMcpToolCallCard operation={message.workspaceMcp} agents={agents} />;
   }
 
   const isUser = message.kind === "user";
@@ -325,7 +325,7 @@ function activityDisplayTitle(message: ChatMessage, t: (key: string, values?: Re
 
 function isWorkspaceMcpActivity(message: ChatMessage): boolean {
   const title = message.title?.trim() ?? "";
-  if (/workspace_todo_|send_message|ask_user_question/.test(title)) return true;
+  if (/workspace_todo_|workspace_remote_|list_agents|send_message|ask_user_question/.test(title)) return true;
   const output = message.traceOutput ?? message.traceContent;
   if (isWorkspaceTodoOutput(output)) return true;
   return ["发送协作消息", "Send collaboration message", "協力メッセージを送信", "向用户提问", "Ask the user", "ユーザーに質問"].includes(title);

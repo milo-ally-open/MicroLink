@@ -83,7 +83,7 @@ async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration
     : (harness ? resolveDshAccountHome(harness, userDataPath).path : resolveHarnessDshHome(undefined, userDataPath));
   const bundledMicroLinkSkills = typeof process.resourcesPath === "string"
     ? path.join(process.resourcesPath, "microlink-skills")
-    : path.resolve(process.cwd(), ".microlink", "skills");
+    : path.resolve(process.cwd(), "assets", "bundled-skills");
   const roots: SkillRoot[] = [
     { path: bundledMicroLinkSkills, source: "provider", identity: "microlink-bundled", sourceName: "MicroLink" },
     { path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }
