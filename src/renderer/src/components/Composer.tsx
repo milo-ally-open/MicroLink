@@ -105,11 +105,13 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
   const [skillQuery, setSkillQuery] = useState("");
   const [activeSkill, setActiveSkill] = useState(0);
   const [skillCatalog, setSkillCatalog] = useState<AgentSkillDescriptor[]>([]);
+  const [skillCatalogScope, setSkillCatalogScope] = useState("");
   const [skillSelections, setSkillSelections] = useState<Record<AgentId, AgentSkillSelection[]>>({});
   const [skillsLoading, setSkillsLoading] = useState(false);
   const mentionRange = useRef<{ start: number; end: number } | null>(null);
   const skillTriggerRange = useRef<{ start: number; end: number } | null>(null);
   const slashRequestId = useRef(0);
+  const skillCatalogRequestId = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const options = useMemo(
@@ -120,10 +122,13 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
   const mentionedAgents = availableAgents.filter((agent) => text.includes(`@${agent.name}`));
   const mentionedIds = mentionedAgents.map((agent) => agent.id);
   const mentionTagAgents = mentionTags.map((id) => availableAgents.find((agent) => agent.id === id)).filter((agent): agent is AgentConfiguration => Boolean(agent));
-  const skillTargetAgents = mentionTagAgents.length ? mentionTagAgents : availableAgents.filter((agent) => selectedAgents.includes(agent.id));
   const explicitMentionIds = [...new Set([...mentionTagAgents.map((agent) => agent.id), ...mentionedIds])];
   const effectiveTargets = explicitMentionIds.length ? explicitMentionIds : selectedAgents;
-  const filteredSkills = skillCatalog.filter((skill) => skill.name.toLowerCase().includes(skillQuery.toLowerCase()) || skill.description.toLowerCase().includes(skillQuery.toLowerCase()));
+  const skillTargetAgentIds = [...new Set(effectiveTargets)];
+  const skillTargetAgents = skillTargetAgentIds.map((id) => availableAgents.find((agent) => agent.id === id)).filter((agent): agent is AgentConfiguration => Boolean(agent));
+  const skillTargetKey = JSON.stringify(skillTargetAgentIds);
+  const skillCatalogScopeKey = JSON.stringify([workspaceId, skillTargetAgentIds]);
+  const filteredSkills = skillCatalog.filter((skill) => skillTargetAgentIds.includes(skill.agentId) && (skill.name.toLowerCase().includes(skillQuery.toLowerCase()) || skill.description.toLowerCase().includes(skillQuery.toLowerCase())));
 
   useEffect(() => {
     slashRequestId.current += 1;
@@ -131,14 +136,37 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
     setMentionTags([]);
     setSkillSelections({});
     setSkillCatalog([]);
+    setSkillCatalogScope("");
+    skillCatalogRequestId.current += 1;
     skillTriggerRange.current = null;
   }, [roomId]);
 
   useEffect(() => {
     setSkillCatalog([]);
+    setSkillCatalogScope("");
     setSkillSelections({});
     setSkillOpen(false);
+    skillCatalogRequestId.current += 1;
   }, [workspaceId]);
+
+  useEffect(() => {
+    if (!skillOpen || !skillTargetAgentIds.length || skillCatalogScope === skillCatalogScopeKey) return;
+    const requestId = ++skillCatalogRequestId.current;
+    const targetIds = JSON.parse(skillTargetKey) as AgentId[];
+    setSkillsLoading(true);
+    void window.core.listAgentSkills(workspaceId, targetIds).then((catalog) => {
+      if (skillCatalogRequestId.current !== requestId) return;
+      setSkillCatalog(catalog);
+      setSkillCatalogScope(skillCatalogScopeKey);
+    }).catch((error: unknown) => {
+      if (skillCatalogRequestId.current === requestId) onToast(error instanceof Error ? error.message : t("skillCatalogFailed"));
+    }).finally(() => {
+      if (skillCatalogRequestId.current === requestId) setSkillsLoading(false);
+    });
+    return () => {
+      if (skillCatalogRequestId.current === requestId) skillCatalogRequestId.current += 1;
+    };
+  }, [skillOpen, workspaceId, skillTargetKey, skillCatalogScope, skillCatalogScopeKey, skillTargetAgentIds.length, onToast, t]);
 
   const addFiles = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
@@ -250,11 +278,16 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
     const prefix = value.slice(0, cursor);
     const skillMatch = /(^|\s)\$([^\s$]*)$/.exec(prefix);
     if (skillMatch) {
-      const start = cursor - skillMatch[0].length + skillMatch[1].length;
-      skillTriggerRange.current = { start, end: cursor };
-      setMentionOpen(false);
-      void openSkillPicker(skillMatch[2], true);
-      return;
+      if (!skillTargetAgents.length) {
+        skillTriggerRange.current = null;
+        setSkillOpen(false);
+      } else {
+        const start = cursor - skillMatch[0].length + skillMatch[1].length;
+        skillTriggerRange.current = { start, end: cursor };
+        setMentionOpen(false);
+        void openSkillPicker(skillMatch[2], true);
+        return;
+      }
     }
     skillTriggerRange.current = null;
     setSkillOpen(false);
@@ -291,17 +324,16 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
   };
 
   const openSkillPicker = async (query = "", fromInput = false) => {
+    if (!skillTargetAgents.length) {
+      setSkillOpen(false);
+      return;
+    }
     if (!fromInput) skillTriggerRange.current = null;
     setMentionOpen(false);
     setSlashOpen(false);
     setSkillQuery(query);
     setActiveSkill(0);
     setSkillOpen(true);
-    if (skillCatalog.length || skillsLoading) return;
-    setSkillsLoading(true);
-    try { setSkillCatalog(await window.core.listAgentSkills(workspaceId, skillTargetAgents.map((agent) => agent.id))); }
-    catch (error) { onToast(error instanceof Error ? error.message : t("skillCatalogFailed")); }
-    finally { setSkillsLoading(false); }
   };
 
   const toggleSkill = (skill: AgentSkillDescriptor) => {

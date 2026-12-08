@@ -15,6 +15,20 @@ Var pid
   ${endIf}
 !macroend
 
+; electron-builder initially points generated shortcuts at the executable's
+; embedded icon. Repoint both links to the original multi-resolution ICO so
+; Windows Explorer does not select a low-resolution EXE frame or stale square
+; cached image. This also runs during upgrades, refreshing existing shortcuts.
+!macro customInstall
+  ${if} ${FileExists} "$newDesktopLink"
+    CreateShortCut "$newDesktopLink" "$appExe" "" "$INSTDIR\resources\app-icon.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
+  ${endIf}
+  ${if} ${FileExists} "$newStartMenuLink"
+    CreateShortCut "$newStartMenuLink" "$appExe" "" "$INSTDIR\resources\app-icon.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
+  ${endIf}
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+!macroend
+
 ; The default NSIS process check matches every process launched from INSTDIR.
 ; Match MicroLink.exe by name as well so a standalone uninstaller does not
 ; mistake itself for the application it is trying to close.
