@@ -40,15 +40,22 @@ export function useApplicationData({ setLanguage, translate, statusRef, setRunti
   const userProfileRef = useRef(userProfile);
   const [dataHydrated, setDataHydrated] = useState(false);
   const hydratedRef = useRef(false);
+  const pendingWritesRef = useRef<Promise<void>>(Promise.resolve());
   const translateRef = useRef(translate);
   translateRef.current = translate;
 
-  const execute = useCallback(async (command: ApplicationDataCommand) => {
-    try { await window.core.updateAppData(command); }
-    catch (error) {
-      setRuntimeError(translateRef.current("databaseSaveError", { error: error instanceof Error ? error.message : String(error) }));
-    }
+  const execute = useCallback((command: ApplicationDataCommand) => {
+    const write = pendingWritesRef.current.then(async () => {
+      try { await window.core.updateAppData(command); }
+      catch (error) {
+        setRuntimeError(translateRef.current("databaseSaveError", { error: error instanceof Error ? error.message : String(error) }));
+      }
+    });
+    pendingWritesRef.current = write;
+    return write;
   }, [setRuntimeError]);
+
+  const waitForPendingWrites = useCallback(() => pendingWritesRef.current, []);
 
   const setWorkspaces: Dispatch<SetStateAction<ProjectWorkspace[]>> = useCallback((action) => {
     const previous = workspacesRef.current;
@@ -144,6 +151,6 @@ export function useApplicationData({ setLanguage, translate, statusRef, setRunti
     workspaces, setWorkspaces, workspacesRef,
     conversations, setConversations,
     activeId, setActiveId, activeWorkspaceIdRef,
-    userProfile, setUserProfile, dataHydrated
+    userProfile, setUserProfile, dataHydrated, waitForPendingWrites
   };
 }

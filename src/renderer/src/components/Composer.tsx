@@ -15,6 +15,7 @@ import { removeAgentSkillSelection } from "../skillPickerSelection";
 interface Props {
   roomId: string;
   workspaceId: string;
+  waitForPendingWrites: () => Promise<void>;
   workspaceName: string;
   workspaceFolders: string[];
   selectedAgents: AgentId[];
@@ -92,7 +93,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -167,7 +168,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
     if (!skillOpen || skillPickerStage !== "skills" || !skillPickerAgentId || !skillTargetAgentIds.includes(skillPickerAgentId)) return;
     const requestId = ++skillCatalogRequestId.current;
     setSkillsLoading(true);
-    void window.core.listAgentSkills(workspaceId, [skillPickerAgentId]).then((catalog) => {
+    void waitForPendingWrites().then(() => window.core.listAgentSkills(workspaceId, [skillPickerAgentId])).then((catalog) => {
       if (skillCatalogRequestId.current !== requestId) return;
       setSkillCatalog(catalog);
     }).catch((error: unknown) => {
@@ -178,7 +179,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
     return () => {
       if (skillCatalogRequestId.current === requestId) skillCatalogRequestId.current += 1;
     };
-  }, [skillOpen, skillPickerStage, skillPickerAgentId, skillTargetKey, workspaceId, onToast, t]);
+  }, [skillOpen, skillPickerStage, skillPickerAgentId, skillTargetKey, workspaceId, waitForPendingWrites, onToast, t]);
 
   useEffect(() => {
     if (skillPickerAgentId && !skillTargetAgentIds.includes(skillPickerAgentId)) {
