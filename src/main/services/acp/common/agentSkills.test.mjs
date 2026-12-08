@@ -122,3 +122,84 @@ test("DSH discovers skills from DSH_AGENTS_HOME and a configured bundled root", 
     assert.equal(catalog.find((entry) => entry.name === "DSH Bundled Skill").source, "provider");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("DSH custom Skill roots follow the selected profile and argv patch configuration", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-dsh-custom-skill-roots-"));
+  const dshHome = path.join(root, "dsh-home");
+  const profileDir = path.join(dshHome, "profiles", "acp");
+  const profileRoot = path.join(root, "profile-skills");
+  const overlayRoot = path.join(root, "overlay-skills");
+  const workspaceSkill = path.join(root, "project", ".dsh", "skills", "workspace-skill");
+  const agent = { id: "dsh-agent", harnessId: "dsh-harness", harnessProfile: "deepseek", configured: true };
+  const harness = { id: "dsh-harness", capabilityProfile: "deepseek", args: ["--profile", "acp", "--patch", path.join(root, "agent.patch.yml")], cwd: root, env: { DSH_HOME: dshHome } };
+  try {
+    await mkdir(profileDir, { recursive: true });
+    for (const skill of [profileRoot, overlayRoot, workspaceSkill]) await mkdir(skill, { recursive: true });
+    await writeFile(path.join(profileDir, "cordis.patch.yml"), [
+      "- id: skill-filesystem",
+      "  config:",
+      "    customSkillDirs:",
+      `      - ${JSON.stringify(profileRoot)}`
+    ].join("\n"));
+    await writeFile(path.join(root, "agent.patch.yml"), [
+      "- id: skill-filesystem",
+      "  config:",
+      "    includeDefaultRoots: false",
+      "    customSkillDirs:",
+      `      - ${JSON.stringify(overlayRoot)}`
+    ].join("\n"));
+    await writeFile(path.join(profileRoot, "SKILL.md"), "---\nname: Profile Skill\n---\nProfile.");
+    await writeFile(path.join(overlayRoot, "SKILL.md"), "---\nname: Overlay Skill\n---\nOverlay.");
+    await writeFile(path.join(workspaceSkill, "SKILL.md"), "---\nname: Workspace Skill\n---\nWorkspace.");
+    const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [path.join(root, "project")] });
+    assert.deepEqual(catalog.map((entry) => entry.name), ["Overlay Skill"]);
+    assert.equal(catalog[0].source, "provider");
+    assert.equal(catalog[0].sourceName, "DeepSeek Harness custom Skill directory");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("DSH partial provider overlays preserve configured roots while honoring isolated bundled roots", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-dsh-partial-skill-overlay-"));
+  const dshHome = path.join(root, "dsh-home");
+  const profileDir = path.join(dshHome, "profiles", "acp");
+  const profileRoot = path.join(root, "profile-skills");
+  const overlayBundledRoot = path.join(root, "overlay-bundled-skills");
+  const agent = { id: "dsh-agent", harnessId: "dsh-harness", harnessProfile: "deepseek", configured: true };
+  const harness = { id: "dsh-harness", capabilityProfile: "deepseek", args: ["--profile", "acp", "--patch", path.join(root, "agent.patch.yml")], cwd: root, env: { DSH_HOME: dshHome, DSH_BUNDLED_SKILL_DIR: path.join(root, "default-bundled") } };
+  try {
+    await mkdir(profileDir, { recursive: true });
+    for (const skill of [profileRoot, overlayBundledRoot]) await mkdir(skill, { recursive: true });
+    await writeFile(path.join(profileDir, "cordis.patch.yml"), [
+      "- id: skill-filesystem",
+      "  config:",
+      "    customSkillDirs:",
+      `      - ${JSON.stringify(profileRoot)}`
+    ].join("\n"));
+    await writeFile(path.join(root, "agent.patch.yml"), [
+      "- id: skill-filesystem",
+      "  config:",
+      "    includeDefaultRoots: false",
+      `    bundledSkillDir: ${JSON.stringify(overlayBundledRoot)}`
+    ].join("\n"));
+    await writeFile(path.join(profileRoot, "SKILL.md"), "---\nname: Profile Skill\n---\nProfile.");
+    await writeFile(path.join(overlayBundledRoot, "SKILL.md"), "---\nname: Isolated Bundled Skill\n---\nBundled.");
+    const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
+    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["Profile Skill", "Isolated Bundled Skill"]));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("DSH does not offer filesystem Skills when the active provider is disabled", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-dsh-disabled-skill-provider-"));
+  const dshHome = path.join(root, "dsh-home");
+  const project = path.join(root, "project");
+  const agent = { id: "dsh-agent", harnessId: "dsh-harness", harnessProfile: "deepseek", configured: true };
+  const harness = { id: "dsh-harness", capabilityProfile: "deepseek", cwd: project, env: { DSH_HOME: dshHome } };
+  try {
+    await mkdir(path.join(dshHome, "profiles", "acp"), { recursive: true });
+    await mkdir(path.join(project, ".dsh", "skills", "project-skill"), { recursive: true });
+    await writeFile(path.join(dshHome, "profiles", "acp", "cordis.patch.yml"), "- id: skill-filesystem\n  disabled: true\n");
+    await writeFile(path.join(project, ".dsh", "skills", "project-skill", "SKILL.md"), "---\nname: Disabled Provider Skill\n---\nHidden.");
+    const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [project] });
+    assert.deepEqual(catalog, []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
