@@ -182,6 +182,9 @@ function AppContent({ language }: { language: AppLanguage }) {
     if (!activeConversation || !status) return [];
     return status.agents.filter((agent) => status.live[agent.id]?.sessions.some((session) => session.roomId === activeConversation.id && session.status === "busy")).map((agent) => agent.id);
   }, [activeConversation, status]);
+  const runningConversationIds = useMemo(() => new Set(
+    status?.agents.flatMap((agent) => status.live[agent.id]?.sessions.filter((session) => session.status === "busy").map((session) => session.roomId) ?? []) ?? []
+  ), [status]);
 
   const toast = useCallback((message: string) => setToastMessage(message), []);
 
@@ -971,7 +974,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   return (
     <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidthLive.current ?? sidebarWidth}px`, "--inspector-width": `${inspectorWidthLive.current ?? inspectorWidth}px` } as CSSProperties}>
       <StartupSplash ready={dataHydrated} />
-    <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => { setSettingsInitialSection("profile"); setHarnessSettingsId(null); setProfileOpen(true); }} />
+    <AppSidebar workspaces={workspaces} conversations={conversations} runningConversationIds={runningConversationIds} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => { setSettingsInitialSection("profile"); setHarnessSettingsId(null); setProfileOpen(true); }} />
       <PanelResizer side="left" variable="--sidebar-width" value={sidebarWidth} liveRef={sidebarWidthLive} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
 
       <main className={`conversation-main${terminalOpen ? " terminal-open" : ""}`} style={{ "--terminal-height": `${terminalHeight}px` } as CSSProperties}>

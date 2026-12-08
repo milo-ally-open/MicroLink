@@ -123,6 +123,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .conversation-row:hover { color: var(--ink); background: var(--paper-soft); }
 .conversation-row.is-active { color: var(--ink); background: var(--paper); border-color: var(--line); }
 .conversation-icon { flex: none; color: var(--subtle); }
+.conversation-icon.is-running { color: var(--ink); animation: spin 1.15s linear infinite; }
 .conversation-row.is-active .conversation-icon { color: var(--ink); }
 .conversation-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
 .conversation-copy b { overflow: hidden; font-size: 10.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
@@ -1541,10 +1542,14 @@ body.is-panel-resizing .app-shell { transition: none; }
 .chat-stage.is-empty .messages-viewport { height: auto; overflow: visible; }
 .chat-stage.is-empty .messages-inner { width: 100%; min-height: 0; padding: 0; }
 .chat-stage.is-empty .welcome-state { align-items: flex-start; width: min(100%, 980px); margin: 0 auto; padding: 0; text-align: left; }
-.welcome-greeting { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; width: 100%; max-width: 100%; }
-.welcome-brand-mark { flex: none; width: 36px; height: 36px; object-fit: contain; }
-.welcome-greeting h1 { width: 100%; margin: 0; color: #252524; font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif; font-size: clamp(28px, 4vw, 53px); font-weight: 400; letter-spacing: -.045em; line-height: 1.18; text-align: left; overflow-wrap: anywhere; }
-.chat-stage.is-empty .welcome-state > p { align-self: stretch; max-width: none; margin-top: 12px; color: #888884; font-size: 11px; text-align: left; }
+.welcome-greeting { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; width: 100%; max-width: 100%; }
+.welcome-user-name { max-width: 100%; margin: 0; color: #252524; font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif; font-size: clamp(42px, 7vw, 82px); font-weight: 400; letter-spacing: -.065em; line-height: 1.05; overflow-wrap: anywhere; }
+.welcome-user-name-art-0 { font-style: italic; }
+.welcome-user-name-art-1 { font-family: "Times New Roman", "Noto Serif CJK SC", serif; font-weight: 600; letter-spacing: -.035em; }
+.welcome-user-name-art-2 { font-family: Georgia, "Noto Serif CJK SC", serif; font-style: italic; letter-spacing: -.08em; text-shadow: 1px 1px 0 color-mix(in srgb, var(--ink) 18%, transparent); }
+.welcome-user-name-art-3 { color: transparent; background: linear-gradient(112deg, var(--ink) 8%, var(--muted) 52%, var(--ink) 92%); background-clip: text; -webkit-background-clip: text; }
+.welcome-question { max-width: 100%; margin: 0; color: #252524; font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif; font-size: clamp(26px, 4.1vw, 51px); font-weight: 400; letter-spacing: -.045em; line-height: 1.2; overflow-wrap: anywhere; }
+.chat-stage.is-empty .welcome-state > p { align-self: stretch; max-width: none; margin-top: 14px; color: #888884; font-size: 11px; text-align: left; }
 .chat-stage.is-empty .composer-dock { width: min(100%, 980px); align-self: center; padding: 0; background: transparent; }
 .chat-stage.is-empty .composer-card { width: 100%; min-height: 126px; padding: 12px 16px 10px; border-radius: 24px; box-shadow: 0 8px 30px #0000000a; }
 .chat-stage.is-empty .composer-card textarea { min-height: 69px; font-size: 13px; }
@@ -1561,9 +1566,9 @@ body.is-panel-resizing .app-shell { transition: none; }
 
 @media (max-width: 620px) {
   .chat-stage.is-empty { gap: 18px; padding: 20px 13px 27px; }
-  .welcome-greeting { gap: 8px; }
-  .welcome-brand-mark { width: 24px; height: 24px; }
-  .welcome-greeting h1 { font-size: clamp(25px, 8vw, 36px); }
+  .welcome-greeting { gap: 7px; }
+  .welcome-user-name { font-size: clamp(38px, 13vw, 64px); }
+  .welcome-question { font-size: clamp(24px, 7vw, 36px); }
   .chat-stage.is-empty .composer-card { min-height: 117px; }
 }
 

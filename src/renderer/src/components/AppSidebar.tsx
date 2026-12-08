@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, FolderClosed, FolderOpen, FolderPlus, MessageSquareText, Pencil, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
+import { ChevronRight, FolderClosed, FolderOpen, FolderPlus, LoaderCircle, MessageSquareText, Pencil, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
 import brandMarkUrl from "../assets/brand-mark.png";
 import type { Conversation, ProjectWorkspace } from "../model";
 import { formatConversationTime } from "../model";
@@ -9,6 +9,7 @@ import { useI18n } from "../i18n";
 interface Props {
   workspaces: ProjectWorkspace[];
   conversations: Conversation[];
+  runningConversationIds: ReadonlySet<string>;
   activeId: string;
   activeWorkspaceId: string;
   isOpen: boolean;
@@ -99,9 +100,9 @@ export function AppSidebar(props: Props) {
                     <button className="workspace-empty-folders" onClick={() => props.onAddFolders(workspace.id)}>{t("addFolderStart")}</button>
                   )}
                   {rooms.filter((room) => visibleIds.has(room.id)).map((room) => (
-                    <div key={room.id} className={`conversation-entry ${room.id === props.activeId ? "is-active" : ""}`}>
-                      <button className={`conversation-row ${room.id === props.activeId ? "is-active" : ""}`} onClick={() => props.onSelect(room.id)} onDoubleClick={() => beginRenameConversation(room)} title={t("renameConversationHint")}>
-                        <MessageSquareText className="conversation-icon" size={14} strokeWidth={1.8} />
+                    <div key={room.id} className={`conversation-entry ${room.id === props.activeId ? "is-active" : ""}${props.runningConversationIds.has(room.id) ? " is-running" : ""}`}>
+                      <button className={`conversation-row ${room.id === props.activeId ? "is-active" : ""}`} onClick={() => props.onSelect(room.id)} onDoubleClick={() => beginRenameConversation(room)} title={t("renameConversationHint")} aria-busy={props.runningConversationIds.has(room.id)}>
+                        {props.runningConversationIds.has(room.id) ? <LoaderCircle className="conversation-icon is-running" size={14} strokeWidth={1.8} /> : <MessageSquareText className="conversation-icon" size={14} strokeWidth={1.8} />}
                         <span className="conversation-copy"><b>{getConversationTitle(room, t("unnamedConversation"))}</b><small>{room.messages.at(-1)?.text.replace(/\s+/g, " ").slice(0, 48) || t("startCollaboration")}</small></span>
                         <time>{formatConversationTime(room.updatedAt)}</time>
                       </button>

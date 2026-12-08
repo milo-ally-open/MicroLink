@@ -80,6 +80,27 @@ const LOCALIZED_GREETINGS: Record<Exclude<GreetingLanguage, "zh-CN">, Record<Gre
 export function getGreeting(name: string, languageOrNow: GreetingLanguage | Date = "zh-CN", maybeNow = new Date()): string {
   const language = languageOrNow instanceof Date ? "zh-CN" : languageOrNow;
   const now = languageOrNow instanceof Date ? languageOrNow : maybeNow;
+  const choices = greetingChoices(language, now);
+  const greeting = choices[Math.floor(Math.random() * choices.length)];
+  const fallbackName = language === "en" ? "you" : language === "ja" ? "あなた" : "你";
+  return greeting.replaceAll("{name}", name.trim() || fallbackName);
+}
+
+/** A short welcome line for layouts that show the user's name separately. */
+export function getGreetingMessage(language: GreetingLanguage, now = new Date()): string {
+  const choices = greetingChoices(language, now);
+  return choices[Math.floor(Math.random() * choices.length)]
+    .replaceAll("{name}", "")
+    .replace(/,\s*\./g, ".")
+    .replace(/，\s*([。！？])/g, "$1")
+    .replace(/、\s*([。！？])/g, "$1")
+    .replace(/^[，,、]\s*/, "")
+    .replace(/[，,、]\s*$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function greetingChoices(language: GreetingLanguage, now: Date): string[] {
   const hour = now.getHours();
   const period: GreetingPeriod = hour >= 5 && hour < 11
     ? "morning"
@@ -88,8 +109,5 @@ export function getGreeting(name: string, languageOrNow: GreetingLanguage | Date
       : hour >= 17 && hour < 22
         ? "evening"
         : "lateNight";
-  const choices = language === "zh-CN" ? GREETINGS[period] : LOCALIZED_GREETINGS[language][period];
-  const greeting = choices[Math.floor(Math.random() * choices.length)];
-  const fallbackName = language === "en" ? "you" : language === "ja" ? "あなた" : "你";
-  return greeting.replaceAll("{name}", name.trim() || fallbackName);
+  return language === "zh-CN" ? GREETINGS[period] : LOCALIZED_GREETINGS[language][period];
 }

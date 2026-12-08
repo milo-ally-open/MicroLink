@@ -10,11 +10,10 @@ import "highlight.js/styles/github-dark.css";
 import type { AgentConfiguration } from "@shared/contracts/agent";
 import type { Conversation, ChatMessage, UserProfile } from "../model";
 import { agentName, compactToolOutput, formatTime } from "../model";
-import { getGreeting } from "../greetings";
+import { getGreetingMessage } from "../greetings";
 import { AgentAvatar, UserAvatar } from "./AgentAvatar";
 import { FileTypeIcon } from "./FileTypeIcon";
 import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform } from "./MarkdownMedia";
-import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
 import { isWorkspaceTodoOutput } from "../agentToolOutput";
 import { groupToolActivities } from "../messageActivityGroups";
@@ -38,7 +37,8 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   const viewportRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const previousRender = useRef({ roomId: conversation.id, count: conversation.messages.length });
-  const greeting = useMemo(() => getGreeting(userProfile.name, language), [userProfile.name, language]);
+  const greeting = useMemo(() => getGreetingMessage(language), [language, conversation.id]);
+  const [welcomeNameArt] = useState(() => Math.floor(Math.random() * 4));
   const visibleMessages = conversation.messages;
   const rendered = visibleMessages.slice(-limit);
   const renderedUnits = groupToolActivities(
@@ -93,7 +93,10 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
           )}
           {visibleMessages.length === 0 ? (
             <div className="welcome-state" aria-live="polite">
-              <div className="welcome-greeting"><img className="welcome-brand-mark" src={brandMarkUrl} alt="MicroLink" /><h1>{greeting}</h1></div>
+              <div className="welcome-greeting">
+                <h1 className={`welcome-user-name welcome-user-name-art-${welcomeNameArt}`}>{userProfile.name.trim() || (language === "en" ? "You" : language === "ja" ? "あなた" : "你")}</h1>
+                <h2 className="welcome-question">{greeting}</h2>
+              </div>
               <p>{t("welcomeSubheading")}</p>
             </div>
           ) : (
