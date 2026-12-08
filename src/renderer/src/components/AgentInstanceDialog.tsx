@@ -187,7 +187,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
           <label className="instance-prompt-field"><span>{t("instructions")} <small>{t("variables")}</small></span><textarea value={instructions} onChange={(event) => setInstructions(event.target.value)} rows={8} maxLength={20000} spellCheck={false} /></label>
           <section className="agent-settings-section permission-settings-section" aria-labelledby={`permission-section-${sourceAgent.id}`}>
             <div className="agent-settings-section-heading">
-              <div><span className="section-eyebrow">{t("permissionHeading")}</span><h3 id={`permission-section-${sourceAgent.id}`}>{t("permissionHeading")}</h3><p>{t("permissionModeHelp")}</p></div>
+              <div><span className="section-eyebrow">{t("permissionHeading")}</span><h3 id={`permission-section-${sourceAgent.id}`}>{t("permissionHeading")}</h3><p>{t(sourceAgent.harnessProfile === "codex" ? "codexPermissionModeHelp" : "deepseekPermissionModeHelp")}</p></div>
             </div>
             <div className="permission-scope-picker" role="group" aria-label={t("permissionScopeLabel")}>
               {(sourceAgent.harnessProfile === "codex"
