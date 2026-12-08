@@ -18,6 +18,7 @@ import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
 import { isWorkspaceTodoOutput } from "../agentToolOutput";
 import { groupToolActivities } from "../messageActivityGroups";
+import { WorkspaceMcpOperationCard } from "./WorkspaceMcpOperationCard";
 
 interface Props {
   conversation: Conversation;
@@ -42,7 +43,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   const rendered = visibleMessages.slice(-limit);
   const renderedUnits = groupToolActivities(
     rendered,
-    (message) => (message.kind === "activity" || message.kind === "workspace_mcp") && (message.id.startsWith("tool:") || Boolean(message.workspaceMcp)),
+    (message) => !message.mcpPresentation && (message.kind === "activity" || message.kind === "workspace_mcp") && (message.id.startsWith("tool:") || Boolean(message.workspaceMcp)),
     (message) => !(message.kind === "activity" && isWorkspaceMcpActivity(message) && !message.workspaceMcp)
   );
 
@@ -121,6 +122,9 @@ function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile
     return <ActivityMessage message={message} agents={agents} />;
   }
   if (message.kind === "workspace_mcp" && message.workspaceMcp) {
+    if (message.mcpPresentation === "send_message" && message.workspaceMcp.toolId === "send_message") {
+      return <WorkspaceMcpOperationCard operation={message.workspaceMcp} agents={agents} />;
+    }
     return <ActivityMessage message={{ ...message, kind: "activity", title: message.workspaceMcp.toolId }} agents={agents} />;
   }
 

@@ -23,6 +23,8 @@ export interface ChatMessage {
   state?: string;
   attachments?: Array<AttachmentReference & { previewUrl?: string }>;
   workspaceMcp?: WorkspaceMcpOperationEvent;
+  /** A human-facing companion card for collaboration messages; the tool call itself stays in the activity stack. */
+  mcpPresentation?: "send_message";
 }
 
 export interface Conversation {
@@ -41,7 +43,9 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
   return conversations.map((room) => {
     if (room.id !== event.roomId || room.workspaceId !== event.workspaceId) return room;
     const id = `workspace-mcp:${event.operationId}`;
+    const presentationId = `workspace-mcp-message:${event.operationId}`;
     const index = room.messages.findIndex((message) => message.id === id);
+    const presentationIndex = room.messages.findIndex((message) => message.id === presentationId);
     const traceInput = prettyJson(event.inputSummary);
     const traceOutput = event.error ?? (event.result !== undefined ? prettyJson(event.result) : event.resultSummary ?? "");
     const operationMessage: ChatMessage = {
@@ -51,9 +55,17 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
       state: event.status === "running" ? "in_progress" : event.status === "succeeded" ? "completed" : "failed",
       workspaceMcp: event
     };
-    if (index < 0) return { ...room, messages: [...room.messages, operationMessage], updatedAt: event.updatedAt };
     const messages = [...room.messages];
-    messages[index] = { ...messages[index], ...operationMessage, createdAt: messages[index].createdAt };
+    if (event.toolId === "send_message") {
+      const presentationMessage: ChatMessage = {
+        id: presentationId, kind: "workspace_mcp", agentId: event.agentId, text: "",
+        createdAt: event.startedAt, workspaceMcp: event, mcpPresentation: "send_message"
+      };
+      if (presentationIndex < 0) messages.push(presentationMessage);
+      else messages[presentationIndex] = { ...messages[presentationIndex], ...presentationMessage, createdAt: messages[presentationIndex].createdAt };
+    }
+    if (index < 0) messages.push(operationMessage);
+    else messages[index] = { ...messages[index], ...operationMessage, createdAt: messages[index].createdAt };
     return { ...room, messages, updatedAt: event.updatedAt };
   });
 }

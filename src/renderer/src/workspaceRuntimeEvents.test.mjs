@@ -31,3 +31,25 @@ test("workspace MCP operations are rendered as ordinary activity steps", () => {
   assert.equal(units[0].type, "activity_group");
   assert.equal(units[0].messages.length, 1);
 });
+
+test("send_message keeps its gray delivery bubble and also records the call in ordinary steps", () => {
+  const conversation = { id: "room-a", workspaceId: "workspace-a", title: "Chat", createdAt: 0, updatedAt: 0, agentIds: ["agent-a", "agent-b"], messages: [] };
+  const event = {
+    type: "workspace_mcp_operation", operationId: "send-1", workspaceId: "workspace-a",
+    roomId: "room-a", agentId: "agent-a", toolId: "send_message", inputSummary: JSON.stringify({ target_agent_id: "agent-b", message: "Please review" }), status: "running", startedAt: 10, updatedAt: 10
+  };
+  const running = applyWorkspaceMcpOperation([conversation], event)[0];
+  assert.deepEqual(running.messages.map((message) => message.mcpPresentation ?? message.kind), ["send_message", "activity"]);
+  const succeeded = applyWorkspaceMcpOperation([running], {
+    ...event, status: "succeeded", updatedAt: 20,
+    result: { targetAgentId: "agent-b", message: "Please review" }, resultSummary: "Message queued"
+  })[0];
+  const [deliveryBubble, toolCall] = succeeded.messages;
+  assert.equal(deliveryBubble.workspaceMcp.status, "succeeded");
+  assert.equal(deliveryBubble.workspaceMcp.result.message, "Please review");
+  assert.equal(toolCall.kind, "activity");
+  const units = groupToolActivities(succeeded.messages,
+    (message) => !message.mcpPresentation && (message.kind === "activity" || message.kind === "workspace_mcp") && (message.id.startsWith("tool:") || Boolean(message.workspaceMcp)));
+  assert.deepEqual(units.map((unit) => unit.type), ["message", "activity_group"]);
+  assert.equal(units[1].messages.length, 1);
+});
