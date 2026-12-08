@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { CoreEvent } from "../../../shared/contracts/events";
 import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
 import type { AttachmentReference, PromptRequest } from "../../../shared/contracts/acp";
@@ -19,6 +20,8 @@ import type { AcpConnection } from "./common/AcpConnection";
 /** Owns conversation dispatch, workspace scoping, and live ACP session lifecycle. */
 export class AcpConversationSessionService implements AgentSessionPort {
   private readonly runtime: AcpSessionRuntime;
+  private readonly skillCatalogCache = new Map<string, { expiresAt: number; catalog: AgentSkillDescriptor[] }>();
+  private readonly skillCatalogRequests = new Map<string, Promise<AgentSkillDescriptor[]>>();
   private readonly dependencies: {
     baseWorkspace: WorkspaceService;
     workspaceFolders: WorkspaceFolderLookupPort;
@@ -55,7 +58,34 @@ export class AcpConversationSessionService implements AgentSessionPort {
     if (requested.some((id) => !workspaceAgentIds.has(id))) throw new Error("Skill catalog requested for an unavailable Agent.");
     const agents = this.dependencies.getAgents().filter((agent) => requested.includes(agent.id) && agent.configured);
     const workspaceFolders = associations.filter((folder) => folder.kind === "local").map((folder) => folder.path);
-    return discoverAgentSkills({ agents, harnesses: this.dependencies.getHarnesses(), userDataPath: this.dependencies.userDataPath, workspaceFolders });
+    const harnesses = this.dependencies.getHarnesses().filter((harness) => agents.some((agent) => agent.harnessId === harness.id));
+    const cacheKey = createHash("sha256").update(JSON.stringify({
+      workspaceId,
+      workspaceFolders,
+      userDataPath: this.dependencies.userDataPath,
+      agents: agents.map((agent) => ({ id: agent.id, harnessId: agent.harnessId, harnessProfile: agent.harnessProfile, capabilities: agent.capabilities })),
+      harnesses
+    })).digest("hex");
+    const cached = this.skillCatalogCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      this.skillCatalogCache.delete(cacheKey);
+      this.skillCatalogCache.set(cacheKey, cached);
+      return cached.catalog;
+    }
+    this.skillCatalogCache.delete(cacheKey);
+    const existingRequest = this.skillCatalogRequests.get(cacheKey);
+    if (existingRequest) return existingRequest;
+
+    const request = discoverAgentSkills({ agents, harnesses, userDataPath: this.dependencies.userDataPath, workspaceFolders });
+    this.skillCatalogRequests.set(cacheKey, request);
+    try {
+      const catalog = await request;
+      this.skillCatalogCache.set(cacheKey, { catalog, expiresAt: Date.now() + 30_000 });
+      while (this.skillCatalogCache.size > 32) this.skillCatalogCache.delete(this.skillCatalogCache.keys().next().value!);
+      return catalog;
+    } finally {
+      if (this.skillCatalogRequests.get(cacheKey) === request) this.skillCatalogRequests.delete(cacheKey);
+    }
   }
   sessionsForAgent(agentId: AgentId): AcpConnection[] { return this.runtime.sessionsForAgent(agentId); }
   currentForAgent(agentId: AgentId): AcpConnection | undefined { return this.runtime.currentForAgent(agentId); }

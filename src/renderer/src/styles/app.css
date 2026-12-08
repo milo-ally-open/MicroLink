@@ -425,6 +425,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .skill-agent-heading { display: flex; align-items: center; gap: 7px; padding: 6px 8px 3px; color: #646460; font-size: 9px; }
 .skill-agent-heading .tiny-avatar { width: 18px; height: 18px; }
 .skill-agent-heading small { margin-left: auto; color: #999995; font-size: 8px; }
+.skill-agent-heading .skill-picker-change-agent { width: auto; flex: none; margin-left: auto; padding: 4px 6px; color: #777773; font-size: 8px; }
 .composer-skill-tag { margin: 2px 4px 4px; }
 .composer-skill-tag small { color: #858580; }
 .slash-info-panel { position: absolute; z-index: 8; right: 0; bottom: calc(100% + 10px); left: 0; max-height: min(54vh, 430px); overflow: auto; color: #30302e; background: #fff; border: 1px solid #dededb; border-radius: 12px; box-shadow: 0 18px 48px #0000001a; animation: surface-in .2s var(--ease) both; scrollbar-width: thin; scrollbar-color: #d0d0cc transparent; }

@@ -145,9 +145,18 @@ export async function discoverAgentSkills(input: {
   workspaceFolders: string[];
 }): Promise<AgentSkillDescriptor[]> {
   const harnessById = new Map(input.harnesses.map((harness) => [harness.id, harness]));
+  const rootScans = new Map<string, Promise<FoundSkill[]>>();
   const skills = (await Promise.all(input.agents.map(async (agent) => {
     const roots = await rootsFor(agent, harnessById.get(agent.harnessId), input.userDataPath, input.workspaceFolders);
-    return (await Promise.all(roots.map((root) => scanRoot(agent, root)))).flat();
+    return (await Promise.all(roots.map((root) => {
+      const key = JSON.stringify([agent.harnessId, root]);
+      let scan = rootScans.get(key);
+      if (!scan) {
+        scan = scanRoot(agent, root);
+        rootScans.set(key, scan);
+      }
+      return scan.then((found) => found.map((skill) => skill.agentId === agent.id ? skill : { ...skill, agentId: agent.id }));
+    }))).flat();
   }))).flat();
   return skills.map(({ directory: _directory, content: _content, ...descriptor }) => descriptor)
     .sort((a, b) => a.agentId.localeCompare(b.agentId) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
