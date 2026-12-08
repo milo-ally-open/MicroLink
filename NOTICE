@@ -1,0 +1,12 @@
+MicroLink
+Copyright 2026 Milo Ally Open
+
+The MicroLink source code is licensed under the Apache License, Version 2.0.
+The license does not grant rights to use the MicroLink name or logo as a
+trademark. The product name and project logo are included to identify this
+project.
+
+Provider marks identify compatible services only and do not imply endorsement
+or partnership. Their sources are documented in
+src/renderer/src/assets/provider-brand-sources.md. Third-party dependencies and
+other bundled materials remain subject to their respective licenses and terms.

@@ -1,8 +1,13 @@
 # MicroLink
 
+<p align="center"><img src="src/renderer/src/assets/app-icon-rounded.png" alt="MicroLink logo" width="112"></p>
+<p align="center"><strong>一个桌面工作台，连接你选择的 ACP Harness 与 Agent。</strong></p>
+<p align="center"><a href="README.md">简体中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="Apache License 2.0"></a> <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational" alt="Windows, macOS, Linux"></p>
+
 MicroLink 是一款本机运行的 Electron 桌面应用，用工作空间组织项目和会话，并由用户配置的 Agent 协作处理任务。MicroLink 作为通用 ACP 客户端连接外部 Harness：内置 Codex 与 DeepSeek Harness 两条配置，但对应的 ACP 服务需单独安装。界面提供简体中文、日语和英语。
 
-当前代码库的 npm 版本仍为 `0.3.0`。产品功能已进入 1.0 收口阶段；正式发布前应按 [发布准备清单](docs/RELEASE_CHECKLIST.md) 决定版本号、许可证和发布产物。
+当前 npm 版本为 `0.3.0`。代码按 Apache License 2.0 发布；项目名称与标识的商标权不随许可证转让，第三方标识仍按其各自条款使用。正式版本发布前，请按[发布准备清单](docs/RELEASE_CHECKLIST.md)核对版本号、依赖与发布产物。
 
 ## 开始使用
 
@@ -85,4 +90,8 @@ scripts/      开发启动和各平台打包入口
 
 ## 贡献与安全
 
-请不要在 Issue、截图或提交中包含访问令牌、登录资料、真实对话、工作区附件或本机绝对路径。报告安全问题时，请勿公开可利用的凭据或个人数据。公共仓库发布前还需选择并添加项目许可证；目前仓库未声明许可证。
+请不要在 Issue、截图或提交中包含访问令牌、登录资料、真实对话、工作区附件或本机绝对路径。报告安全问题时，请勿公开可利用的凭据或个人数据。
+
+## 许可证
+
+MicroLink 项目代码依照 [Apache License 2.0](LICENSE) 授权。许可范围、专利授权和再分发条件以仓库中的许可证全文为准。MicroLink 名称与项目 Logo 仅用于识别项目；Apache-2.0 不授予商标使用权。第三方 Harness 标识及依赖按各自许可使用，来源信息见 [`provider-brand-sources.md`](src/renderer/src/assets/provider-brand-sources.md) 与依赖包元数据。
