@@ -1,4 +1,4 @@
-import type { AcpEvent } from "../../shared/contracts/events";
+import type { CoreEvent } from "../../shared/contracts/events";
 
 /**
  * ACP events can carry tool output, images and whole file contents. The renderer
@@ -59,6 +59,6 @@ function sanitizeEventValue(value: unknown, key: string, depth: number, budget: 
   return safe;
 }
 
-export function sanitizeEventForRenderer(event: AcpEvent): AcpEvent {
-  return sanitizeEventValue(event, "", 0, { remainingChars: 2 * 1024 * 1024, remainingNodes: 20_000 }) as AcpEvent;
+export function sanitizeEventForRenderer(event: CoreEvent): CoreEvent {
+  return sanitizeEventValue(event, "", 0, { remainingChars: 2 * 1024 * 1024, remainingNodes: 20_000 }) as CoreEvent;
 }

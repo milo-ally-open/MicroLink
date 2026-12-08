@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AlertCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
-import type { AcpEvent } from "@shared/contracts/events";
+import type { CoreEvent } from "@shared/contracts/events";
 import type { AgentId, AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness";
 import type { AppLanguage } from "@shared/contracts/application";
@@ -86,7 +86,7 @@ export function App() {
   const [language, setLanguageState] = useState<AppLanguage>("zh-CN");
   const setLanguage = useCallback((next: AppLanguage) => {
     setLanguageState(next);
-    if (window.microlink) void window.microlink.updateAppData({ type: "set-language", language: next }).catch((error) => console.error("Could not save language preference:", error));
+    if (window.microlink) void window.core.updateAppData({ type: "set-language", language: next }).catch((error) => console.error("Could not save language preference:", error));
   }, []);
   return <I18nProvider language={language} setLanguage={setLanguage}><AppContent language={language} /></I18nProvider>;
 }
@@ -95,7 +95,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const { t, setLanguage } = useI18n();
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
   const statusRef = useRef<RuntimeStatus | null>(null);
-  const runtimeEventHandlerRef = useRef<(event: AcpEvent) => void>(() => undefined);
+  const runtimeEventHandlerRef = useRef<(event: CoreEvent) => void>(() => undefined);
   const agentCreationWorkspaceRef = useRef<string | null>(null);
   const [plans, setPlans] = useState<Record<AgentId, PlanItem[]>>(EMPTY_PLANS);
   const [agentDialogHarnessId, setAgentDialogHarnessId] = useState<HarnessId | null>(null);
@@ -128,8 +128,8 @@ function AppContent({ language }: { language: AppLanguage }) {
   const sidebarWidthLive = useRef<number | null>(null);
   const inspectorWidthLive = useRef<number | null>(null);
   const [toastMessage, setToastMessage] = useState("");
-  const [permissions, setPermissions] = useState<Extract<AcpEvent, { type: "permission_request" }>[]>([]);
-  const [questions, setQuestions] = useState<Extract<AcpEvent, { type: "question_request" }>[]>([]);
+  const [permissions, setPermissions] = useState<Extract<CoreEvent, { type: "permission_request" }>[]>([]);
+  const [questions, setQuestions] = useState<Extract<CoreEvent, { type: "question_request" }>[]>([]);
   const [permissionInboxAgentId, setPermissionInboxAgentId] = useState<AgentId | null>(null);
   const [runtimeError, setRuntimeError] = useState("");
   const {
@@ -261,11 +261,15 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   useEffect(() => {
     let disposed = false;
+    // Application data is initialized or imported into Core by useApplicationData.
+    // Connect only after that one-time hydration so the initial Core snapshot is
+    // complete and cannot race the legacy-data migration.
+    if (!dataHydrated) return;
     if (!window.microlink) {
       setRuntimeError(t("electronRequired"));
       return;
     }
-    window.microlink.connectCore((envelope) => runtimeEventHandlerRef.current(envelope.event)).then((snapshot) => {
+    window.core.connectCore((envelope) => runtimeEventHandlerRef.current(envelope.event)).then((snapshot) => {
       if (disposed) return;
       const value = snapshot.runtime;
       statusRef.current = value;
@@ -293,11 +297,11 @@ function AppContent({ language }: { language: AppLanguage }) {
     });
     return () => {
       disposed = true;
-      void window.microlink.disconnectCore();
+      void window.core.disconnectCore();
     };
     // Event handling uses the current React setters and is registered once per window lifetime.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [dataHydrated]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -402,7 +406,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         const replacement = remaining.length ? null : createConversation(target.workspaceId, workspaceParticipantIds(target.workspaceId));
         const next = replacement ? [replacement] : remaining;
         try {
-          await window.microlink.deleteConversation(id);
+          await window.core.deleteConversation(id);
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error));
           return;
@@ -529,7 +533,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         const state = sessions.some((session) => session.status === "busy") ? "busy" : sessions.some((session) => session.status === "online") ? "online" : "offline";
         return { ...current, live: { ...current.live, [id]: { ...live, sessions, state } } };
       });
-      await window.microlink.cancelAgent(activeConversation.id, id);
+      await window.core.cancelAgent(activeConversation.id, id);
       toast(t("stopRequested", { name: agentName(id, status?.agents) }));
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error));
@@ -547,7 +551,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         return [agentId, { ...agent, sessions, state }];
       }))
     } : current);
-    try { await window.microlink.cancel(roomId); }
+    try { await window.core.cancel(roomId); }
     catch (error) { toast(error instanceof Error ? error.message : t("requestFailed", { name: t("agents") })); }
   }
 
@@ -587,7 +591,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
     setRuntimeError("");
     try {
-      await window.microlink.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences });
+      await window.core.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       appendMessage(activeConversation.id, { id: crypto.randomUUID(), kind: "system", text: message, createdAt: Date.now() });
@@ -597,7 +601,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   async function executeSlashCommand(command: SlashCommandName): Promise<SlashCommandResult> {
     const currentRoomId = activeConversation?.id;
-    const freshStatus = await window.microlink.getStatus();
+    const freshStatus = await window.core.getStatus();
     setStatus(freshStatus);
     if (command === "harness") {
       return {
@@ -653,8 +657,8 @@ function AppContent({ language }: { language: AppLanguage }) {
   }
 
   async function startCommunicationFromSlash(): Promise<Extract<SlashCommandResult, { command: "mcp" }>> {
-    await window.microlink.startCommunication();
-    const freshStatus = await window.microlink.getStatus();
+    await window.core.startCommunication();
+    const freshStatus = await window.core.getStatus();
     setStatus(freshStatus);
     const mcp = freshStatus.communicationMcp;
     const currentRegistrations = mcp.registrations.filter((item) => item.roomId === activeConversation?.id);
@@ -669,10 +673,10 @@ function AppContent({ language }: { language: AppLanguage }) {
   }
 
   async function saveAgents(updates: AgentUpdate[], activateAgentId?: AgentId, successMessage = activateAgentId ? t("addAgentCreated") : t("settingsSaved"), harnesses?: HarnessConfiguration[]) {
-    const configured = await window.microlink.configureAgents(updates);
+    const configured = await window.core.configureAgents(updates);
     // Persist connection parameters after the Agent edits made in the same form.
-    if (harnesses) await window.microlink.configureHarnesses(harnesses);
-    const nextStatus = await window.microlink.getStatus();
+    if (harnesses) await window.core.configureHarnesses(harnesses);
+    const nextStatus = await window.core.getStatus();
     setStatus(nextStatus);
     const retained = new Set(configured.filter((agent) => agent.configured).map((agent) => agent.id));
     setConversations((current) => current.map((room) => {
@@ -901,8 +905,8 @@ function AppContent({ language }: { language: AppLanguage }) {
     if (activeInspectorTab === id) setActiveInspectorTab(next[next.length - 1].id);
     if (!tab?.login) return;
     try {
-      if (tab.login.kind === "codex") await window.microlink.cancelCodexLogin(tab.login.harnessId);
-      else await window.microlink.cancelDeepSeekLogin(tab.login.harnessId);
+      if (tab.login.kind === "codex") await window.core.cancelCodexLogin(tab.login.harnessId);
+      else await window.core.cancelDeepSeekLogin(tab.login.harnessId);
     } catch { /* already finished */ }
   }
 
@@ -940,7 +944,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   async function answerPermission(approvalId: string, optionId: string) {
     try {
-      await window.microlink.respondPermission(approvalId, optionId);
+      await window.core.respondPermission(approvalId, optionId);
       setPermissions((current) => current.filter((item) => item.approvalId !== approvalId));
     } catch (error) {
       toast(error instanceof Error ? error.message : String(error));
@@ -951,7 +955,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     const request = questions.find((item) => item.questionId === questionId);
     setQuestions((current) => current.filter((item) => item.questionId !== questionId));
     try {
-      await window.microlink.answerQuestion(questionId, action, answer);
+      await window.core.answerQuestion(questionId, action, answer);
       if (!request) return;
       if (action === "accept" && answer) {
         appendMessage(request.roomId, {

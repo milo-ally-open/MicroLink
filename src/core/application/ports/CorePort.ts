@@ -1,16 +1,26 @@
-import type { AcpEvent } from "../../../shared/contracts/events";
+import type { CoreEvent, PermissionRequestEvent } from "../../../shared/contracts/events";
 import type { CoreEventEnvelope, CoreSnapshot } from "../../../shared/contracts/core";
 import type { ApplicationDataCommand, PersistedAppData } from "../../../shared/contracts/application";
-import type { AgentRuntimePort } from "./AgentRuntimePort";
+import type { AgentCommunicationRuntimePort } from "./AgentCommunicationRuntimePort";
+import type { AgentSessionPort } from "./AgentSessionPort";
+import type { AttachmentTransferPort } from "./AttachmentTransferPort";
+import type { HarnessAdministrationPort } from "./HarnessAdministrationPort";
 import type { RemoteWorkspacePort } from "./RemoteWorkspacePort";
 import type { WorkspaceFilePort } from "./WorkspaceFilePort";
 import type { WorkspaceTodoPort } from "./WorkspaceTodoPort";
+import type { McpToolRegistration } from "../mcp/McpToolApplicationService";
+import type { WorkspaceMcpToolId } from "../../../shared/workspaceMcpTools";
 
 /** Public application boundary implemented by the Core host and consumed by transport adapters. */
-export interface CorePort extends AgentRuntimePort {
-  publish(event: AcpEvent): void;
+export interface CorePort extends AgentSessionPort, HarnessAdministrationPort, AttachmentTransferPort, AgentCommunicationRuntimePort {
+  getPendingPermissions(): PermissionRequestEvent[];
+  answerPermission(approvalId: string, optionId: string): void;
+  answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): void;
+  dispose(): void;
+  publish(event: CoreEvent): void;
   subscribe(listener: (envelope: CoreEventEnvelope) => void): () => void;
   getSnapshot(): CoreSnapshot;
+  invokeMcpTool(registration: McpToolRegistration, toolId: WorkspaceMcpToolId, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   loadApplicationData(): PersistedAppData | null;
   updateApplicationData(command: ApplicationDataCommand): PersistedAppData;
 
@@ -26,7 +36,7 @@ export interface CorePort extends AgentRuntimePort {
   browseRemoteDirectory(...args: Parameters<RemoteWorkspacePort["browseDirectory"]>): ReturnType<RemoteWorkspacePort["browseDirectory"]>;
 
   listWorkspaceDirectory(...args: Parameters<WorkspaceFilePort["listDirectory"]>): ReturnType<WorkspaceFilePort["listDirectory"]>;
-  watchWorkspace(...args: Parameters<WorkspaceFilePort["watchWorkspace"]>): ReturnType<WorkspaceFilePort["watchWorkspace"]>;
+  watchWorkspace(workspaceId: string, subscriptionId: string, targets: Parameters<WorkspaceFilePort["watchWorkspace"]>[2]): ReturnType<WorkspaceFilePort["watchWorkspace"]>;
   createWorkspaceTextFile(...args: Parameters<WorkspaceFilePort["createTextFile"]>): ReturnType<WorkspaceFilePort["createTextFile"]>;
   readWorkspaceTextFile(...args: Parameters<WorkspaceFilePort["readTextFile"]>): ReturnType<WorkspaceFilePort["readTextFile"]>;
   writeWorkspaceTextFile(...args: Parameters<WorkspaceFilePort["writeTextFile"]>): ReturnType<WorkspaceFilePort["writeTextFile"]>;

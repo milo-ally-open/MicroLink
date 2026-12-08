@@ -259,7 +259,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
 
   useEffect(() => {
     let cancelled = false;
-    void window.microlink.listRemoteConnections().then((items) => { if (!cancelled) setRemoteConnections(items); }).catch(() => undefined);
+    void window.core.listRemoteConnections().then((items) => { if (!cancelled) setRemoteConnections(items); }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [workspaces]);
 
@@ -281,7 +281,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       setLoadError("");
     }
     try {
-      const result = await window.microlink.listWorkspaceDirectory(workspaceId, folderIndex, directoryPath);
+      const result = await window.core.listWorkspaceDirectory(workspaceId, folderIndex, directoryPath);
       if (directoryContextId.current !== contextId || directoryRequests.current.get(directoryPath) !== id) return;
       if (directoryPath === "") setEntries(result);
       else setChildEntries((current) => ({ ...current, [directoryPath]: result }));
@@ -476,7 +476,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     setOpening(true);
     try {
       if (entry.kind === "text") {
-        const result = await window.microlink.readWorkspaceTextFile(workspaceId, folderIndex, entry.relativePath);
+        const result = await window.core.readWorkspaceTextFile(workspaceId, folderIndex, entry.relativePath);
         if (fileRequestId.current !== id) return;
         contentRef.current = result.content;
         savedContentRef.current = result.content;
@@ -486,7 +486,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         setModifiedAt(result.modifiedAt);
         setRevision((value) => value + 1);
       } else if (entry.kind === "preview") {
-        const result = await window.microlink.previewWorkspaceFile(workspaceId, folderIndex, entry.relativePath);
+        const result = await window.core.previewWorkspaceFile(workspaceId, folderIndex, entry.relativePath);
         if (fileRequestId.current !== id) return;
         setPreview(result);
       }
@@ -505,7 +505,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     setFileError("");
     try {
       if (activeFile.kind === "text" || (isNotebookFile && notebookSourceMode)) {
-        const result = await window.microlink.readWorkspaceTextFile(workspaceId, folderIndex, activeFile.relativePath);
+        const result = await window.core.readWorkspaceTextFile(workspaceId, folderIndex, activeFile.relativePath);
         if (fileRequestId.current !== id) return;
         contentRef.current = result.content;
         savedContentRef.current = result.content;
@@ -517,7 +517,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         dirtyRef.current = false;
         setDirty(false);
       } else {
-        const result = await window.microlink.previewWorkspaceFile(workspaceId, folderIndex, activeFile.relativePath);
+        const result = await window.core.previewWorkspaceFile(workspaceId, folderIndex, activeFile.relativePath);
         if (fileRequestId.current !== id) return;
         setPreview(result);
         setModifiedAt(result.modifiedAt);
@@ -567,7 +567,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     const id = fileRequestId.current;
     try {
       if (currentFile.kind === "text" || (isNotebookFile && notebookSourceMode)) {
-        const result = await window.microlink.readWorkspaceTextFile(workspaceId, folderIndex, currentFile.relativePath);
+        const result = await window.core.readWorkspaceTextFile(workspaceId, folderIndex, currentFile.relativePath);
         if (fileRequestId.current !== id) return;
         modifiedAtRef.current = result.modifiedAt;
         setModifiedAt(result.modifiedAt);
@@ -583,7 +583,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         setContent(result.content);
         setRevision((value) => value + 1);
       } else if (currentFile.kind === "preview") {
-        const result = await window.microlink.previewWorkspaceFile(workspaceId, folderIndex, currentFile.relativePath);
+        const result = await window.core.previewWorkspaceFile(workspaceId, folderIndex, currentFile.relativePath);
         if (fileRequestId.current !== id) return;
         setPreview(result);
         modifiedAtRef.current = result.modifiedAt;
@@ -601,18 +601,20 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     let disposed = false;
     const subscriptionId = `${workspaceWatchId}:${++watchSequence.current}`;
     const activeSubscriptionId = subscriptionId;
-    const stopListening = window.microlink.onWorkspaceFileChange((receivedSubscriptionId, change) => {
-      if (receivedSubscriptionId === activeSubscriptionId) void workspaceChangeHandlerRef.current(change);
+    const stopListening = window.core.onCoreEvent((event) => {
+      if (event.type === "workspace_file_changed" && event.subscriptionId === activeSubscriptionId) {
+        void workspaceChangeHandlerRef.current(event.change);
+      }
     });
-    void window.microlink.startWorkspaceWatch(workspaceId, subscriptionId, workspaceWatchTargets).then(() => {
-      if (disposed) void window.microlink.stopWorkspaceWatch(subscriptionId).catch(() => undefined);
+    void window.core.startWorkspaceWatch(workspaceId, subscriptionId, workspaceWatchTargets).then(() => {
+      if (disposed) void window.core.stopWorkspaceWatch(subscriptionId).catch(() => undefined);
     }).catch((error: unknown) => {
       if (!disposed) setLoadError(error instanceof Error ? error.message : String(error));
     });
     return () => {
       disposed = true;
       stopListening();
-      void window.microlink.stopWorkspaceWatch(subscriptionId).catch(() => undefined);
+      void window.core.stopWorkspaceWatch(subscriptionId).catch(() => undefined);
     };
   }, [workspaceId, folderWatchSignature, workspaceWatchTargetSignature, workspaceWatchId]);
 
@@ -639,7 +641,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         if (pathParts.length === 0 || pathParts.some((part) => part === "." || part === "..")) {
           throw new Error(t("workbenchFileNotFound"));
         }
-        const rootEntries = await window.microlink.listWorkspaceDirectory(workspaceId, folderIndex, "");
+        const rootEntries = await window.core.listWorkspaceDirectory(workspaceId, folderIndex, "");
         if (cancelled) return;
         setEntries(rootEntries);
         const ancestors: string[] = [];
@@ -652,7 +654,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
           const directory = parentEntries.find((candidate) => candidate.kind === "directory" && pathKey(candidate.relativePath) === pathKey(parentPath));
           if (!directory) throw new Error(t("workbenchFileNotFound"));
           ancestors.push(parentPath);
-          const children = await window.microlink.listWorkspaceDirectory(workspaceId, folderIndex, parentPath);
+          const children = await window.core.listWorkspaceDirectory(workspaceId, folderIndex, parentPath);
           if (cancelled) return;
           loadedChildren[parentPath] = children;
           parentEntries = children;
@@ -724,7 +726,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       try {
         while (dirtyRef.current && fileRequestId.current === currentFileRequestId) {
           const targetContent = contentRef.current;
-          const result = await window.microlink.writeWorkspaceTextFile(targetWorkspaceId, targetFolderIndex, targetFilePath, targetContent, revisionRef.current || undefined, overwriteExternal);
+          const result = await window.core.writeWorkspaceTextFile(targetWorkspaceId, targetFolderIndex, targetFilePath, targetContent, revisionRef.current || undefined, overwriteExternal);
           if (fileRequestId.current !== currentFileRequestId) return;
           revisionRef.current = result.revision;
           modifiedAtRef.current = result.modifiedAt;
@@ -780,7 +782,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       const latestTarget = saveTargetRef.current ?? target;
       const folderIndex = workspacesRef.current.find((item) => item.id === latestTarget.workspaceId) ? rootReferences(workspacesRef.current.find((item) => item.id === latestTarget.workspaceId)!).findIndex((folder) => folderKey(folder) === folderKey(latestTarget.folderPath)) : -1;
       if (folderIndex < 0) return;
-      await window.microlink.writeWorkspaceTextFile(latestTarget.workspaceId, folderIndex, latestTarget.filePath, contentRef.current, revisionRef.current || undefined);
+      await window.core.writeWorkspaceTextFile(latestTarget.workspaceId, folderIndex, latestTarget.filePath, contentRef.current, revisionRef.current || undefined);
     })().catch(() => undefined);
   }, []);
 
@@ -802,7 +804,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     setFileError("");
     try {
       if (notebookSourceMode) {
-        const result = await window.microlink.previewWorkspaceFile(workspaceId, folderIndex, activeFile.relativePath);
+        const result = await window.core.previewWorkspaceFile(workspaceId, folderIndex, activeFile.relativePath);
         if (fileRequestId.current !== id) return;
         setPreview(result);
         modifiedAtRef.current = result.modifiedAt;
@@ -815,7 +817,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         setNotebookSourceMode(false);
         setModifiedAt(result.modifiedAt);
       } else {
-        const result = await window.microlink.readWorkspaceTextFile(workspaceId, folderIndex, activeFile.relativePath);
+        const result = await window.core.readWorkspaceTextFile(workspaceId, folderIndex, activeFile.relativePath);
         if (fileRequestId.current !== id) return;
         contentRef.current = result.content;
         savedContentRef.current = result.content;
@@ -856,7 +858,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     if (!workspaceId || !selectedFolder || !newFileName.trim()) return;
     setFileError("");
     try {
-      const created = await window.microlink.createWorkspaceTextFile(workspaceId, folderIndex, createDirectory, newFileName.trim());
+      const created = await window.core.createWorkspaceTextFile(workspaceId, folderIndex, createDirectory, newFileName.trim());
       setCreateOpen(false);
       setNewFileName("");
       await refresh();
@@ -874,7 +876,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         ? (workspaces.find((item) => item.id === location.workspaceId) ? rootReferences(workspaces.find((item) => item.id === location.workspaceId)!).findIndex((folder) => folderKey(folder) === folderKey(location.folderPath)) : -1)
         : -1;
       if (!location || targetFolderIndex < 0) throw new Error(t("workbenchFolderUnavailable"));
-      await window.microlink.openWorkspaceFile(location.workspaceId, targetFolderIndex, activeFile.relativePath);
+      await window.core.openWorkspaceFile(location.workspaceId, targetFolderIndex, activeFile.relativePath);
     } catch (error) {
       setFileError(error instanceof Error ? error.message : String(error));
     }

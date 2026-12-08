@@ -133,21 +133,21 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
       const name = file.name || `attachment-${accepted.length + 1}${extensionForMime(mimeType)}`;
       try {
         const bytes = await file.arrayBuffer();
-        const uploadId = await window.microlink.startAttachmentUpload({ name, mimeType, byteSize: file.size, workspaceFolders });
+        const uploadId = await window.core.startAttachmentUpload({ name, mimeType, byteSize: file.size, workspaceFolders });
         let completed = false;
         try {
           const chunkSize = 768 * 1024;
           for (let offset = 0, index = 0; offset < bytes.byteLength; offset += chunkSize, index += 1) {
             const chunkBytes = bytes.slice(offset, Math.min(offset + chunkSize, bytes.byteLength));
-            await window.microlink.writeAttachmentUploadChunk(uploadId, index, new Uint8Array(chunkBytes));
+            await window.core.writeAttachmentUploadChunk(uploadId, index, new Uint8Array(chunkBytes));
           }
-          const reference = await window.microlink.finishAttachmentUpload(uploadId);
+          const reference = await window.core.finishAttachmentUpload(uploadId);
           const previewUrl = reference.kind === "image" ? URL.createObjectURL(file) : undefined;
           accepted.push({ ...reference, id: crypto.randomUUID(), previewUrl, byteSize: file.size });
           totalBytes += file.size;
           completed = true;
         } finally {
-          if (!completed) await window.microlink.abortAttachmentUpload(uploadId).catch(() => undefined);
+          if (!completed) await window.core.abortAttachmentUpload(uploadId).catch(() => undefined);
         }
       } catch (error) {
         onToast(error instanceof Error ? `${name}: ${error.message}` : t("errorWhileSaving", { name }));

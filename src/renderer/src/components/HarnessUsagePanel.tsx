@@ -28,7 +28,7 @@ export function HarnessUsagePanel({ harnessId, harnessName, profile, active, var
     inFlight.current = true;
     setLoading(true);
     try {
-      const result = await window.microlink.getHarnessUsage(harnessId);
+      const result = await window.core.getHarnessUsage(harnessId);
       setUsage(result);
     } catch {
       setUsage({ harnessId, status: "error", checkedAt: Date.now() });
@@ -40,7 +40,7 @@ export function HarnessUsagePanel({ harnessId, harnessName, profile, active, var
 
   useEffect(() => {
     if (!active) return;
-    if (profile === "deepseek") void window.microlink.hasDeepSeekUsageApiKey().then(setKeySaved).catch(() => setKeySaved(false));
+    if (profile === "deepseek") void window.core.hasDeepSeekUsageApiKey().then(setKeySaved).catch(() => setKeySaved(false));
     void refresh();
     const timer = window.setInterval(() => {
       if (!document.hidden) void refresh();
@@ -57,7 +57,7 @@ export function HarnessUsagePanel({ harnessId, harnessName, profile, active, var
     setKeyBusy(true);
     setNotice("");
     try {
-      await window.microlink.saveDeepSeekUsageApiKey(remove ? "" : keyDraft);
+      await window.core.saveDeepSeekUsageApiKey(remove ? "" : keyDraft);
       setKeySaved(!remove);
       setKeyDraft("");
       setNotice(t("usageKeySaved"));

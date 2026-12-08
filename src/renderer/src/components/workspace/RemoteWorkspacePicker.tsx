@@ -49,7 +49,7 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
     setBusy(true);
     setError("");
     try {
-      const result: RemoteDirectoryListing = await window.microlink.browseRemoteDirectory(targetConnectionId, target);
+      const result: RemoteDirectoryListing = await window.core.browseRemoteDirectory(targetConnectionId, target);
       if (currentRequest !== requestId.current) return;
       setPath(result.path);
       setPathInput(result.path);
@@ -70,7 +70,7 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
     setSelectedFolders([]);
     setEditingConnectionId(null);
     setInput(EMPTY_INPUT);
-    void window.microlink.listRemoteConnections()
+    void window.core.listRemoteConnections()
       .then((profiles) => {
         if (!current) return;
         setConnections(profiles);
@@ -115,7 +115,7 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
   const test = async () => {
     setBusy(true); setError(""); setFingerprint(""); setTrusted(false);
     try {
-      const result = await window.microlink.testRemoteConnection(input);
+      const result = await window.core.testRemoteConnection(input);
       setFingerprint(result.fingerprint);
     } catch (reason) { setError(reason instanceof Error ? reason.message : String(reason)); }
     finally { setBusy(false); }
@@ -125,8 +125,8 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
     if (!trusted || !fingerprint) return;
     setBusy(true); setError("");
     try {
-      const profile = await window.microlink.saveRemoteConnection(input, fingerprint);
-      const profiles = await window.microlink.listRemoteConnections();
+      const profile = await window.core.saveRemoteConnection(input, fingerprint);
+      const profiles = await window.core.listRemoteConnections();
       setConnections(profiles);
       setConnectionId(profile.id);
       setPath("~"); setPathInput("~"); setAdding(false); setEditingConnectionId(null); setInput(EMPTY_INPUT); setFingerprint(""); setTrusted(false);
@@ -140,8 +140,8 @@ export function RemoteWorkspacePicker({ open, onClose, onAttach }: Props) {
     setBusy(true);
     setError("");
     try {
-      await window.microlink.deleteRemoteConnection(profile.id);
-      const profiles = await window.microlink.listRemoteConnections();
+      await window.core.deleteRemoteConnection(profile.id);
+      const profiles = await window.core.listRemoteConnections();
       setConnections(profiles);
       setSelectedFolders((current) => current.filter((folder) => folder.connectionId !== profile.id));
       if (editingConnectionId === profile.id) { setEditingConnectionId(null); setInput(EMPTY_INPUT); setAdding(false); }

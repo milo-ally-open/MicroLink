@@ -1,4 +1,4 @@
-import type { AcpEvent } from "../../shared/contracts/events.ts";
+import type { CoreEvent } from "../../shared/contracts/events.ts";
 import type { AcpSessionUpdate, AcpToolActivityUpdate, AttachmentReference } from "../../shared/contracts/acp.ts";
 import type { AgentConfiguration, AgentId, RuntimeStatus } from "../../shared/contracts/agent.ts";
 import { isWorkspaceTodoOutput } from "./agentToolOutput.ts";
@@ -17,16 +17,17 @@ interface RuntimeEventHandlerDependencies {
   appendMessage: (roomId: string, message: ChatMessage) => void;
   settleAgentActivityMessages: (roomId: string, agentId: AgentId, state: "completed" | "failed" | "cancelled") => void;
   plans: StateSetter<Record<AgentId, PlanItem[]>>;
-  permissions: StateSetter<Extract<AcpEvent, { type: "permission_request" }>[] >;
-  questions: StateSetter<Extract<AcpEvent, { type: "question_request" }>[] >;
+  permissions: StateSetter<Extract<CoreEvent, { type: "permission_request" }>[] >;
+  questions: StateSetter<Extract<CoreEvent, { type: "question_request" }>[] >;
   workspaceTodoChanged: (workspaceId: string) => void;
   toast: (message: string) => void;
   t: Translator;
 }
 
 /** Adapts normalized ACP events into renderer presentation state. */
-export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies): (event: AcpEvent) => void {
+export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies): (event: CoreEvent) => void {
   return (event) => {
+    if (event.type === "application_data_changed") return;
     const workspaceAction = routeWorkspaceRuntimeEvent(event);
     if (workspaceAction) {
       if (workspaceAction.type === "refresh_todos") deps.workspaceTodoChanged(workspaceAction.workspaceId);
@@ -35,15 +36,17 @@ export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies)
     }
     if (event.type === "auth_url") return;
     if (event.type === "question_request") { deps.questions((current) => [...current, event]); return; }
+    if (event.type === "question_result") { deps.questions((current) => current.filter((question) => question.questionId !== event.questionId)); return; }
     if (event.type === "permission_request") { deps.permissions((current) => [...current, event]); return; }
     if (event.type === "permission_result") {
       const decisionLabel = event.decision === "session" ? deps.t("permissionAllowedSession")
         : event.decision === "allow" ? deps.t("permissionAllowedOnce")
           : event.decision === "deny" ? deps.t("permissionDenied")
+            : event.decision === "timed_out" ? deps.t("permissionTimedOut")
             : deps.t("permissionCancelled");
       deps.appendMessage(event.roomId, {
         id: crypto.randomUUID(), kind: "activity", agentId: event.agentId, title: decisionLabel, text: event.target,
-        detail: [deps.t("permissionAuditSource", { source: deps.t(event.source === "client-fs" ? "permissionSourceClientFs" : "permissionSourceHarnessTool") }), event.target].filter(Boolean).join("\n"),
+        detail: [deps.t("permissionAuditSource", { source: deps.t(event.source === "client-fs" ? "permissionSourceClientFs" : event.source === "remote-command" ? "permissionSourceRemoteCommand" : "permissionSourceHarnessTool") }), event.target].filter(Boolean).join("\n"),
         createdAt: event.at, state: event.decision === "deny" || event.decision === "cancelled" ? "cancelled" : "completed"
       });
       return;

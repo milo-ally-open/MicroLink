@@ -1,10 +1,10 @@
 import { HelpCircle, Pencil, X } from "lucide-react";
 import { useState } from "react";
-import type { AcpEvent } from "@shared/contracts/events";
+import type { CoreEvent } from "@shared/contracts/events";
 import type { AgentId } from "@shared/contracts/agent";
 import { useI18n } from "../i18n";
 
-type Request = Extract<AcpEvent, { type: "question_request" }>;
+type Request = Extract<CoreEvent, { type: "question_request" }>;
 
 interface Props {
   questions: Request[];

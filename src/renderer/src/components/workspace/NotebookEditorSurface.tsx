@@ -132,7 +132,7 @@ export function NotebookEditorSurface({ fileName, content, revision, zoomPercent
   const refreshKernels = useCallback(async () => {
     setKernelLoading(true);
     try {
-      setKernels(await window.microlink.listWorkspaceNotebookKernels());
+      setKernels(await window.core.listWorkspaceNotebookKernels());
       setKernelError(false);
     } catch {
       setKernelError(true);

@@ -33,25 +33,40 @@ export class ApplicationDataApplicationService implements ApplicationDataPort {
     } else {
       if (!current) throw new Error("Application data has not been initialized.");
       switch (command.type) {
-        case "replace-workspaces":
-          if (!Array.isArray(command.workspaces)) throw new Error("Invalid workspace update.");
+        case "mutate-workspaces":
           {
-            const workspaceIds = new Set(command.workspaces.flatMap((workspace) =>
+            const workspacesById = new Map(current.workspaces.flatMap((workspace) =>
               workspace && typeof workspace === "object" && typeof (workspace as { id?: unknown }).id === "string"
-                ? [(workspace as { id: string }).id] : []));
-            const fallbackId = command.workspaces.find((workspace) => workspace && typeof workspace === "object" && typeof (workspace as { id?: unknown }).id === "string") as { id: string } | undefined;
+                ? [[(workspace as { id: string }).id, workspace] as const] : []));
+            for (const id of command.deleteIds) workspacesById.delete(id);
+            for (const workspace of command.upsert) {
+              if (!workspace || typeof workspace !== "object" || typeof (workspace as { id?: unknown }).id !== "string") throw new Error("Invalid workspace update.");
+              workspacesById.set((workspace as { id: string }).id, workspace);
+            }
+            const workspaces = [...workspacesById.values()];
+            const workspaceIds = new Set(workspacesById.keys());
+            const fallbackId = workspaces.find((workspace) => workspace && typeof workspace === "object" && typeof (workspace as { id?: unknown }).id === "string") as { id: string } | undefined;
             const conversations = current.conversations.map((value) => {
               const conversation = value as { workspaceId?: unknown };
               return !workspaceIds.has(String(conversation?.workspaceId)) && fallbackId
                 ? { ...conversation, workspaceId: fallbackId.id }
                 : value;
             });
-            next = { ...current, workspaces: command.workspaces, conversations };
+            next = { ...current, workspaces, conversations };
           }
           break;
-        case "replace-conversations":
-          if (!Array.isArray(command.conversations)) throw new Error("Invalid conversation update.");
-          next = { ...current, conversations: command.conversations };
+        case "mutate-conversations":
+          {
+            const conversationsById = new Map(current.conversations.flatMap((conversation) =>
+              conversation && typeof conversation === "object" && typeof (conversation as { id?: unknown }).id === "string"
+                ? [[(conversation as { id: string }).id, conversation] as const] : []));
+            for (const id of command.deleteIds) conversationsById.delete(id);
+            for (const conversation of command.upsert) {
+              if (!conversation || typeof conversation !== "object" || typeof (conversation as { id?: unknown }).id !== "string") throw new Error("Invalid conversation update.");
+              conversationsById.set((conversation as { id: string }).id, conversation);
+            }
+            next = { ...current, conversations: [...conversationsById.values()] };
+          }
           break;
         case "set-user-profile":
           if (!command.userProfile || typeof command.userProfile.name !== "string" || typeof command.userProfile.avatar !== "string") throw new Error("Invalid user profile update.");

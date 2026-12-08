@@ -48,3 +48,16 @@ test("runtime event adapter forwards todo refresh by workspace id", () => {
   harness.handle({ type: "workspace_todo_changed", workspaceId: "workspace-b", todoId: "todo-1", operation: "updated" });
   assert.deepEqual(harness.todoRefreshes, ["workspace-b"]);
 });
+
+test("runtime event adapter clears a pending user question when another client answers", () => {
+  let questions = [{ type: "question_request", questionId: "question-a", roomId: "room-a", agentId: "codex", question: "Continue?", options: [], allowCustom: true }];
+  const harness = createRuntimeEventHandler({
+    agents: () => [], status: () => undefined, conversations: () => undefined, updateConversation: () => undefined,
+    appendMessage: () => undefined, settleAgentActivityMessages: () => undefined, plans: () => undefined,
+    permissions: () => undefined, questions: (value) => { questions = typeof value === "function" ? value(questions) : value; },
+    workspaceTodoChanged: () => undefined, toast: () => undefined, t: (key) => key
+  });
+
+  harness({ type: "question_result", questionId: "question-a", roomId: "room-a", agentId: "codex", outcome: "answered", at: 1 });
+  assert.deepEqual(questions, []);
+});

@@ -65,7 +65,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpe
     setModelLookup(agent.id, { state: "loading", model });
     const request = Promise.resolve().then(async () => {
       try {
-        const catalog = await window.microlink.listAgentModels(agent.id, model);
+        const catalog = await window.core.listAgentModels(agent.id, model);
         if (modelLookupRequests.current[agent.id] === requestId) setModelLookup(agent.id, { state: "ready", model, catalog });
       } catch (reason) {
         if (modelLookupRequests.current[agent.id] === requestId) setModelLookup(agent.id, {
@@ -141,7 +141,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpe
     setTestingHarnessId(harness.id);
     setError("");
     try {
-      const report = await window.microlink.testHarnessConfiguration(harness);
+      const report = await window.core.testHarnessConfiguration(harness);
       setTestReports((current) => ({ ...current, [harness.id]: report }));
     } catch (reason) {
       setError(readableIpcError(reason));

@@ -149,21 +149,37 @@ export function requireApplicationDataCommand(value: unknown, current: Persisted
     return { type: "initialize", data: requirePersistedAppData(value.data, message) };
   }
   if (!current) throw new Error(message);
-  if (value.type === "replace-workspaces") {
-    if (!Array.isArray(value.workspaces)) throw new Error(message);
-    const fallbackId = value.workspaces.find((workspace) => isRecord(workspace) && typeof workspace.id === "string")?.id;
-    const ids = new Set(value.workspaces.filter(isRecord).map((workspace) => workspace.id));
+  if (value.type === "mutate-workspaces") {
+    if (!Array.isArray(value.upsert) || value.upsert.length > MAX_APP_WORKSPACES || !Array.isArray(value.deleteIds) || value.deleteIds.length > MAX_APP_WORKSPACES ||
+      value.deleteIds.some((id) => typeof id !== "string" || id.length > 120)) throw new Error(message);
+    const workspacesById = new Map(current.workspaces.filter(isRecord).map((workspace) => [String(workspace.id), workspace]));
+    for (const id of value.deleteIds as string[]) workspacesById.delete(id);
+    for (const workspace of value.upsert) {
+      if (!isRecord(workspace) || typeof workspace.id !== "string" || workspace.id.length > 120) throw new Error(message);
+      workspacesById.set(workspace.id, workspace);
+    }
+    const workspaces = [...workspacesById.values()];
+    const fallbackId = workspaces.find((workspace) => isRecord(workspace) && typeof workspace.id === "string")?.id;
+    const ids = new Set(workspaces.filter(isRecord).map((workspace) => workspace.id));
     const conversations = current.conversations.map((item) => {
       if (!isRecord(item) || ids.has(item.workspaceId) || typeof fallbackId !== "string") return item;
       return { ...item, workspaceId: fallbackId };
     });
-    requirePersistedAppData({ ...current, workspaces: value.workspaces, conversations }, message);
-    return { type: "replace-workspaces", workspaces: value.workspaces };
+    requirePersistedAppData({ ...current, workspaces, conversations }, message);
+    return { type: "mutate-workspaces", upsert: value.upsert, deleteIds: value.deleteIds as string[] };
   }
-  if (value.type === "replace-conversations") {
-    if (!Array.isArray(value.conversations)) throw new Error(message);
-    requirePersistedAppData({ ...current, conversations: value.conversations }, message);
-    return { type: "replace-conversations", conversations: value.conversations };
+  if (value.type === "mutate-conversations") {
+    if (!Array.isArray(value.upsert) || value.upsert.length > MAX_APP_CONVERSATIONS || !Array.isArray(value.deleteIds) || value.deleteIds.length > MAX_APP_CONVERSATIONS ||
+      value.deleteIds.some((id) => typeof id !== "string" || id.length > 120)) throw new Error(message);
+    const conversationsById = new Map(current.conversations.filter(isRecord).map((conversation) => [String(conversation.id), conversation]));
+    for (const id of value.deleteIds as string[]) conversationsById.delete(id);
+    for (const conversation of value.upsert) {
+      if (!isRecord(conversation) || typeof conversation.id !== "string" || conversation.id.length > 120) throw new Error(message);
+      conversationsById.set(conversation.id, conversation);
+    }
+    const conversations = [...conversationsById.values()];
+    requirePersistedAppData({ ...current, conversations }, message);
+    return { type: "mutate-conversations", upsert: value.upsert, deleteIds: value.deleteIds as string[] };
   }
   if (value.type === "set-user-profile") {
     requirePersistedAppData({ ...current, userProfile: value.userProfile }, message);

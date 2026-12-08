@@ -43,7 +43,7 @@ export function PermissionInbox({ open, requests, agents, onAnswer, onClose }: P
             return <article className="permission-inbox-item" key={request.approvalId}>
               <header>
                 <span className="permission-heading-icon"><ShieldAlert size={13} /></span>
-                <span className={`permission-source ${request.source === "client-fs" ? "is-client" : "is-harness"}`}>{t(request.source === "client-fs" ? "permissionSourceClientFs" : "permissionSourceHarnessTool")}</span>
+                <span className={`permission-source ${request.source === "client-fs" ? "is-client" : request.source === "remote-command" ? "is-remote" : "is-harness"}`}>{t(request.source === "client-fs" ? "permissionSourceClientFs" : request.source === "remote-command" ? "permissionSourceRemoteCommand" : "permissionSourceHarnessTool")}</span>
                 <small>{agentName(request.agentId, agents)}</small>
               </header>
               <h3>{request.title}</h3>

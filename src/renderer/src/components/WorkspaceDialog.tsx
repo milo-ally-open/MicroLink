@@ -44,7 +44,7 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
         : (workspace?.folders ?? []).map((path, index) => ({ id: `local-${index}`, kind: "local" as const, path }));
       setFolderAssociations(associations);
       setRemotePickerOpen(false);
-      void window.microlink.listRemoteConnections().then((profiles) => setRemoteHostNames(Object.fromEntries(profiles.map((profile) => [profile.id, profile.name])))).catch(() => undefined);
+      void window.core.listRemoteConnections().then((profiles) => setRemoteHostNames(Object.fromEntries(profiles.map((profile) => [profile.id, profile.name])))).catch(() => undefined);
       setMemberAgentIds(workspace?.memberAgentIds ? workspace.memberAgentIds.filter((id) => existingAgentIds.includes(id)) : existingAgentIds);
       setError("");
     }
@@ -131,7 +131,7 @@ export function WorkspaceDialog({ open, workspace, agents, harnesses, onClose, o
           const known = new Set(current.filter((item): item is RemoteAssociation => item.kind === "remote").map(remoteKey));
           return [...current, ...additions.filter((item) => !known.has(remoteKey(item)))];
         });
-        void window.microlink.listRemoteConnections().then((profiles) => setRemoteHostNames(Object.fromEntries(profiles.map((profile) => [profile.id, profile.name])))).catch(() => undefined);
+        void window.core.listRemoteConnections().then((profiles) => setRemoteHostNames(Object.fromEntries(profiles.map((profile) => [profile.id, profile.name])))).catch(() => undefined);
         setError("");
         return true;
       }} />

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { AttachmentReference, StartAttachmentUploadRequest } from "../../../../shared/contracts/acp";
+import type { AttachmentTransferPort } from "../../../../core/application/ports/AttachmentTransferPort";
 import { WorkspaceService } from "../../workspace/WorkspaceService";
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
@@ -22,7 +23,7 @@ interface UploadState extends StartAttachmentUploadRequest {
  * main process can reserve memory before any bytes arrive; the file is only
  * written once every declared byte has been received.
  */
-export class AttachmentUploads {
+export class AttachmentUploads implements AttachmentTransferPort {
   private readonly uploads = new Map<string, UploadState>();
   private reservedBytes = 0;
 
@@ -51,6 +52,8 @@ export class AttachmentUploads {
     return uploadId;
   }
 
+  startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string> { return this.start(request); }
+
   writeChunk(uploadId: string, index: number, chunk: Uint8Array): void {
     this.expire();
     const upload = this.uploads.get(uploadId);
@@ -63,6 +66,8 @@ export class AttachmentUploads {
     upload.nextIndex += 1;
     upload.expiresAt = Date.now() + UPLOAD_TTL_MS;
   }
+
+  writeAttachmentUploadChunk(uploadId: string, index: number, chunk: Uint8Array): void { this.writeChunk(uploadId, index, chunk); }
 
   async finish(uploadId: string): Promise<AttachmentReference> {
     const upload = this.uploads.get(uploadId);
@@ -86,9 +91,13 @@ export class AttachmentUploads {
     };
   }
 
+  finishAttachmentUpload(uploadId: string): Promise<AttachmentReference> { return this.finish(uploadId); }
+
   abort(uploadId: string): void {
     this.release(uploadId);
   }
+
+  abortAttachmentUpload(uploadId: string): void { this.abort(uploadId); }
 
   dispose(): void {
     this.uploads.clear();

@@ -34,7 +34,7 @@ export function WorkspaceTodoPanel({ workspaceId, revision, onToast }: Props) {
       return;
     }
     setLoading(true);
-    void window.microlink.listWorkspaceTodos(workspaceId).then((items) => {
+    void window.core.listWorkspaceTodos(workspaceId).then((items) => {
       if (requestId.current === currentRequest) setSnapshot({ workspaceId, todos: items });
     }).catch((error) => {
       if (requestId.current === currentRequest) onToast(error instanceof Error ? error.message : String(error));
@@ -56,7 +56,7 @@ export function WorkspaceTodoPanel({ workspaceId, revision, onToast }: Props) {
     if (!id || !title || busyId) return;
     setBusyId("new");
     try {
-      const created = await window.microlink.createWorkspaceTodo(id, title, draftDescription.trim());
+      const created = await window.core.createWorkspaceTodo(id, title, draftDescription.trim());
       if (workspaceId === id) setSnapshot((current) => current.workspaceId === id ? { ...current, todos: [created, ...current.todos] } : current);
       setDraftTitle(""); setDraftDescription(""); setAdding(false);
     } catch (error) { onToast(error instanceof Error ? error.message : String(error)); }
@@ -68,7 +68,7 @@ export function WorkspaceTodoPanel({ workspaceId, revision, onToast }: Props) {
     if (!id || todo.workspaceId !== id || busyId) return;
     setBusyId(todo.id);
     try {
-      const updated = await window.microlink.updateWorkspaceTodo(id, todo.id, { status });
+      const updated = await window.core.updateWorkspaceTodo(id, todo.id, { status });
       if (workspaceId === id) setSnapshot((current) => current.workspaceId === id ? { ...current, todos: current.todos.map((item) => item.id === updated.id ? updated : item) } : current);
     } catch (error) { onToast(error instanceof Error ? error.message : String(error)); }
     finally { setBusyId(""); }
@@ -80,7 +80,7 @@ export function WorkspaceTodoPanel({ workspaceId, revision, onToast }: Props) {
     if (!id || todo.workspaceId !== id || !title || busyId) return;
     setBusyId(todo.id);
     try {
-      const updated = await window.microlink.updateWorkspaceTodo(id, todo.id, { title, description: editDescription.trim() });
+      const updated = await window.core.updateWorkspaceTodo(id, todo.id, { title, description: editDescription.trim() });
       if (workspaceId === id) setSnapshot((current) => current.workspaceId === id ? { ...current, todos: current.todos.map((item) => item.id === updated.id ? updated : item) } : current);
       setEditing(null);
     } catch (error) { onToast(error instanceof Error ? error.message : String(error)); }
@@ -92,7 +92,7 @@ export function WorkspaceTodoPanel({ workspaceId, revision, onToast }: Props) {
     if (!id || todo.workspaceId !== id || busyId) return;
     setBusyId(todo.id);
     try {
-      await window.microlink.deleteWorkspaceTodo(id, todo.id);
+      await window.core.deleteWorkspaceTodo(id, todo.id);
       if (workspaceId === id) setSnapshot((current) => current.workspaceId === id ? { ...current, todos: current.todos.filter((item) => item.id !== todo.id) } : current);
     } catch (error) { onToast(error instanceof Error ? error.message : String(error)); }
     finally { setBusyId(""); }

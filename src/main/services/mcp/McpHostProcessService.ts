@@ -86,7 +86,14 @@ export class McpHostProcessService implements AgentToolServerPort {
     this.registrations.clear();
     const child = this.child;
     if (!child) {
-      this.disposePromise = this.applicationApi.dispose();
+      const startup = this.startPromise;
+      this.disposePromise = (async () => {
+        // Startup may still be waiting for the loopback API to bind. Let it
+        // observe `disposed` before closing the API, so it cannot spawn an
+        // orphan Host after shutdown has already completed.
+        if (startup) await startup.catch(() => undefined);
+        await this.applicationApi.dispose();
+      })();
       return this.disposePromise;
     }
     for (const pending of this.pending.values()) {
@@ -122,6 +129,7 @@ export class McpHostProcessService implements AgentToolServerPort {
 
   private async startProcess(): Promise<string> {
     const api = await this.applicationApi.start();
+    if (this.disposed) throw new Error("MCP Host process service has been disposed.");
     const child = spawn(this.nodeRuntime!.path, [this.entryPath], {
       cwd: path.dirname(this.entryPath),
       env: {

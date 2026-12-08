@@ -10,6 +10,15 @@ function workspaceWatchKey(webContentsId: number, subscriptionId: string): strin
   return `${webContentsId}:${subscriptionId}`;
 }
 
+function stopWorkspaceWatchesFor(webContentsId: number): void {
+  const prefix = `${webContentsId}:`;
+  for (const [key, stop] of workspaceWatchStops) {
+    if (!key.startsWith(prefix)) continue;
+    workspaceWatchStops.delete(key);
+    stop();
+  }
+}
+
 /**
  * Maps the renderer API onto main-process application and runtime services.
  * Payload shapes are validated here before they cross the IPC boundary.
@@ -20,6 +29,7 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort)
   ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
     if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
     coreConnections.get(event.sender.id)?.stop();
+    stopWorkspaceWatchesFor(event.sender.id);
     const sender = event.sender;
     const stop = core.subscribe((envelope) => {
       if (!sender.isDestroyed()) sender.send(IPC.coreEvent, connectionId, envelope);
@@ -36,6 +46,7 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort)
   ipcMain.handle(IPC.coreDisconnect, (event) => {
     coreConnections.get(event.sender.id)?.stop();
     coreConnections.delete(event.sender.id);
+    stopWorkspaceWatchesFor(event.sender.id);
   });
   ipcMain.handle(IPC.loadAppData, () => core.loadApplicationData());
   ipcMain.handle(IPC.appDataCommand, (_event, command) => core.updateApplicationData(requireApplicationDataCommand(command, core.loadApplicationData(), "Invalid application data command.")));
@@ -119,9 +130,7 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort)
     const watchTargets = requireWorkspaceWatchTargets(targets, "Invalid workspace watch targets.");
     const key = workspaceWatchKey(event.sender.id, subscription);
     workspaceWatchStops.get(key)?.();
-    const stop = await core.watchWorkspace(id, key, watchTargets, (change) => {
-      if (!event.sender.isDestroyed()) event.sender.send(IPC.workspaceFileChanged, subscription, change);
-    });
+    const stop = await core.watchWorkspace(id, subscription, watchTargets);
     workspaceWatchStops.set(key, stop);
     event.sender.once("destroyed", () => {
       if (workspaceWatchStops.get(key) !== stop) return;

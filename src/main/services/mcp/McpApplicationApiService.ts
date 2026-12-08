@@ -1,33 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { AgentId } from "../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import type { WorkspaceTodoStatus } from "../../../shared/contracts/workspace";
-import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
-import { WORKSPACE_MCP_TOOLS, workspaceMcpPresentationForTool } from "../../../shared/workspaceMcpTools.ts";
-import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
-import { WorkspaceTodoError } from "../../../core/domain/workspace/WorkspaceTodo.ts";
-import type { ApplicationEventPublisher } from "../../../core/application/events/ApplicationEventBus";
+import type { CorePort } from "../../../core/application/ports/CorePort";
+import type { McpToolRegistration } from "../../../core/application/mcp/McpToolApplicationService";
+import { McpToolApplicationError } from "../../../core/application/mcp/McpToolApplicationService.ts";
+import { WORKSPACE_MCP_TOOLS, type WorkspaceMcpToolId } from "../../../shared/workspaceMcpTools.ts";
 import type { McpAuditPort } from "../../../core/application/ports/McpAuditPort";
-import type { RemoteControlToolPort } from "../../../core/application/ports/RemoteControlToolPort";
-import { AgentCollaborationError } from "../../../core/application/communication/AgentCollaborationApplicationService.ts";
-import { isRemoteWorkspacePathReadOnly } from "../../../shared/workspaceRemotePermission.ts";
+import { createWorkspaceMcpInputSchemaMap } from "./McpToolSchemas.ts";
 
-export interface McpApplicationRegistration {
-  roomId: string;
-  workspaceId: string;
-  agentId: AgentId;
-  language: AppLanguage;
-  enabledTools: readonly string[];
-}
-
-export interface McpApplicationHandlers {
-  listAgents(roomId: string, sourceAgentId: AgentId): AgentChatMember[];
-  sendMessage(roomId: string, sourceAgentId: AgentId, targetAgentId: AgentId, message: string): Promise<{ messageId: string }>;
-  askUserQuestion(input: { roomId: string; agentId: AgentId; question: string; options: Array<{ label: string; description?: string }>; allowCustom: boolean }): Promise<string | null>;
-}
+export type McpApplicationRegistration = McpToolRegistration;
 
 interface Invocation {
   registrationToken: string;
@@ -37,25 +18,7 @@ interface Invocation {
 
 const API_PATH = "/internal/v1/mcp/invoke";
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
-const todoIdSchema = z.string().min(1).max(80);
-const todoTitleSchema = z.string().trim().min(1).max(200);
-const todoDescriptionSchema = z.string().max(5000);
-const toolSchemas: Record<string, z.ZodTypeAny> = {
-  list_agents: z.object({}),
-  send_message: z.object({ target_agent_id: z.string().min(1).max(80), message: z.string().trim().min(1).max(20_000) }),
-  workspace_todo_create: z.object({ title: todoTitleSchema, description: todoDescriptionSchema.optional() }),
-  workspace_todo_list: z.object({ query: z.string().trim().max(200).optional(), status: z.enum(["open", "in_progress", "done"]).optional(), limit: z.number().int().min(1).max(100).default(50) }),
-  workspace_todo_get: z.object({ todo_id: todoIdSchema }),
-  workspace_todo_update: z.object({ todo_id: todoIdSchema, title: todoTitleSchema.optional(), description: todoDescriptionSchema.optional(), status: z.enum(["open", "in_progress", "done"]).optional() }).refine((value) => value.title !== undefined || value.description !== undefined || value.status !== undefined, "Provide a workspace todo field to update."),
-  workspace_todo_complete: z.object({ todo_id: todoIdSchema }),
-  workspace_todo_reopen: z.object({ todo_id: todoIdSchema }),
-  workspace_todo_delete: z.object({ todo_id: todoIdSchema }),
-  ask_user_question: z.object({ question: z.string().trim().min(1).max(2000), options: z.array(z.object({ label: z.string().trim().min(1).max(200), description: z.string().trim().max(500).optional() })).max(8).optional(), allow_custom: z.boolean().optional() }),
-  workspace_remote_list_directory: z.object({ connection_id: z.string().min(1).max(80), path: z.string().min(1).max(4096) }),
-  workspace_remote_read_file: z.object({ connection_id: z.string().min(1).max(80), path: z.string().min(1).max(4096) }),
-  workspace_remote_write_file: z.object({ connection_id: z.string().min(1).max(80), path: z.string().min(1).max(4096), content: z.string().max(5 * 1024 * 1024) }),
-  workspace_remote_exec: z.object({ connection_id: z.string().min(1).max(80), cwd: z.string().min(1).max(4096), command: z.string().trim().min(1).max(12_000) })
-};
+const toolSchemas = createWorkspaceMcpInputSchemaMap();
 
 /** Authenticated loopback API used by the isolated MCP Host to reach application capabilities. */
 export class McpApplicationApiService {
@@ -67,18 +30,12 @@ export class McpApplicationApiService {
   private disposed = false;
   private disposePromise: Promise<void> | null = null;
 
-  private readonly todos: WorkspaceTodoToolPort;
-  private readonly handlers: McpApplicationHandlers;
-  private readonly events: ApplicationEventPublisher;
+  private readonly getCore: () => CorePort;
   private readonly audit: McpAuditPort;
-  private readonly remote: RemoteControlToolPort | null;
 
-  constructor(todos: WorkspaceTodoToolPort, handlers: McpApplicationHandlers, events: ApplicationEventPublisher, audit?: McpAuditPort, remote?: RemoteControlToolPort) {
-    this.todos = todos;
-    this.handlers = handlers;
-    this.events = events;
+  constructor(getCore: () => CorePort, audit?: McpAuditPort) {
+    this.getCore = getCore;
     this.audit = audit ?? { write: async () => undefined };
-    this.remote = remote ?? null;
     this.server = createServer((request, response) => { void this.handleRequest(request, response); });
     this.server.requestTimeout = 0;
     this.server.headersTimeout = 30_000;
@@ -157,23 +114,16 @@ export class McpApplicationApiService {
       auditContext = context;
       auditToolId = typeof body.toolId === "string" ? body.toolId : "invalid_tool_id";
       if (!WORKSPACE_MCP_TOOLS.includes(body.toolId as (typeof WORKSPACE_MCP_TOOLS)[number])) throw new ApiError("UNKNOWN_TOOL", "Unknown MicroLink MCP tool.");
-      if (!context.enabledTools.includes(body.toolId)) throw new ApiError("TOOL_NOT_ENABLED", "This tool is not enabled for the registered Agent.");
-      const schema = toolSchemas[body.toolId];
+      const toolId = body.toolId as WorkspaceMcpToolId;
+      const schema = toolSchemas[toolId];
       const parsed = schema.safeParse(body.input ?? {});
       if (!parsed.success) throw new ApiError("INVALID_INPUT", parsed.error.issues[0]?.message ?? "Invalid MCP tool input.");
-      if (body.toolId === "ask_user_question") {
-        const answer = await this.askQuestion(context, parsed.data as { question: string; options?: Array<{ label: string; description?: string }>; allow_custom?: boolean });
-        auditOutcome = "succeeded";
-        sendJson(response, 200, { ok: true, result: { text: answer ?? getAgentPromptMessages(context.language).tools.questionSkipped } });
-        return;
-      }
-      const result = await this.runTool(context, body.toolId, parsed.data as Record<string, unknown>);
+      const result = await this.getCore().invokeMcpTool(context, toolId, parsed.data as Record<string, unknown>);
       auditOutcome = "succeeded";
       sendJson(response, 200, { ok: true, result });
     } catch (error) {
       const apiError = error instanceof ApiError ? error
-        : error instanceof AgentCollaborationError ? new ApiError(error.code, error.message)
-        : error instanceof WorkspaceTodoError ? new ApiError(error.code, error.message)
+        : error instanceof McpToolApplicationError ? new ApiError(error.code, error.message)
           : new ApiError("TOOL_FAILED", error instanceof Error ? error.message : String(error));
       auditErrorCode = apiError.code;
       sendJson(response, 200, { ok: false, error: { code: apiError.code, message: apiError.message } });
@@ -191,81 +141,6 @@ export class McpApplicationApiService {
         }).catch((error: unknown) => console.error("Could not write the MCP audit record:", error instanceof Error ? error.message : String(error)));
       }
     }
-  }
-
-  private async runTool(context: McpApplicationRegistration, toolId: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const operationId = randomBytes(16).toString("hex");
-    const startedAt = Date.now();
-    const base = { operationId, workspaceId: context.workspaceId, roomId: context.roomId, agentId: context.agentId, toolId, presentation: workspaceMcpPresentationForTool(toolId as (typeof WORKSPACE_MCP_TOOLS)[number]), inputSummary: summarizeInput(input), startedAt };
-    this.events.publish({ type: "WorkspaceMcpOperation", ...base, status: "running", updatedAt: startedAt });
-    try {
-      const result = await this.executeTool(context, toolId, input);
-      const prompts = getAgentPromptMessages(context.language).tools;
-      const resultSummary = summaryFor(toolId, result, prompts);
-      this.events.publish({ type: "WorkspaceMcpOperation", ...base, status: "succeeded", resultSummary, result: boundedResult(result), updatedAt: Date.now() });
-      return result;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.events.publish({ type: "WorkspaceMcpOperation", ...base, status: "failed", error: message.slice(0, 1500), updatedAt: Date.now() });
-      throw error;
-    }
-  }
-
-  private async executeTool(context: McpApplicationRegistration, toolId: string, input: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const actorId = context.agentId;
-    switch (toolId) {
-      case "list_agents": return { agents: this.handlers.listAgents(context.roomId, actorId) };
-      case "send_message": {
-        const targetAgentId = input.target_agent_id as AgentId;
-        const message = input.message as string;
-        const queued = await this.handlers.sendMessage(context.roomId, actorId, targetAgentId, message);
-        return { ...queued, status: "queued", senderAgentId: actorId, targetAgentId, message };
-      }
-      case "workspace_todo_create": return { todo: await this.todos.create({ workspaceId: context.workspaceId, title: input.title as string, description: (input.description as string | undefined) ?? "", actorId }) };
-      case "workspace_todo_list": {
-        const todos = await this.todos.list(context.workspaceId, (input.query as string | undefined) ?? "");
-        const values = todos.filter((todo) => !input.status || todo.status === input.status).slice(0, input.limit as number);
-        return { todos: values, count: values.length, workspaceId: context.workspaceId };
-      }
-      case "workspace_todo_get": return { todo: await this.todos.get(context.workspaceId, input.todo_id as string) };
-      case "workspace_todo_update": return { todo: await this.todos.update({ workspaceId: context.workspaceId, todoId: input.todo_id as string, actorId, title: input.title as string | undefined, description: input.description as string | undefined, status: input.status as WorkspaceTodoStatus | undefined }) };
-      case "workspace_todo_complete": return { todo: await this.todos.complete(context.workspaceId, input.todo_id as string, actorId) };
-      case "workspace_todo_reopen": return { todo: await this.todos.reopen(context.workspaceId, input.todo_id as string, actorId) };
-      case "workspace_todo_delete": return { deletedTodo: await this.todos.delete(context.workspaceId, input.todo_id as string, actorId) };
-      case "workspace_remote_list_directory": return { entries: await this.requireRemote().listDirectory(context.workspaceId, input.connection_id as string, input.path as string) };
-      case "workspace_remote_read_file": return await this.requireRemote().readFile(context.workspaceId, input.connection_id as string, input.path as string);
-      case "workspace_remote_write_file": {
-        const remote = this.requireRemote();
-        const profile = remote.getPermissionProfile(actorId);
-        if (!profile) throw new ApiError("PERMISSION_DENIED", "The registered Agent is no longer available.");
-        if (profile.mode === "read-only") throw new ApiError("PERMISSION_DENIED", "Remote file writes are disabled by this Agent's read-only permission mode.");
-        if (isRemoteWorkspacePathReadOnly(profile.readOnlyFolders, input.connection_id as string, input.path as string)) {
-          throw new ApiError("PERMISSION_DENIED", "This remote folder is marked read-only for this Agent.");
-        }
-        return await this.requireRemote().writeFile(context.workspaceId, input.connection_id as string, input.path as string, input.content as string);
-      }
-      case "workspace_remote_exec": {
-        const remote = this.requireRemote();
-        remote.assertPathLinked(context.workspaceId, input.connection_id as string, input.cwd as string);
-        const profile = remote.getPermissionProfile(actorId);
-        if (!profile) throw new ApiError("PERMISSION_DENIED", "The registered Agent is no longer available.");
-        if (profile.mode === "read-only") throw new ApiError("PERMISSION_DENIED", "Remote commands are disabled by this Agent's read-only permission mode.");
-        const fullAccess = profile.mode === "danger-full-access" || (profile.harnessProfile === "codex" && profile.codexMode === "full");
-        const approval = fullAccess || await remote.approveCommand({ roomId: context.roomId, agentId: actorId, language: context.language, connectionId: input.connection_id as string, cwd: input.cwd as string, command: input.command as string });
-        if (!approval) throw new ApiError("PERMISSION_DENIED", "The remote command was not approved.");
-        return await remote.executeCommand(context.workspaceId, input.connection_id as string, input.cwd as string, input.command as string);
-      }
-      default: throw new ApiError("UNKNOWN_TOOL", "Unknown MicroLink MCP tool.");
-    }
-  }
-
-  private requireRemote(): RemoteControlToolPort {
-    if (!this.remote) throw new ApiError("REMOTE_UNAVAILABLE", "Remote workspace control is unavailable.");
-    return this.remote;
-  }
-
-  private async askQuestion(context: McpApplicationRegistration, input: { question: string; options?: Array<{ label: string; description?: string }>; allow_custom?: boolean }): Promise<string | null> {
-    return this.handlers.askUserQuestion({ roomId: context.roomId, agentId: context.agentId, question: input.question, options: input.options ?? [], allowCustom: input.allow_custom !== false });
   }
 
   private authorized(value: string | undefined): boolean {
@@ -298,30 +173,4 @@ async function readJson<T>(request: IncomingMessage): Promise<T> {
 function sendJson(response: ServerResponse, status: number, value: unknown): void {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   response.end(JSON.stringify(value));
-}
-
-function summarizeInput(input: Record<string, unknown>): string {
-  let serialized: string;
-  try { serialized = JSON.stringify(input); } catch { serialized = "{}"; }
-  return serialized.length <= 600 ? serialized : `${serialized.slice(0, 600)}…`;
-}
-
-function boundedResult<T extends Record<string, unknown>>(result: T): Record<string, unknown> {
-  const bounded = { ...result };
-  try { if (JSON.stringify(bounded).length > 18_000) return { summary: "Result omitted from chat event because it exceeded the display size limit." }; }
-  catch { return { summary: "Result could not be serialized for display." }; }
-  return bounded;
-}
-
-function summaryFor(toolId: string, result: Record<string, unknown>, prompts: ReturnType<typeof getAgentPromptMessages>["tools"]): string {
-  if (toolId === "list_agents") return formatAgentPrompt(prompts.agentsInChat, { count: (result.agents as unknown[] | undefined)?.length ?? 0 });
-  const todo = (result.todo ?? result.deletedTodo) as { title?: string } | undefined;
-  if (toolId === "workspace_todo_create" && todo) return formatAgentPrompt(prompts.taskCreated, { title: todo.title ?? "" });
-  if (toolId === "workspace_todo_list") return formatAgentPrompt(prompts.workspaceTasks, { count: Number(result.count ?? 0) });
-  if (toolId === "workspace_todo_get" && todo) return formatAgentPrompt(prompts.taskRead, { title: todo.title ?? "" });
-  if (toolId === "workspace_todo_update" && todo) return formatAgentPrompt(prompts.taskUpdated, { title: todo.title ?? "" });
-  if (toolId === "workspace_todo_complete" && todo) return formatAgentPrompt(prompts.taskCompleted, { title: todo.title ?? "" });
-  if (toolId === "workspace_todo_reopen" && todo) return formatAgentPrompt(prompts.taskReopened, { title: todo.title ?? "" });
-  if (toolId === "workspace_todo_delete" && todo) return formatAgentPrompt(prompts.taskDeleted, { title: todo.title ?? "" });
-  return prompts.messagePosted;
 }

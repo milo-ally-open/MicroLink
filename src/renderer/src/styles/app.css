@@ -939,6 +939,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .permission-agent b { color: #50504d; font-weight: 600; }
 .permission-source { display: inline-block; margin: 0 0 0 6px; padding: 2px 7px; border-radius: 999px; font-size: 8px; line-height: 1.5; }
 .permission-source.is-client { color: #2f5d46; background: #e6f1ea; border: 1px solid #cfe3d7; }
+.permission-source.is-remote { color: #345a78; background: #e8f0f6; border: 1px solid #d0e0ec; }
 .permission-source.is-harness { color: #5a4a22; background: #f5efe0; border: 1px solid #e8dcc2; }
 .permission-detail { max-height: 150px; overflow: auto; margin: 10px 0 0; padding: 9px; color: #555551; background: #fff; border: 1px solid #e7e7e4; border-radius: 6px; font: 8px/1.5 "Cascadia Mono", Consolas, monospace; }
 .permission-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 18px; }

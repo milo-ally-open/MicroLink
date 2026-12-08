@@ -1,47 +1,66 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import { IPC, type IpcContract } from "../shared/ipc";
 import type { CoreEventEnvelope, CoreSnapshot } from "../shared/contracts/core";
+import type { CoreEvent } from "../shared/contracts/events";
+import { projectCoreEventForConnection, scopeWorkspaceWatchId } from "./coreEventRouting";
 import type { AgentId, AgentUpdate } from "../shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId } from "../shared/contracts/harness";
-import type { DesktopApi } from "../shared/contracts/ipc";
+import type { CoreClient, DesktopApi, DesktopCapabilities } from "../shared/contracts/ipc";
 import type { DownloadItem } from "../shared/contracts/downloads";
 import type { ApplicationDataCommand } from "../shared/contracts/application";
 import type { PromptRequest, StartAttachmentUploadRequest } from "../shared/contracts/acp";
-import type { RemoteConnectionInput, WorkspaceFileChange, WorkspaceTodoStatus, WorkspaceWatchTarget } from "../shared/contracts/workspace";
+import type { RemoteConnectionInput, WorkspaceTodoStatus, WorkspaceWatchTarget } from "../shared/contracts/workspace";
 
 function invokeIpc<K extends keyof IpcContract>(channel: K, ...args: IpcContract[K]["args"]): Promise<IpcContract[K]["result"]> {
   return ipcRenderer.invoke(channel, ...args) as Promise<IpcContract[K]["result"]>;
 }
 
 let coreEventCleanup: (() => void) | null = null;
+let corePrimaryEventListener: ((event: CoreEventEnvelope) => void) | null = null;
+const coreEventListeners = new Set<(event: CoreEvent) => void>();
+const coreConnectionId = crypto.randomUUID();
+
+function dispatchCoreEvent(envelope: CoreEventEnvelope): void {
+  const projected = projectCoreEventForConnection(envelope, coreConnectionId);
+  if (!projected) return;
+  try { corePrimaryEventListener?.(projected); }
+  catch (error) { console.error("Core event handler failed:", error); }
+  for (const listener of coreEventListeners) {
+    try { listener(projected.event); }
+    catch (error) { console.error("Core event subscriber failed:", error); }
+  }
+}
 
 const api: DesktopApi = {
   connectCore: async (listener: (event: CoreEventEnvelope) => void) => {
     coreEventCleanup?.();
-    const connectionId = crypto.randomUUID();
+    corePrimaryEventListener = listener;
+    const connectionId = coreConnectionId;
     let snapshotSequence: number | null = null;
     const buffered: CoreEventEnvelope[] = [];
     const handler = (_event: Electron.IpcRendererEvent, id: string, envelope: CoreEventEnvelope) => {
       if (id !== connectionId) return;
       if (snapshotSequence === null) buffered.push(envelope);
-      else if (envelope.sequence > snapshotSequence) listener(envelope);
+      else if (envelope.sequence > snapshotSequence) dispatchCoreEvent(envelope);
     };
     ipcRenderer.on(IPC.coreEvent, handler);
     coreEventCleanup = () => ipcRenderer.removeListener(IPC.coreEvent, handler);
     try {
       const snapshot = await ipcRenderer.invoke(IPC.coreConnect, connectionId) as CoreSnapshot;
       snapshotSequence = snapshot.sequence;
-      for (const envelope of buffered) if (envelope.sequence > snapshotSequence) listener(envelope);
+      for (const envelope of buffered) if (envelope.sequence > snapshotSequence) dispatchCoreEvent(envelope);
       return snapshot;
     } catch (error) {
       coreEventCleanup?.();
       coreEventCleanup = null;
+      corePrimaryEventListener = null;
       throw error;
     }
   },
   disconnectCore: async () => {
     coreEventCleanup?.();
     coreEventCleanup = null;
+    corePrimaryEventListener = null;
     await ipcRenderer.invoke(IPC.coreDisconnect);
   },
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
@@ -83,12 +102,11 @@ const api: DesktopApi = {
   createWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string) => ipcRenderer.invoke(IPC.workspaceTextCreate, workspaceId, folderIndex, relativeDirectory, fileName),
   readWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceTextRead, workspaceId, folderIndex, relativePath),
   writeWorkspaceTextFile: (workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal = false) => ipcRenderer.invoke(IPC.workspaceTextWrite, workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal),
-  startWorkspaceWatch: (workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]) => ipcRenderer.invoke(IPC.workspaceWatchStart, workspaceId, subscriptionId, targets),
-  stopWorkspaceWatch: (subscriptionId: string) => ipcRenderer.invoke(IPC.workspaceWatchStop, subscriptionId),
-  onWorkspaceFileChange: (listener: (subscriptionId: string, change: WorkspaceFileChange) => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, subscriptionId: string, change: WorkspaceFileChange) => listener(subscriptionId, change);
-    ipcRenderer.on(IPC.workspaceFileChanged, handler);
-    return () => ipcRenderer.removeListener(IPC.workspaceFileChanged, handler);
+  startWorkspaceWatch: (workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]) => ipcRenderer.invoke(IPC.workspaceWatchStart, workspaceId, scopeWorkspaceWatchId(coreConnectionId, subscriptionId), targets),
+  stopWorkspaceWatch: (subscriptionId: string) => ipcRenderer.invoke(IPC.workspaceWatchStop, scopeWorkspaceWatchId(coreConnectionId, subscriptionId)),
+  onCoreEvent: (listener: (event: CoreEvent) => void) => {
+    coreEventListeners.add(listener);
+    return () => coreEventListeners.delete(listener);
   },
   previewWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFilePreview, workspaceId, folderIndex, relativePath),
   listWorkspaceNotebookKernels: () => ipcRenderer.invoke(IPC.workspaceNotebookKernels),
@@ -142,4 +160,30 @@ const api: DesktopApi = {
   }
 };
 
-contextBridge.exposeInMainWorld("microlink", api);
+const coreMethods: (keyof CoreClient)[] = [
+  "connectCore", "disconnectCore", "loadAppData", "updateAppData", "getStatus", "getExtensionInventory",
+  "prompt", "deleteConversation", "cancel", "cancelAgent", "configureAgents", "configureHarnesses",
+  "refreshHarnessInstallations", "testHarnessConfiguration", "listAgentModels", "getAgentCapabilities",
+  "authenticateAgent", "authenticateHarness", "startDeepSeekLogin", "getDeepSeekLoginState", "cancelDeepSeekLogin",
+  "startCodexLogin", "getCodexLoginState", "cancelCodexLogin", "getHarnessUsage", "hasDeepSeekUsageApiKey",
+  "saveDeepSeekUsageApiKey", "startAttachmentUpload", "writeAttachmentUploadChunk", "finishAttachmentUpload",
+  "abortAttachmentUpload", "listWorkspaceDirectory", "createWorkspaceTextFile", "readWorkspaceTextFile",
+  "writeWorkspaceTextFile", "startWorkspaceWatch", "stopWorkspaceWatch", "previewWorkspaceFile",
+  "onCoreEvent",
+  "listWorkspaceNotebookKernels", "importWorkspaceMarkdownImage", "previewWorkspaceMarkdownImage",
+  "openWorkspaceFile", "listWorkspaceTodos", "createWorkspaceTodo", "updateWorkspaceTodo", "deleteWorkspaceTodo",
+  "startCommunication", "listRemoteConnections", "testRemoteConnection", "saveRemoteConnection",
+  "deleteRemoteConnection", "browseRemoteDirectory", "respondPermission", "answerQuestion"
+];
+const coreClient = Object.fromEntries(coreMethods.map((method) => [method, api[method]])) as unknown as CoreClient;
+const desktopMethods: (keyof DesktopCapabilities)[] = [
+  "chooseHarnessExecutable", "chooseHarnessDirectory", "openExternal", "generatedImagePreview",
+  "previewWorkspaceImage", "openWorkspacePath", "copyGeneratedImage", "setZoomLevel",
+  "setTheme", "createTerminal", "writeTerminal", "resizeTerminal", "closeTerminal", "readTerminalClipboard",
+  "writeTerminalClipboard", "onTerminalData", "onTerminalExit", "chooseWorkspaceFolders", "listDownloads",
+  "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads"
+];
+const desktopCapabilities = Object.fromEntries(desktopMethods.map((method) => [method, api[method]])) as DesktopCapabilities;
+
+contextBridge.exposeInMainWorld("core", coreClient);
+contextBridge.exposeInMainWorld("microlink", desktopCapabilities);

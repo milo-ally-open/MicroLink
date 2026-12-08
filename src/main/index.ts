@@ -15,7 +15,7 @@ import { registerRemoteWorkspaceIpcHandlers } from "./ipc/remoteWorkspaceHandler
 import { sanitizeEventForRenderer } from "./ipc/sanitizeEvent";
 import { diagnosticError } from "./utils/diagnosticLog";
 import { IPC } from "../shared/ipc";
-import type { AcpEvent } from "../shared/contracts/events";
+import type { CoreEvent } from "../shared/contracts/events";
 import { SqliteDatabase } from "./infrastructure/SqliteDatabase";
 import { ApplicationEventBus } from "../core/application/events/ApplicationEventBus";
 import { CoreService } from "../core/CoreService";
@@ -35,6 +35,9 @@ import { McpApplicationApiService } from "./services/mcp/McpApplicationApiServic
 import { McpHostProcessService } from "./services/mcp/McpHostProcessService";
 import { McpQuestionService } from "./services/mcp/McpQuestionService";
 import { UserQuestionApplicationService } from "../core/application/communication/UserQuestionApplicationService";
+import { PermissionApplicationService } from "../core/application/permissions/PermissionApplicationService";
+import { McpToolApplicationService } from "../core/application/mcp/McpToolApplicationService";
+import type { RemoteControlToolPort } from "../core/application/ports/RemoteControlToolPort";
 import { FileWorkbenchService } from "./services/workspace/FileWorkbenchService";
 import { CompositeWorkspaceFileAccess } from "./infrastructure/CompositeWorkspaceFileAccess";
 import { HarnessInstallationApplicationService } from "../core/application/harness/HarnessInstallationApplicationService";
@@ -431,9 +434,10 @@ app.whenReady().then(async () => {
     createImagePreviewToken: (imagePath) => electronDesktop.workspaceImagePreview(imagePath),
     openPath: (filePath) => shell.openPath(filePath)
   });
-  const emit = (event: AcpEvent) => {
+  const emit = (event: CoreEvent) => {
     core?.publish(sanitizeEventForRenderer(event));
   };
+  const permissions = new PermissionApplicationService(emit);
   applicationEvents.subscribe((event) => {
     if (event.type === "WorkspaceMcpOperation") {
       const { type: _eventType, ...operationEvent } = event;
@@ -454,38 +458,29 @@ app.whenReady().then(async () => {
     deliverMessage: (input) => manager?.deliverCollaborationMessage(input) ?? Promise.resolve(false)
   });
   const adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : applicationRoot;
-  const applicationApi = new McpApplicationApiService(workspaceTodos, {
-    listAgents: (roomId, sourceAgentId) => collaboration.listAgents(roomId, sourceAgentId),
-    sendMessage: async (roomId, sourceAgentId, targetAgentId, message) => collaboration.sendMessage(roomId, sourceAgentId, targetAgentId, message),
-    askUserQuestion: (input) => questions.ask(input)
-  }, applicationEvents, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")), {
+  const remoteToolPort: RemoteControlToolPort = {
+    listConnections: () => remoteWorkspace.listConnections(),
     listDirectory: (workspaceId, connectionId, remotePath) => remoteWorkspace.listWorkspaceDirectory(workspaceId, connectionId, remotePath),
     readFile: (workspaceId, connectionId, remotePath) => remoteWorkspace.readWorkspaceFile(workspaceId, connectionId, remotePath),
     writeFile: (workspaceId, connectionId, remotePath, content) => remoteWorkspace.writeWorkspaceFile(workspaceId, connectionId, remotePath, content),
     executeCommand: (workspaceId, connectionId, cwd, command) => remoteWorkspace.executeWorkspaceCommand(workspaceId, connectionId, cwd, command),
     assertPathLinked: (workspaceId, connectionId, remotePath) => {
       if (!remoteWorkspace.isPathLinked(workspaceId, connectionId, remotePath)) throw new Error("The remote directory is outside folders linked to this workspace.");
-    },
-    getPermissionProfile: (agentId) => {
-      const agent = manager?.getStatus().agents.find((candidate) => candidate.id === agentId);
-      return agent ? { ...agent.permission, harnessProfile: agent.harnessProfile } : null;
-    },
-    approveCommand: async ({ roomId, agentId, language, connectionId, cwd, command }) => {
-      if (!manager) return false;
-      const commandPreview = command.length > 1000 ? `${command.slice(0, 1000)}…` : command;
-      const labels = language === "en"
-        ? { title: "Approve remote command", description: `Run on ${remoteWorkspace.listConnections().find((item) => item.id === connectionId)?.name ?? connectionId} from ${cwd}?\n\nCommand: ${commandPreview}`, allow: "Run once", reject: "Reject" }
-        : language === "ja"
-          ? { title: "リモートコマンドを承認", description: `${remoteWorkspace.listConnections().find((item) => item.id === connectionId)?.name ?? connectionId} の ${cwd} で実行しますか？\n\nコマンド: ${commandPreview}`, allow: "今回実行", reject: "拒否" }
-          : { title: "批准远程命令", description: `是否在 ${remoteWorkspace.listConnections().find((item) => item.id === connectionId)?.name ?? connectionId} 的 ${cwd} 中运行？\n\n命令：${commandPreview}`, allow: "仅执行一次", reject: "拒绝" };
-      const optionId = await manager.permissions.request({
-        roomId, agentId, source: "client-fs", scope: "once", title: labels.title,
-        description: labels.description, toolCall: { connectionId, cwd, command },
-        options: [{ optionId: "allow_once", name: labels.allow, kind: "allow_once" }, { optionId: "reject_once", name: labels.reject, kind: "reject_once" }]
-      });
-      return optionId === "allow_once";
     }
+  };
+  const mcpTools = new McpToolApplicationService({
+    todos: workspaceTodos,
+    communication: collaboration,
+    questions,
+    remote: remoteToolPort,
+    permissions,
+    agentPolicy: { getPermissionProfile: (agentId) => manager?.harnessAdministration.getPermissionProfile(agentId) ?? null },
+    events: applicationEvents
   });
+  const applicationApi = new McpApplicationApiService(() => {
+    if (!core) throw new Error("MicroLink Core is not ready.");
+    return core;
+  }, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")));
   const communication = new McpHostProcessService({
     nodeRuntime: runtime,
     entryPath: path.join(adapterRoot, "dist", "main", "mcpHost.mjs"),
@@ -508,9 +503,14 @@ app.whenReady().then(async () => {
     resourcesRoot,
     initialWorkspacePath,
     openExternal: (url) => shell.openExternal(url),
-    collaboration, conversations, communication, questions, runtime, installations: harnessInstallations
+    collaboration, conversations, communication, questions, permissions, runtime, installations: harnessInstallations
   });
-  core = new CoreService(manager, applicationData, questions, { workspaceTodos, remoteWorkspace, workspaceFiles });
+  core = new CoreService(
+    { sessions: manager.sessions, harnessAdministration: manager.harnessAdministration, attachments: manager.attachments, communication: manager.communicationRuntime },
+    applicationData,
+    questions,
+    { workspaceTodos, remoteWorkspace, workspaceFiles, permissions, mcpTools }
+  );
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
   downloads = new DownloadManager((items) => {
@@ -541,6 +541,7 @@ app.on("before-quit", (event) => {
     try { await manager?.dispose(); }
     catch (error) { console.error("Could not shut down Agent services cleanly:", diagnosticError(error)); }
     finally {
+      core?.dispose();
       terminalService.dispose();
       desktopRuntime?.dispose();
       desktopRuntime = null;

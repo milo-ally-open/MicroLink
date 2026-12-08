@@ -45,7 +45,6 @@ export const IPC = {
   workspaceFilePreview: "workspace-files:preview",
   workspaceWatchStart: "workspace-files:watch-start",
   workspaceWatchStop: "workspace-files:watch-stop",
-  workspaceFileChanged: "workspace-files:changed",
   workspaceNotebookKernels: "workspace-files:notebook-kernels",
   workspaceMarkdownImageImport: "workspace-files:markdown-image-import",
   workspaceMarkdownImagePreview: "workspace-files:markdown-image-preview",

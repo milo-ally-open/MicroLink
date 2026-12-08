@@ -1,4 +1,4 @@
-import type { AcpEvent } from "../../../shared/contracts/events";
+import type { CoreEvent } from "../../../shared/contracts/events";
 import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
@@ -26,13 +26,13 @@ export class AcpSessionRuntime {
   private readonly sessions = new Map<string, AcpConnection>();
   private readonly roomContexts = new Map<string, AcpSessionContext>();
   private readonly createConnection: AcpConnectionFactory;
-  private readonly emit: (event: AcpEvent) => void;
+  private readonly emit: (event: CoreEvent) => void;
   private readonly cancelRoomPermissions: (roomId: string) => void;
   private readonly cancelAgentPermissions: (agentId: AgentId) => void;
 
   constructor(
     createConnection: AcpConnectionFactory,
-    emit: (event: AcpEvent) => void,
+    emit: (event: CoreEvent) => void,
     cancelRoomPermissions: (roomId: string) => void,
     cancelAgentPermissions: (agentId: AgentId) => void
   ) {

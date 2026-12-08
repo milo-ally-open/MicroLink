@@ -9,7 +9,7 @@ export interface PersistedAppData {
 
 export type ApplicationDataCommand =
   | { type: "initialize"; data: PersistedAppData }
-  | { type: "replace-workspaces"; workspaces: unknown[] }
-  | { type: "replace-conversations"; conversations: unknown[] }
+  | { type: "mutate-workspaces"; upsert: unknown[]; deleteIds: string[] }
+  | { type: "mutate-conversations"; upsert: unknown[]; deleteIds: string[] }
   | { type: "set-user-profile"; userProfile: PersistedAppData["userProfile"] }
   | { type: "set-language"; language: AppLanguage };

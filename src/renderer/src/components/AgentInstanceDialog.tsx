@@ -51,7 +51,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     if (!open || !harnessId) return;
     let current = true;
     setExtensionInventory(null);
-    void window.microlink.getExtensionInventory().then((inventory) => {
+    void window.core.getExtensionInventory().then((inventory) => {
       if (current) setExtensionInventory(inventory[harnessId]);
     }).catch(() => {
       if (current) setExtensionInventory(null);
@@ -62,7 +62,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   useEffect(() => {
     if (!open || !workspaceAssociations.some((association) => association.kind === "remote")) return;
     let current = true;
-    void window.microlink.listRemoteConnections().then((connections) => {
+    void window.core.listRemoteConnections().then((connections) => {
       if (current) setRemoteConnections(connections);
     }).catch(() => {
       if (current) setRemoteConnections([]);
@@ -77,7 +77,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     modelCatalogLoadingFor.current = requestedModel;
     setModelCatalogLoading(true);
     try {
-      const catalog = await window.microlink.listAgentModels(agentId, requestedModel);
+      const catalog = await window.core.listAgentModels(agentId, requestedModel);
       if (modelCatalogRequest.current === requestId) {
         modelCatalogLoadedFor.current = requestedModel;
         setModelCatalog(catalog);

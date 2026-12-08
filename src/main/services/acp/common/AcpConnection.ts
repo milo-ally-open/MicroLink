@@ -1,13 +1,13 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { AcpEvent } from "../../../../shared/contracts/events";
+import type { CoreEvent } from "../../../../shared/contracts/events";
 import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../../shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "../../../../shared/contracts/workspace";
 import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../../shared/agentPromptI18n";
-import { PermissionService } from "../../permission/PermissionService";
+import type { PermissionRequestPort } from "../../../../core/application/ports/PermissionRequestPort";
 import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
@@ -77,9 +77,9 @@ export class AcpConnection {
     roomId: string,
     private readonly launch: LaunchCommand,
     private readonly workspace: WorkspaceService,
-    private readonly permissions: PermissionService,
+    private readonly permissions: PermissionRequestPort,
     private readonly communication: AgentToolServerPort,
-    private readonly emit: (event: AcpEvent) => void,
+    private readonly emit: (event: CoreEvent) => void,
     private readonly environment: NodeJS.ProcessEnv,
     private readonly openExternal: (url: string) => Promise<void>,
     private readonly workspaceId = "default-workspace",

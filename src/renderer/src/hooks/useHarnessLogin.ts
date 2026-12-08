@@ -40,16 +40,16 @@ export interface LoginControls<State extends LoginState> {
 }
 
 const CODEX_LOGIN: LoginAdapter<CodexLoginState> = {
-  getState: (harnessId) => window.microlink.getCodexLoginState(harnessId),
-  start: (harnessId) => window.microlink.startCodexLogin(harnessId),
-  cancel: (harnessId) => window.microlink.cancelCodexLogin(harnessId),
+  getState: (harnessId) => window.core.getCodexLoginState(harnessId),
+  start: (harnessId) => window.core.startCodexLogin(harnessId),
+  cancel: (harnessId) => window.core.cancelCodexLogin(harnessId),
   pollMs: 1200
 };
 
 const DEEPSEEK_LOGIN: LoginAdapter<DeepSeekLoginState> = {
-  getState: (harnessId) => window.microlink.getDeepSeekLoginState(harnessId),
-  start: (harnessId) => window.microlink.startDeepSeekLogin(harnessId),
-  cancel: (harnessId) => window.microlink.cancelDeepSeekLogin(harnessId),
+  getState: (harnessId) => window.core.getDeepSeekLoginState(harnessId),
+  start: (harnessId) => window.core.startDeepSeekLogin(harnessId),
+  cancel: (harnessId) => window.core.cancelDeepSeekLogin(harnessId),
   pollMs: 1500
 };
 

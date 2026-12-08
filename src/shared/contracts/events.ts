@@ -1,6 +1,8 @@
 import type { AgentConnectionState, AgentId } from "./agent";
 import type { HarnessId } from "./harness";
 import type { SessionUpdateEvent } from "./acpSessionEvents";
+import type { ApplicationDataCommand } from "./application";
+import type { WorkspaceFileChange } from "./workspace";
 
 export interface PermissionOption {
   optionId: string;
@@ -8,7 +10,7 @@ export interface PermissionOption {
   kind?: string;
 }
 
-export type PermissionSource = "client-fs" | "harness-tool";
+export type PermissionSource = "client-fs" | "harness-tool" | "remote-command";
 
 export interface PermissionRequestEvent {
   type: "permission_request";
@@ -52,12 +54,15 @@ export interface WorkspaceMcpOperationEvent {
   error?: string;
 }
 
-export type AcpEvent =
+export type CoreEvent =
+  | { type: "application_data_changed"; command: Exclude<ApplicationDataCommand, { type: "initialize" }> }
   | WorkspaceMcpOperationEvent
   | { type: "workspace_todo_changed"; workspaceId: string; todoId: string; operation: "created" | "updated" | "deleted" }
+  | { type: "workspace_file_changed"; subscriptionId: string; change: WorkspaceFileChange }
   | { type: "question_request"; questionId: string; roomId: string; agentId: AgentId; question: string; options: Array<{ label: string; description?: string }>; allowCustom: boolean }
+  | { type: "question_result"; questionId: string; roomId: string; agentId: AgentId; outcome: "answered" | "cancelled" | "timed_out" | "shutdown"; at: number }
   | PermissionRequestEvent
-  | { type: "permission_result"; roomId: string; agentId: AgentId; approvalId: string; source: PermissionSource; scope: "once" | "session"; decision: "allow" | "session" | "deny" | "cancelled"; title: string; target: string; at: number }
+  | { type: "permission_result"; roomId: string; agentId: AgentId; approvalId: string; source: PermissionSource; scope: "once" | "session"; decision: "allow" | "session" | "deny" | "cancelled" | "timed_out"; title: string; target: string; at: number }
   | SessionUpdateEvent
   | AgentStatusEvent
   | { type: "auth_url"; roomId: string; agentId: AgentId; harnessId?: HarnessId; url: string; message: string; browserError?: string }

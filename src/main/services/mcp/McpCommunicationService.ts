@@ -1,10 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { z } from "zod";
 import type { AgentId } from "../../../shared/contracts/agent";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
 import type { McpAgentHandlers } from "./types";
 import type { McpWorkspaceService, WorkspaceMcpContext } from "./McpWorkspaceService.ts";
 import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
+import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
 
 /** Tools exposed by MicroLink's own MCP server. */
 export const DEFAULT_MCP_TOOLS = DEFAULT_WORKSPACE_MCP_TOOLS;
@@ -25,7 +25,7 @@ export class McpCommunicationService {
     const prompts = getAgentPromptMessages(context.language).tools;
     if (enabledTools.includes("list_agents")) server.registerTool("list_agents", {
       description: prompts.listAgents,
-      inputSchema: z.object({})
+      inputSchema: workspaceMcpInputSchemas.list_agents
     }, async () => {
       const result = await operations.run(context, "list_agents", {}, async () => ({ agents: await this.handlers.listAgents(roomId, agentId, context.registrationToken) }), (value) => formatAgentPrompt(prompts.agentsInChat, { count: value.agents.length }));
       return { content: [{ type: "text" as const, text: JSON.stringify(result.agents) }] };
@@ -33,10 +33,7 @@ export class McpCommunicationService {
 
     if (enabledTools.includes("send_message")) server.registerTool("send_message", {
       description: prompts.sendMessage,
-      inputSchema: {
-        target_agent_id: z.string().min(1).max(80),
-        message: z.string().trim().min(1).max(20_000)
-      }
+      inputSchema: workspaceMcpInputSchemas.send_message
     }, async ({ target_agent_id, message }) => {
       try {
         const result = await operations.run(context, "send_message", { target_agent_id, message }, async () => {

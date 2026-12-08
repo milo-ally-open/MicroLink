@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,11 +9,39 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { SqliteDatabase } from "../../infrastructure/SqliteDatabase.ts";
 import { ApplicationEventBus } from "../../../core/application/events/ApplicationEventBus.ts";
 import { WorkspaceTodoApplicationService } from "../../../core/application/workspace/WorkspaceTodoApplicationService.ts";
+import { McpToolApplicationService } from "../../../core/application/mcp/McpToolApplicationService.ts";
+import { PermissionApplicationService } from "../../../core/application/permissions/PermissionApplicationService.ts";
 import { SqliteWorkspaceTodoRepository } from "../../infrastructure/SqliteWorkspaceTodoRepository.ts";
 import { McpApplicationApiService } from "./McpApplicationApiService.ts";
 import { McpHostProcessService } from "./McpHostProcessService.ts";
 
 const hostEntry = fileURLToPath(new URL("../../../../dist/main/mcpHost.mjs", import.meta.url));
+
+test("disposing during MCP Host startup prevents a child process from being spawned", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-mcp-start-race-"));
+  const entryPath = path.join(directory, "host.mjs");
+  await writeFile(entryPath, 'process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, endpoint: "http://127.0.0.1:1" }) + "\\n"); process.stdin.resume();');
+  let releaseStart;
+  const startGate = new Promise((resolve) => { releaseStart = resolve; });
+  let apiDisposed = false;
+  const applicationApi = {
+    start: async () => { await startGate; return { endpoint: "http://127.0.0.1:1", token: "test-token" }; },
+    dispose: async () => { apiDisposed = true; }
+  };
+  const host = new McpHostProcessService({ nodeRuntime: { path: process.execPath }, entryPath, applicationApi });
+  try {
+    const starting = host.start();
+    const stopping = host.dispose();
+    releaseStart();
+    await assert.rejects(starting, /disposed/i);
+    await stopping;
+    assert.equal(host.child, null);
+    assert.equal(apiDisposed, true);
+  } finally {
+    await host.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("standalone MCP Host routes scoped tools through the authenticated application API", async (t) => {
   const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-mcp-host-"));
@@ -22,11 +50,17 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   const events = [];
   applicationEvents.subscribe((event) => events.push(event));
   const todos = new WorkspaceTodoApplicationService(new SqliteWorkspaceTodoRepository(database), applicationEvents);
-  const api = new McpApplicationApiService(todos, {
-    listAgents: () => [{ id: "reviewer", name: "Reviewer", status: "online" }],
-    sendMessage: async () => ({ messageId: "message-1" }),
-    askUserQuestion: async () => "Continue"
-  }, applicationEvents);
+  const mcpTools = new McpToolApplicationService({
+    todos,
+    communication: { listAgents: () => [{ id: "reviewer", name: "Reviewer", status: "online" }], sendMessage: async () => ({ messageId: "message-1" }) },
+    questions: { ask: async () => "Continue", getPendingQuestions: () => [], answer: () => {}, dispose: () => {} },
+    remote: null,
+    permissions: new PermissionApplicationService(() => {}),
+    agentPolicy: { getPermissionProfile: () => null },
+    events: applicationEvents
+  });
+  const core = { invokeMcpTool: (...args) => mcpTools.invoke(...args) };
+  const api = new McpApplicationApiService(() => core);
   const host = new McpHostProcessService({
     nodeRuntime: { path: process.execPath, version: process.version },
     entryPath: hostEntry,

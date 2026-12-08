@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import { z } from "zod";
 import type { AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import { getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
 import type { UserQuestionRequest } from "../../../core/application/ports/UserQuestionPort";
+import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
 
 export type QuestionToolHandler = (input: UserQuestionRequest, registrationToken: string) => Promise<string | null>;
 
@@ -23,14 +23,7 @@ export class McpQuestionService {
     const prompts = getAgentPromptMessages(language).tools;
     server.registerTool("ask_user_question", {
       description: prompts.askUserQuestion,
-      inputSchema: {
-        question: z.string().trim().min(1).max(2000),
-        options: z.array(z.object({
-          label: z.string().trim().min(1).max(200),
-          description: z.string().trim().max(500).optional()
-        })).max(8).optional(),
-        allow_custom: z.boolean().optional()
-      }
+      inputSchema: workspaceMcpInputSchemas.ask_user_question
     }, async ({ question, options, allow_custom }) => {
       try {
         const inputValue: UserQuestionRequest = {

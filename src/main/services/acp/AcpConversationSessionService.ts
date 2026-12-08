@@ -1,0 +1,117 @@
+import type { CoreEvent } from "../../../shared/contracts/events";
+import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
+import type { AttachmentReference, PromptRequest } from "../../../shared/contracts/acp";
+import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace";
+import type { WorkspaceFolderLookupPort } from "../../../core/application/ports/ApplicationStateRepository";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
+import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService";
+import type { ConversationApplicationService } from "../../../core/application/communication/ConversationApplicationService";
+import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
+import type { AgentSessionPort } from "../../../core/application/ports/AgentSessionPort";
+import type { RuntimeStatus } from "../../../shared/contracts/agent";
+import type { ExtensionInventory } from "../../../shared/contracts/harness";
+import { WorkspaceService } from "../workspace/WorkspaceService.ts";
+import { AcpSessionRuntime, type AcpSessionContext } from "./AcpSessionRuntime.ts";
+import type { AcpConnection } from "./common/AcpConnection";
+
+/** Owns conversation dispatch, workspace scoping, and live ACP session lifecycle. */
+export class AcpConversationSessionService implements AgentSessionPort {
+  private readonly runtime: AcpSessionRuntime;
+  private readonly dependencies: {
+    baseWorkspace: WorkspaceService;
+    workspaceFolders: WorkspaceFolderLookupPort;
+    permissions: PermissionRequestPort;
+    conversations: ConversationApplicationService;
+    collaboration: AgentCollaborationApplicationService;
+    emit: (event: CoreEvent) => void;
+    getStatus: () => RuntimeStatus;
+    getExtensionInventory: () => Promise<ExtensionInventory>;
+    getAgents: () => AgentConfiguration[];
+    createConnection: (agent: AgentConfiguration, roomId: string, context: AcpSessionContext) => AcpConnection;
+  };
+
+  constructor(dependencies: AcpConversationSessionService["dependencies"]) {
+    this.dependencies = dependencies;
+    this.runtime = new AcpSessionRuntime(
+      (agent, roomId, context) => dependencies.createConnection(agent, roomId, context),
+      dependencies.emit,
+      (roomId) => dependencies.permissions.cancelRoom(roomId),
+      (agentId) => dependencies.permissions.cancelAgent(agentId)
+    );
+  }
+
+  get sessions(): AcpConnection[] { return this.runtime.all; }
+  getStatus(): RuntimeStatus { return this.dependencies.getStatus(); }
+  getExtensionInventory(): Promise<ExtensionInventory> { return this.dependencies.getExtensionInventory(); }
+  sessionsForAgent(agentId: AgentId): AcpConnection[] { return this.runtime.sessionsForAgent(agentId); }
+  currentForAgent(agentId: AgentId): AcpConnection | undefined { return this.runtime.currentForAgent(agentId); }
+  latestWorkspace(): WorkspaceService { return this.runtime.latestWorkspace(this.dependencies.baseWorkspace); }
+
+  async prompt(request: PromptRequest): Promise<{ accepted: true }> {
+    return this.dependencies.conversations.dispatch(request, this.dependencies.getAgents(), this.dependencies.collaboration, {
+      prepareWorkspace: (turn, attachments) => this.prepareConversationWorkspace(turn, attachments),
+      ensureSession: async (turn, agentId) => {
+        const agent = this.dependencies.getAgents().find((candidate) => candidate.id === agentId);
+        if (!agent) throw new Error("The selected Agent is no longer configured.");
+        return this.runtime.ensureSession(turn.roomId, agentId, agent);
+      },
+      flushCollaboration: (roomId, agentId) => this.dependencies.collaboration.flush(roomId, agentId)
+    });
+  }
+
+  private async prepareConversationWorkspace(
+    turn: ReturnType<ConversationApplicationService["prepare"]>,
+    attachments: AttachmentReference[]
+  ): Promise<void> {
+    const { roomId, workspaceId, workspaceFolders, language } = turn;
+    const savedAssociations = this.dependencies.workspaceFolders.getWorkspaceFolderAssociations(workspaceId);
+    const workspaceAssociations: WorkspaceFolderAssociation[] = savedAssociations
+      ?? workspaceFolders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }));
+    // Persisted associations win because the local folder projection may lag after remote roots change.
+    const localFolders = savedAssociations
+      ? workspaceAssociations.filter((folder) => folder.kind === "local").map((folder) => folder.path)
+      : workspaceFolders;
+    if (!workspaceAssociations.length) throw new Error("Add a local or remote folder to this workspace before messaging an Agent.");
+    const sessionWorkspace = new WorkspaceService(localFolders);
+    if (localFolders.length) await sessionWorkspace.setPaths(localFolders);
+    for (const attachment of attachments) {
+      if (!attachment || typeof attachment.name !== "string" || attachment.name.length > 180 || typeof attachment.mimeType !== "string" ||
+        typeof attachment.path !== "string" || attachment.path.length > 4096 || (attachment.kind !== "image" && attachment.kind !== "file")) {
+        throw new Error("附件引用格式无效。");
+      }
+      await sessionWorkspace.validateFilePath(attachment.path);
+    }
+    const workspaceKey = JSON.stringify({ workspaceId, localPaths: sessionWorkspace.paths, workspaceAssociations });
+    const previousWorkspaceKey = this.runtime.getRoomContext(roomId)?.workspaceKey;
+    this.runtime.setRoomContext(roomId, { workspaceKey, workspaceId, language, workspace: sessionWorkspace, workspaceAssociations });
+    if (previousWorkspaceKey && previousWorkspaceKey !== workspaceKey) this.dependencies.collaboration.clearRoom(roomId);
+  }
+
+  deleteConversation(roomId: string): void {
+    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(roomId)) throw new Error("无效的对话 ID。");
+    this.runtime.deleteRoom(roomId);
+    this.dependencies.collaboration.clearRoom(roomId);
+  }
+
+  cancel(roomId: string): void { this.runtime.cancelRoom(roomId); }
+
+  cancelAgent(roomId: string, agentId: AgentId): void {
+    this.runtime.cancelAgent(roomId, agentId);
+    this.dependencies.collaboration.clearAgent(roomId, agentId);
+  }
+
+  disposeAgent(agentId: AgentId): void { this.runtime.disposeAgent(agentId); }
+  getAgentStatus(roomId: string, agentId: AgentId): AgentChatMember["status"] { return this.runtime.getAgentStatus(roomId, agentId); }
+
+  async deliverCollaborationMessage(input: AgentCollaborationDelivery): Promise<boolean> {
+    const agent = this.dependencies.getAgents().find((candidate) => candidate.id === input.targetAgentId);
+    if (!agent?.configured) return false;
+    return this.runtime.deliver(input, agent);
+  }
+
+  handleMcpHostExit(registrations: Array<{ roomId: string; agentId: AgentId }>, exitCode: number | null): void {
+    this.runtime.handleHostExit(registrations, exitCode);
+  }
+
+  dispose(): void { this.runtime.dispose(); }
+}

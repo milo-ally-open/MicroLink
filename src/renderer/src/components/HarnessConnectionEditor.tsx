@@ -112,7 +112,7 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
     setRefreshingInstallation(true);
     setInstallationError("");
     try {
-      const harnesses = await window.microlink.refreshHarnessInstallations([harness]);
+      const harnesses = await window.core.refreshHarnessInstallations([harness]);
       const refreshed = harnesses.find((entry) => entry.id === harness.id)?.installation;
       if (refreshed) onChange({ installation: refreshed });
     } catch (error) {

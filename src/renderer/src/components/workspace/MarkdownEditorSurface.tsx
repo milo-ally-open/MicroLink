@@ -167,7 +167,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
       if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(source)) return "";
       const cached = imagePreviewCacheRef.current.get(source);
       if (cached) return cached;
-      const pending = window.microlink.previewWorkspaceMarkdownImage(workspaceId, folderIndex, relativePath, source).then((url) => {
+      const pending = window.core.previewWorkspaceMarkdownImage(workspaceId, folderIndex, relativePath, source).then((url) => {
         if (url) return url;
         onErrorRef.current(t("workbenchMarkdownImageUnavailable"));
         return "";
@@ -178,7 +178,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
     const uploadImage = async (file: File): Promise<string> => {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
-        const result = await window.microlink.importWorkspaceMarkdownImage(workspaceId, folderIndex, relativePath, file.name, bytes);
+        const result = await window.core.importWorkspaceMarkdownImage(workspaceId, folderIndex, relativePath, file.name, bytes);
         imagePreviewCacheRef.current.delete(result.relativePath);
         return result.relativePath;
       } catch (error) {
@@ -460,7 +460,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
     imageInsertRangeRef.current = null;
     setImagePrompt(null);
     try {
-      const source = await window.microlink.importWorkspaceMarkdownImage(workspaceId, folderIndex, relativePath, file.name, new Uint8Array(await file.arrayBuffer()));
+      const source = await window.core.importWorkspaceMarkdownImage(workspaceId, folderIndex, relativePath, file.name, new Uint8Array(await file.arrayBuffer()));
       imagePreviewCacheRef.current.delete(source.relativePath);
       await editorRef.current?.editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);

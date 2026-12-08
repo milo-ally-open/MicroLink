@@ -9,6 +9,17 @@ import type { Conversation, ProjectWorkspace, UserProfile } from "../model";
 
 type Translator = (key: string, values?: Record<string, string | number>) => string;
 
+function entityChanges<T extends { id: string }>(previous: T[], next: T[]) {
+  const previousById = new Map(previous.map((item) => [item.id, item]));
+  const nextById = new Map(next.map((item) => [item.id, item]));
+  const upsert = next.filter((item) => {
+    const old = previousById.get(item.id);
+    return !old || JSON.stringify(old) !== JSON.stringify(item);
+  });
+  const deleteIds = previous.filter((item) => !nextById.has(item.id)).map((item) => item.id);
+  return { upsert, deleteIds };
+}
+
 interface Options {
   language: AppLanguage;
   setLanguage: (language: AppLanguage) => void;
@@ -33,24 +44,32 @@ export function useApplicationData({ setLanguage, translate, statusRef, setRunti
   translateRef.current = translate;
 
   const execute = useCallback(async (command: ApplicationDataCommand) => {
-    try { await window.microlink.updateAppData(command); }
+    try { await window.core.updateAppData(command); }
     catch (error) {
       setRuntimeError(translateRef.current("databaseSaveError", { error: error instanceof Error ? error.message : String(error) }));
     }
   }, [setRuntimeError]);
 
   const setWorkspaces: Dispatch<SetStateAction<ProjectWorkspace[]>> = useCallback((action) => {
-    const next = typeof action === "function" ? action(workspacesRef.current) : action;
+    const previous = workspacesRef.current;
+    const next = typeof action === "function" ? action(previous) : action;
     workspacesRef.current = next;
     setWorkspacesState(next);
-    if (hydratedRef.current) void execute({ type: "replace-workspaces", workspaces: next });
+    if (hydratedRef.current) {
+      const changes = entityChanges(previous, next);
+      if (changes.upsert.length || changes.deleteIds.length) void execute({ type: "mutate-workspaces", ...changes });
+    }
   }, [execute]);
 
   const setConversations: Dispatch<SetStateAction<Conversation[]>> = useCallback((action) => {
-    const next = typeof action === "function" ? action(conversationsRef.current) : action;
+    const previous = conversationsRef.current;
+    const next = typeof action === "function" ? action(previous) : action;
     conversationsRef.current = next;
     setConversationsState(next);
-    if (hydratedRef.current) void execute({ type: "replace-conversations", conversations: next });
+    if (hydratedRef.current) {
+      const changes = entityChanges(previous, next);
+      if (changes.upsert.length || changes.deleteIds.length) void execute({ type: "mutate-conversations", ...changes });
+    }
   }, [execute]);
 
   const setUserProfile: Dispatch<SetStateAction<UserProfile>> = useCallback((action) => {
@@ -64,7 +83,7 @@ export function useApplicationData({ setLanguage, translate, statusRef, setRunti
     let disposed = false;
     const hydrate = async () => {
       try {
-        const stored = await window.microlink.loadAppData();
+        const stored = await window.core.loadAppData();
         const data = stored ?? {
           workspaces: loadWorkspaces(),
           conversations: loadConversations(),
@@ -87,7 +106,7 @@ export function useApplicationData({ setLanguage, translate, statusRef, setRunti
         }
         const restoredProfile = data.userProfile && typeof data.userProfile.name === "string" ? data.userProfile : loadUserProfile();
         if (!stored) {
-          await window.microlink.updateAppData({ type: "initialize", data: {
+          await window.core.updateAppData({ type: "initialize", data: {
             workspaces: restoredWorkspaces,
             conversations: restoredConversations,
             userProfile: restoredProfile,

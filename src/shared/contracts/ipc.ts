@@ -4,8 +4,9 @@ import type { AppLanguage, ApplicationDataCommand, PersistedAppData } from "./ap
 import type { AttachmentReference, PromptRequest, StartAttachmentUploadRequest } from "./acp";
 import type { CoreEventEnvelope, CoreSnapshot } from "./core";
 import type { DownloadItem } from "./downloads";
-import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTestResult, RemoteDirectoryListing, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceTodo, WorkspaceTodoStatus, WorkspaceWatchTarget } from "./workspace";
+import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTestResult, RemoteDirectoryListing, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceTodo, WorkspaceTodoStatus, WorkspaceWatchTarget } from "./workspace";
 import type { TerminalExitEvent, TerminalOutputEvent, TerminalSessionInfo } from "./terminal";
+import type { CoreEvent } from "./events";
 export interface DesktopApi {
   connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
   disconnectCore(): Promise<void>;
@@ -56,7 +57,7 @@ export interface DesktopApi {
   writeWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal?: boolean): Promise<{ modifiedAt: number; revision: string }>;
   startWorkspaceWatch(workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]): Promise<void>;
   stopWorkspaceWatch(subscriptionId: string): Promise<void>;
-  onWorkspaceFileChange(listener: (subscriptionId: string, change: WorkspaceFileChange) => void): () => void;
+  onCoreEvent(listener: (event: CoreEvent) => void): () => void;
   previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview>;
   listWorkspaceNotebookKernels(): Promise<WorkspaceNotebookKernel[]>;
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
@@ -96,6 +97,93 @@ export interface DesktopApi {
 
 declare global {
   interface Window {
-    microlink: DesktopApi;
+    core: CoreClient;
+    microlink: DesktopCapabilities;
   }
 }
+
+/** Transport-neutral business API exposed by a Core host. Keep this contract independent of DesktopApi. */
+export interface CoreClient {
+  connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
+  disconnectCore(): Promise<void>;
+  onCoreEvent(listener: (event: CoreEvent) => void): () => void;
+  loadAppData(): Promise<PersistedAppData | null>;
+  updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
+  getStatus(): Promise<RuntimeStatus>;
+  getExtensionInventory(): Promise<ExtensionInventory>;
+  prompt(request: PromptRequest): Promise<{ accepted: true }>;
+  deleteConversation(roomId: string): Promise<void>;
+  cancel(roomId: string): Promise<{ cancelled: true }>;
+  cancelAgent(roomId: string, agentId: AgentId): Promise<{ cancelled: true }>;
+  configureAgents(agents: AgentUpdate[]): Promise<AgentConfiguration[]>;
+  configureHarnesses(harnesses: HarnessConfiguration[]): Promise<HarnessConfiguration[]>;
+  refreshHarnessInstallations(harnesses?: HarnessConfiguration[]): Promise<HarnessConfiguration[]>;
+  testHarnessConfiguration(harness: HarnessConfiguration): Promise<HarnessProbeReport>;
+  listAgentModels(agentId: AgentId, modelOverride?: string): Promise<AgentModelCatalog>;
+  getAgentCapabilities(agentId: AgentId): Promise<AgentCapabilitiesReport>;
+  authenticateAgent(agentId: AgentId): Promise<void>;
+  authenticateHarness(harnessId: HarnessId): Promise<void>;
+  startDeepSeekLogin(harnessId: HarnessId): Promise<DeepSeekLoginStartResult>;
+  getDeepSeekLoginState(harnessId: HarnessId): Promise<DeepSeekLoginState>;
+  cancelDeepSeekLogin(harnessId: HarnessId): Promise<void>;
+  startCodexLogin(harnessId: HarnessId): Promise<CodexLoginStartResult>;
+  getCodexLoginState(harnessId: HarnessId): Promise<CodexLoginState>;
+  cancelCodexLogin(harnessId: HarnessId): Promise<void>;
+  getHarnessUsage(harnessId: HarnessId): Promise<HarnessUsageSnapshot>;
+  hasDeepSeekUsageApiKey(): Promise<boolean>;
+  saveDeepSeekUsageApiKey(apiKey: string): Promise<void>;
+  startAttachmentUpload(request: StartAttachmentUploadRequest): Promise<string>;
+  writeAttachmentUploadChunk(uploadId: string, index: number, chunk: Uint8Array): Promise<void>;
+  finishAttachmentUpload(uploadId: string): Promise<AttachmentReference>;
+  abortAttachmentUpload(uploadId: string): Promise<void>;
+  listWorkspaceDirectory(workspaceId: string, folderIndex: number, relativePath?: string): Promise<WorkspaceFileEntry[]>;
+  createWorkspaceTextFile(workspaceId: string, folderIndex: number, relativeDirectory: string, fileName: string): Promise<WorkspaceFileEntry>;
+  readWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ content: string; modifiedAt: number; revision: string }>;
+  writeWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal?: boolean): Promise<{ modifiedAt: number; revision: string }>;
+  startWorkspaceWatch(workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]): Promise<void>;
+  stopWorkspaceWatch(subscriptionId: string): Promise<void>;
+  previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview>;
+  listWorkspaceNotebookKernels(): Promise<WorkspaceNotebookKernel[]>;
+  importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
+  previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
+  openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+  listWorkspaceTodos(workspaceId: string): Promise<WorkspaceTodo[]>;
+  createWorkspaceTodo(workspaceId: string, title: string, description?: string): Promise<WorkspaceTodo>;
+  updateWorkspaceTodo(workspaceId: string, todoId: string, patch: { title?: string; description?: string; status?: WorkspaceTodoStatus }): Promise<WorkspaceTodo>;
+  deleteWorkspaceTodo(workspaceId: string, todoId: string): Promise<void>;
+  startCommunication(): Promise<RuntimeStatus["communicationMcp"]>;
+  listRemoteConnections(): Promise<RemoteConnectionProfile[]>;
+  testRemoteConnection(input: RemoteConnectionInput, trustedFingerprint?: string): Promise<RemoteConnectionTestResult>;
+  saveRemoteConnection(input: RemoteConnectionInput, trustedFingerprint: string): Promise<RemoteConnectionProfile>;
+  deleteRemoteConnection(connectionId: string): Promise<void>;
+  browseRemoteDirectory(connectionId: string, remotePath: string): Promise<RemoteDirectoryListing>;
+  respondPermission(approvalId: string, optionId: string): Promise<void>;
+  answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): Promise<void>;
+}
+
+/** Electron-only OS and window capabilities; never needed by another Core client. */
+export type DesktopCapabilities = Pick<DesktopApi,
+  | "chooseHarnessExecutable"
+  | "chooseHarnessDirectory"
+  | "openExternal"
+  | "generatedImagePreview"
+  | "previewWorkspaceImage"
+  | "openWorkspacePath"
+  | "copyGeneratedImage"
+  | "setZoomLevel"
+  | "setTheme"
+  | "createTerminal"
+  | "writeTerminal"
+  | "resizeTerminal"
+  | "closeTerminal"
+  | "readTerminalClipboard"
+  | "writeTerminalClipboard"
+  | "onTerminalData"
+  | "onTerminalExit"
+  | "chooseWorkspaceFolders"
+  | "listDownloads"
+  | "cancelDownload"
+  | "showDownloadInFolder"
+  | "clearDownloads"
+  | "onDownloads"
+>;

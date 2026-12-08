@@ -57,7 +57,7 @@ test("Core section commands merge against the latest state and preserve other bu
   service.execute({ type: "initialize", data });
   service.execute({ type: "set-language", language: "ja" });
   service.execute({ type: "set-user-profile", userProfile: { name: "Milo Ally", avatar: "avatar" } });
-  service.execute({ type: "replace-workspaces", workspaces: [{ id: "workspace_2", name: "Two", description: "", folders: [] }] });
+  service.execute({ type: "mutate-workspaces", deleteIds: ["workspace_1"], upsert: [{ id: "workspace_2", name: "Two", description: "", folders: [] }] });
 
   assert.equal(service.load().language, "ja");
   assert.deepEqual(service.load().userProfile, { name: "Milo Ally", avatar: "avatar" });

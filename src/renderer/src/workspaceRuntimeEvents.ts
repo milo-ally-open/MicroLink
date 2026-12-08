@@ -1,4 +1,4 @@
-import type { AcpEvent, WorkspaceMcpOperationEvent } from "../../shared/contracts/events";
+import type { CoreEvent, WorkspaceMcpOperationEvent } from "../../shared/contracts/events";
 
 export type WorkspaceRuntimeAction =
   | { type: "refresh_todos"; workspaceId: string }
@@ -6,7 +6,7 @@ export type WorkspaceRuntimeAction =
   | { type: "ignore" };
 
 /** Converts transport events into workspace-specific renderer actions. */
-export function routeWorkspaceRuntimeEvent(event: AcpEvent): WorkspaceRuntimeAction | null {
+export function routeWorkspaceRuntimeEvent(event: CoreEvent): WorkspaceRuntimeAction | null {
   if (event.type === "workspace_todo_changed") {
     return { type: "refresh_todos", workspaceId: event.workspaceId };
   }
