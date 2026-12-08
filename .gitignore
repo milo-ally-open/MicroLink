@@ -24,6 +24,11 @@
 
 # Keep project Skills trackable while ignoring other local .microlink state
 /.microlink/*
+!/.microlink/skills/
+/.microlink/skills/*
+!/.microlink/skills/**/
+!/.microlink/skills/**/SKILL.md
+!/.microlink/skills/**/mcp-tools.md
 !/.microlink/codex/
 !/.microlink/dsh/
 /.microlink/codex/*

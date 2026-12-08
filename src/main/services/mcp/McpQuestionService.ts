@@ -4,6 +4,7 @@ import type { AppLanguage } from "../../../shared/contracts/application";
 import { getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
 import type { UserQuestionRequest } from "../../../core/application/ports/UserQuestionPort";
 import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
+import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 
 export type QuestionToolHandler = (input: UserQuestionRequest, registrationToken: string) => Promise<string | null>;
 
@@ -18,10 +19,9 @@ export class McpQuestionService {
     this.askQuestion = askQuestion;
   }
 
-  registerTool(server: McpServer, roomId: string, agentId: AgentId, enabled: boolean, language: AppLanguage = "en", registrationToken = ""): void {
-    if (!enabled) return;
+  registerTool(server: McpServer, roomId: string, agentId: AgentId, _enabled: boolean, language: AppLanguage = "en", registrationToken = ""): RegisteredMcpTool {
     const prompts = getAgentPromptMessages(language).tools;
-    server.registerTool("ask_user_question", {
+    return server.registerTool("ask_user_question", {
       description: prompts.askUserQuestion,
       inputSchema: workspaceMcpInputSchemas.ask_user_question
     }, async ({ question, options, allow_custom }) => {

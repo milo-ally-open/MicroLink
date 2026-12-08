@@ -201,6 +201,7 @@ test("Core prompt crosses the conversation service and ACP session adapter for b
         const connection = {
           agentId: selectedAgent.id, roomId, language: context.language, status: "offline", cancelled: false, disposed: false,
           async start() { this.status = "online"; },
+          async configureSkillMcpGroups() {},
           async prompt(text, userName) {
             this.status = "busy";
             this.promptText = text;

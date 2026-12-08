@@ -52,7 +52,6 @@ export class McpHostProcessService implements AgentToolServerPort {
   async start(): Promise<string> { return this.ensureStarted(); }
 
   async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = [], language: AppLanguage = "en"): Promise<AgentToolServerRegistration> {
-    if (!enabledTools.length) return { mcpServers: [], dispose: () => undefined };
     const endpoint = await this.ensureStarted();
     const registrationId = randomUUID();
     const context: McpApplicationRegistration = { roomId, workspaceId, agentId, language, enabledTools: [...enabledTools] };
@@ -68,6 +67,13 @@ export class McpHostProcessService implements AgentToolServerPort {
     let disposed = false;
     return {
       mcpServers: mcpServers.map((server) => ({ ...server, url: endpoint })),
+      updateTools: async (nextTools) => {
+        if (disposed) throw new Error("MCP session registration has expired.");
+        const normalized = [...new Set(nextTools)];
+        await this.request("update-tools", { registrationId, enabledTools: normalized });
+        this.applicationApi.updateTools(token, normalized);
+        context.enabledTools = normalized;
+      },
       dispose: () => {
         if (disposed) return;
         disposed = true;

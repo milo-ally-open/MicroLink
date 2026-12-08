@@ -110,6 +110,9 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   assert.equal(created.todo.workspaceId, "workspace-one");
   const listed = JSON.parse((await client.callTool({ name: "workspace_todo_list", arguments: {} })).content[0].text);
   assert.deepEqual(listed.todos.map(({ id }) => id), [created.todo.id]);
+  await registered.updateTools(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]);
+  const executeTools = await client.listTools();
+  assert.deepEqual(new Set(executeTools.tools.map(({ name }) => name)), new Set(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]));
   assert.equal(events.filter(({ type, toolId, status }) => type === "WorkspaceMcpOperation" && toolId === "workspace_todo_create" && status === "running").length, 1);
   assert.equal(events.some(({ type, workspaceId }) => type === "WorkspaceTodoCreated" && workspaceId === "workspace-one"), true);
 

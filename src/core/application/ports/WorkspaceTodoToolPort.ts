@@ -11,4 +11,7 @@ export interface WorkspaceTodoToolPort {
   complete(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
   reopen(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
   delete(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
+  claimNext(workspaceId: string, actorId: string): MaybePromise<WorkspaceTodo | null>;
+  completeClaim(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
+  releaseClaim(workspaceId: string, todoId: string, actorId: string): MaybePromise<WorkspaceTodo>;
 }

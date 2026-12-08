@@ -75,6 +75,12 @@ export class McpApplicationApiService {
     this.registrations.set(token, { ...context, enabledTools: [...context.enabledTools] });
   }
 
+  updateTools(token: string, enabledTools: readonly string[]): void {
+    const registration = this.registrations.get(token);
+    if (!registration) throw new Error("MCP session registration has expired.");
+    registration.enabledTools = [...enabledTools];
+  }
+
   unregister(token: string): void { this.registrations.delete(token); }
 
   dispose(): Promise<void> {

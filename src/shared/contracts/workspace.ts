@@ -64,6 +64,7 @@ export interface WorkspaceTodo {
   status: WorkspaceTodoStatus;
   createdByAgentId: AgentId;
   updatedByAgentId: AgentId;
+  claimedByAgentId?: AgentId | null;
   createdAt: number;
   updatedAt: number;
 }

@@ -1,6 +1,6 @@
 import type { WorkspaceTodoStatus } from "../../../shared/contracts/workspace";
 
-export type WorkspaceTodoErrorCode = "INVALID_INPUT" | "NOT_FOUND";
+export type WorkspaceTodoErrorCode = "INVALID_INPUT" | "NOT_FOUND" | "CLAIM_CONFLICT" | "CLAIM_REQUIRED";
 const TODO_STATUSES: readonly WorkspaceTodoStatus[] = ["open", "in_progress", "done"];
 
 export class WorkspaceTodoError extends Error {

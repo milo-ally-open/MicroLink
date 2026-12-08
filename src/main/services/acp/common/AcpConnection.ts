@@ -12,7 +12,7 @@ import { WorkspaceService } from "../../workspace/WorkspaceService";
 import type { LaunchCommand } from "../../../utils/launchCommand";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree";
 import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
-import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../../shared/workspaceMcpTools";
+import { DEFAULT_WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS } from "../../../../shared/workspaceMcpTools";
 import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol";
 import { resolveAgentPrompt } from "./agentPrompts";
 import { mapAcpNotification } from "./AcpEventMapper";
@@ -61,6 +61,8 @@ export class AcpConnection {
   private closed = false;
   private intentionalClose = false;
   private communicationRegistration: AgentToolServerRegistration | null = null;
+  private baseMcpTools: readonly string[] = [];
+  private planSkillActive = false;
   private authMethods: Array<Record<string, any>> = [];
   private agentCapabilities: Record<string, any> = {};
   private declaredScope: DeclaredSessionScope = { cwd: "", additionalDirectories: [], undeclaredDirectories: [] };
@@ -273,10 +275,10 @@ export class AcpConnection {
       const presetMode = !capabilities || capabilities.mode === "preset";
       const communicationEnabled = presetMode || capabilities.mcpServers.includes("microlink_workspace");
       if (communicationEnabled) {
-        const tools = presetMode
+        this.baseMcpTools = presetMode
           ? DEFAULT_WORKSPACE_MCP_TOOLS
           : capabilities?.mcpTools.microlink_workspace ?? [];
-        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, tools, this.language);
+        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, [], this.language);
       }
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
       this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
@@ -446,6 +448,10 @@ export class AcpConnection {
 
     if (message.method === "fs/read_text_file") {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
+      if (this.planSkillActive) {
+        this.respondError(message.id!, -32000, "MicroLink Plan 模式禁止使用 Harness 原生文件读取工具。请只使用当前已启用的 MicroLink Plan MCP 工具。");
+        return;
+      }
       const content = await this.workspace.readTextFile(String(params.path ?? ""), params.line, params.limit);
       this.respond(message.id!, { content });
       return;
@@ -453,6 +459,10 @@ export class AcpConnection {
 
     if (message.method === "fs/write_text_file") {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
+      if (this.planSkillActive) {
+        this.respondError(message.id!, -32000, "MicroLink Plan 模式禁止使用 Harness 原生文件写入工具。请只使用当前已启用的 MicroLink Plan MCP 工具。");
+        return;
+      }
       if (typeof params.content !== "string") throw new Error("写入内容必须是文本。");
       const target = String(params.path ?? "");
       const denial = this.clientWriteDenial(target);
@@ -507,6 +517,10 @@ export class AcpConnection {
 
     if (message.method === "session/request_permission") {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
+      if (this.planSkillActive) {
+        this.respond(message.id!, { outcome: { outcome: "cancelled" } });
+        return;
+      }
       const options = Array.isArray(params.options) ? params.options : [];
       const optionId = await this.permissions.request({
         roomId: this.roomId,
@@ -556,6 +570,21 @@ export class AcpConnection {
     } finally {
       this.busy = false;
     }
+  }
+
+  async configureSkillMcpGroups(groupIds: readonly string[]): Promise<void> {
+    const selected = new Set(groupIds);
+    const groupTools = WORKSPACE_MCP_TOOL_GROUPS.filter(({ id }) => selected.has(id)).flatMap(({ toolIds }) => toolIds);
+    const allowed = new Set(this.baseMcpTools);
+    const enabledTools = [...new Set(groupTools)].filter((toolId) => allowed.has(toolId));
+    this.planSkillActive = selected.has("microlink-plan");
+    if (groupIds.length && !this.communicationRegistration) {
+      throw new Error("Enable MicroLink Workspace MCP for this Agent before selecting a MicroLink MCP Skill.");
+    }
+    if (groupIds.some((id) => WORKSPACE_MCP_TOOL_GROUPS.some((group) => group.id === id)) && !enabledTools.length) {
+      throw new Error("This Agent's MicroLink MCP configuration does not allow tools from the selected Skill.");
+    }
+    await this.communicationRegistration?.updateTools?.(enabledTools);
   }
 
   cancel(): void {

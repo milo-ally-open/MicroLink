@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { discoverAgentSkills, resolveAgentSkillInstructions } from "./agentSkills.ts";
+import { discoverAgentSkills, resolveAgentSkillDetails, resolveAgentSkillInstructions } from "./agentSkills.ts";
 
 test("Skill discovery keeps Harness and source identity separate and injects only selected local instructions", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "microlink-agent-skills-"));
@@ -26,11 +26,12 @@ test("Skill discovery keeps Harness and source identity separate and injects onl
     await writeFile(path.join(codexSkillDir, "SKILL.md"), "---\nname: Shared label\ndescription: Codex-specific skill\n---\nCodex instructions.");
     await writeFile(path.join(dshSkillDir, "SKILL.md"), "---\nname: Shared label\ndescription: DSH-specific skill\n---\nDSH instructions.");
     const catalog = await discoverAgentSkills({ agents, harnesses, userDataPath: root, workspaceFolders: [project] });
-    assert.equal(catalog.length, 2);
-    assert.notEqual(catalog[0].id, catalog[1].id);
-    assert.deepEqual(new Set(catalog.map((entry) => entry.agentId)), new Set(["codex-agent", "dsh-agent"]));
-    const codex = catalog.find((entry) => entry.agentId === "codex-agent");
-    const dsh = catalog.find((entry) => entry.agentId === "dsh-agent");
+    const localSkills = catalog.filter((entry) => entry.name === "Shared label");
+    assert.equal(localSkills.length, 2);
+    assert.notEqual(localSkills[0].id, localSkills[1].id);
+    assert.deepEqual(new Set(localSkills.map((entry) => entry.agentId)), new Set(["codex-agent", "dsh-agent"]));
+    const codex = localSkills.find((entry) => entry.agentId === "codex-agent");
+    const dsh = localSkills.find((entry) => entry.agentId === "dsh-agent");
     const injected = await resolveAgentSkillInstructions({ agent: agents[0], harness: harnesses[0], userDataPath: root, workspaceFolders: [project], selections: [{ id: codex.id, contentHash: codex.contentHash }], language: "en" });
     assert.match(injected[0], /Codex instructions/);
     assert.doesNotMatch(injected[0], /DSH instructions/);
@@ -48,9 +49,37 @@ test("Skill resolution fails when selected content changes after catalog refresh
     await mkdir(skillDir, { recursive: true });
     const file = path.join(skillDir, "SKILL.md");
     await writeFile(file, "---\nname: Edit\n---\nOld instructions.");
-    const [entry] = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [project] });
+    const entry = (await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [project] })).find(({ name }) => name === "Edit");
     await writeFile(file, "---\nname: Edit\n---\nChanged instructions.");
     await assert.rejects(resolveAgentSkillInstructions({ agent, harness, userDataPath: root, workspaceFolders: [project], selections: [{ id: entry.id, contentHash: entry.contentHash }], language: "en" }), /missing or has changed/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("shared MicroLink Skills are found by Codex and DSH with their MCP groups", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-shared-skills-"));
+  const project = path.join(root, "project");
+  const sharedSkill = path.join(project, ".microlink", "skills", "plan");
+  const agents = [
+    { id: "codex-agent", harnessId: "codex-harness", harnessProfile: "codex", configured: true },
+    { id: "dsh-agent", harnessId: "dsh-harness", harnessProfile: "deepseek", configured: true }
+  ];
+  const harnesses = [
+    { id: "codex-harness", capabilityProfile: "codex", env: { CODEX_HOME: path.join(root, "codex-home") } },
+    { id: "dsh-harness", capabilityProfile: "deepseek", env: { DSH_HOME: path.join(root, "dsh-home") } }
+  ];
+  try {
+    await mkdir(sharedSkill, { recursive: true });
+    await writeFile(path.join(sharedSkill, "SKILL.md"), "---\nname: MicroLink Plan\ndescription: Plan with shared MCP tools\nmicrolink-mcp-group: microlink-plan\n---\nPlan instructions.");
+    const catalog = await discoverAgentSkills({ agents, harnesses, userDataPath: root, workspaceFolders: [project] });
+    assert.equal(catalog.filter(({ name }) => name === "MicroLink Plan").length, 2);
+    for (const agent of agents) {
+      const skill = catalog.find((candidate) => candidate.agentId === agent.id && candidate.name === "MicroLink Plan");
+      assert.equal(skill.source, "provider", "bundled MicroLink skill takes precedence over the same project root");
+      const harness = harnesses.find(({ id }) => id === agent.harnessId);
+      const resolved = await resolveAgentSkillDetails({ agent, harness, userDataPath: root, workspaceFolders: [project], selections: [{ id: skill.id, contentHash: skill.contentHash }], language: "en" });
+      assert.deepEqual(resolved.mcpGroupIds, ["microlink-plan"]);
+      assert.match(resolved.instructions[0], /Use the MicroLink Plan MCP group/);
+    }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -70,7 +99,7 @@ test("Codex exposes enabled plugin Skills with plugin identity and injects their
     }));
     await writeFile(path.join(skillDir, "SKILL.md"), "---\nname: Presentation design\ndescription: Create and edit presentations\n---\nUse the presentation workflow.");
 
-    const [skill] = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
+    const skill = (await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] })).find(({ name }) => name === "Presentation design");
     assert.equal(skill.name, "Presentation design");
     assert.equal(skill.source, "plugin");
     assert.equal(skill.sourceName, "Presentations");
@@ -95,11 +124,11 @@ test("Codex plugin Skills require an enabled plugin and manifest paths cannot es
     await writeFile(path.join(pluginRoot, "1.0.0", ".codex-plugin", "plugin.json"), JSON.stringify({ name: "disabled", skills: "../../../../../../outside-skill" }));
     await writeFile(path.join(escapedSkill, "SKILL.md"), "---\nname: Should not appear\n---\nNo.");
     const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
-    assert.deepEqual(catalog, []);
+    assert.equal(catalog.some(({ name }) => name === "Should not appear"), false);
 
     await writeFile(path.join(home, "config.toml"), '[plugins."disabled@market"]\nenabled = true\n');
     const afterEnable = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
-    assert.deepEqual(afterEnable, []);
+    assert.equal(afterEnable.some(({ name }) => name === "Should not appear"), false);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -118,7 +147,7 @@ test("DSH discovers skills from DSH_AGENTS_HOME and a configured bundled root", 
     await writeFile(path.join(userSkill, "SKILL.md"), "---\nname: DSH User Skill\n---\nUser instructions.");
     await writeFile(path.join(bundledSkill, "SKILL.md"), "---\nname: DSH Bundled Skill\n---\nBundled instructions.");
     const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
-    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["DSH User Skill", "DSH Bundled Skill"]));
+    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["DSH User Skill", "DSH Bundled Skill", "MicroLink Plan", "MicroLink Execute", "MicroLink Remote"]));
     assert.equal(catalog.find((entry) => entry.name === "DSH Bundled Skill").source, "provider");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -152,9 +181,10 @@ test("DSH custom Skill roots follow the selected profile and argv patch configur
     await writeFile(path.join(overlayRoot, "SKILL.md"), "---\nname: Overlay Skill\n---\nOverlay.");
     await writeFile(path.join(workspaceSkill, "SKILL.md"), "---\nname: Workspace Skill\n---\nWorkspace.");
     const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [path.join(root, "project")] });
-    assert.deepEqual(catalog.map((entry) => entry.name), ["Overlay Skill"]);
-    assert.equal(catalog[0].source, "provider");
-    assert.equal(catalog[0].sourceName, "DeepSeek Harness custom Skill directory");
+    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["Overlay Skill", "MicroLink Plan", "MicroLink Execute", "MicroLink Remote"]));
+    const overlay = catalog.find((entry) => entry.name === "Overlay Skill");
+    assert.equal(overlay.source, "provider");
+    assert.equal(overlay.sourceName, "DeepSeek Harness custom Skill directory");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -184,7 +214,7 @@ test("DSH partial provider overlays preserve configured roots while honoring iso
     await writeFile(path.join(profileRoot, "SKILL.md"), "---\nname: Profile Skill\n---\nProfile.");
     await writeFile(path.join(overlayBundledRoot, "SKILL.md"), "---\nname: Isolated Bundled Skill\n---\nBundled.");
     const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
-    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["Profile Skill", "Isolated Bundled Skill"]));
+    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["Profile Skill", "Isolated Bundled Skill", "MicroLink Plan", "MicroLink Execute", "MicroLink Remote"]));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -200,6 +230,6 @@ test("DSH does not offer filesystem Skills when the active provider is disabled"
     await writeFile(path.join(dshHome, "profiles", "acp", "cordis.patch.yml"), "- id: skill-filesystem\n  disabled: true\n");
     await writeFile(path.join(project, ".dsh", "skills", "project-skill", "SKILL.md"), "---\nname: Disabled Provider Skill\n---\nHidden.");
     const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [project] });
-    assert.deepEqual(catalog, []);
+    assert.deepEqual(new Set(catalog.map(({ name }) => name)), new Set(["MicroLink Plan", "MicroLink Execute", "MicroLink Remote"]));
   } finally { await rm(root, { recursive: true, force: true }); }
 });

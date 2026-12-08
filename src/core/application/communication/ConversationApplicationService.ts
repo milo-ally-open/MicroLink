@@ -27,14 +27,17 @@ export interface ConversationSessionPort {
   agentId: AgentId;
   status: string;
   prompt(text: string, userName: string): Promise<void>;
+  configureSkillMcpGroups(groupIds: readonly string[]): Promise<void>;
 }
+
+export interface ResolvedAgentSkills { instructions: string[]; mcpGroupIds: string[] }
 
 /** ACP runtime capabilities used by the conversation application use case. */
 export interface ConversationSessionRuntimePort {
   prepareWorkspace(turn: PreparedConversationTurn, attachments: AttachmentReference[]): Promise<void>;
   ensureSession(turn: PreparedConversationTurn, agentId: AgentId): Promise<ConversationSessionPort>;
   flushCollaboration(roomId: string, agentId: AgentId): Promise<unknown>;
-  resolveSkills(turn: PreparedConversationTurn, agentId: AgentId, selections: AgentSkillSelection[]): Promise<string[]>;
+  resolveSkills(turn: PreparedConversationTurn, agentId: AgentId, selections: AgentSkillSelection[]): Promise<ResolvedAgentSkills>;
 }
 
 const MAX_PROMPT_ATTACHMENTS = 12;
@@ -107,14 +110,15 @@ export class ConversationApplicationService {
       userName: turn.userName,
       members
     });
-    const skillInstructions = await Promise.all(sessions.map((session) =>
+    const skillContexts = await Promise.all(sessions.map((session) =>
       runtime.resolveSkills(turn, session.agentId, request.skillSelections?.[session.agentId] ?? [])
     ));
     for (const [index, session] of sessions.entries()) {
-      const skills = skillInstructions[index] ?? [];
+      const skillContext = skillContexts[index] ?? { instructions: [], mcpGroupIds: [] };
+      await session.configureSkillMcpGroups(skillContext.mcpGroupIds);
       const localizedHeader = turn.language === "zh-CN" ? "[本轮为该 Agent 选择的 Skills]" : turn.language === "ja" ? "[この Agent に選択された Skills]" : "[Skills selected for this Agent in this turn]";
-      const skillContext = skills.length ? `\n\n${localizedHeader}\n\n${skills.join("\n\n---\n\n")}` : "";
-      const prompt = this.withWorkspaceRoster(`${turn.text}${skillContext}`, members, session.agentId, turn.workspaceName, turn.language);
+      const instructions = skillContext.instructions.length ? `\n\n${localizedHeader}\n\n${skillContext.instructions.join("\n\n---\n\n")}` : "";
+      const prompt = this.withWorkspaceRoster(`${turn.text}${instructions}`, members, session.agentId, turn.workspaceName, turn.language);
       void session.prompt(prompt, turn.userName).catch(() => undefined).finally(() => {
         void runtime.flushCollaboration(turn.roomId, session.agentId);
       });

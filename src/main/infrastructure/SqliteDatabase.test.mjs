@@ -26,7 +26,8 @@ test("database upgrade preserves legacy local folders and applies the remote wor
     const data = database.loadAppData();
     assert.deepEqual(data?.workspaces[0].folders, ["/old/project"]);
     assert.deepEqual(data?.workspaces[0].folderAssociations, [{ id: "local-0", kind: "local", path: "/old/project" }]);
-    assert.equal((database.connection.prepare("PRAGMA user_version").get()).user_version, 1);
+    assert.equal((database.connection.prepare("PRAGMA user_version").get()).user_version, 2);
+    assert.ok(database.connection.prepare("PRAGMA table_info(workspace_todos)").all().some((column) => column.name === "claimed_by_agent_id"));
     assert.ok(database.connection.prepare("PRAGMA table_info(remote_connections)").all().length > 0);
   } finally {
     database.close();

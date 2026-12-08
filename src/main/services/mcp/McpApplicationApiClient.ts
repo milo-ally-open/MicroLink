@@ -20,7 +20,10 @@ export class McpApplicationApiClient {
       create: async ({ workspaceId: _workspaceId, title, description }) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_create", { title, description })).todo,
       list: async (_workspaceId, query) => (await this.invoke<{ todos: WorkspaceTodo[] }>(registrationToken, "workspace_todo_list", { query, limit: 100 })).todos,
       get: async (_workspaceId, todoId) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_get", { todo_id: todoId })).todo,
-      update: async ({ todoId, title, description, status }) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_update", { todo_id: todoId, title, description, status })).todo,
+      update: async ({ todoId, title, description, status: _status }) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_update", { todo_id: todoId, title, description })).todo,
+      claimNext: async (_workspaceId, _actorId) => (await this.invoke<{ todo: WorkspaceTodo | null }>(registrationToken, "workspace_todo_claim_next", {})).todo,
+      completeClaim: async (_workspaceId, todoId, _actorId) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_complete", { todo_id: todoId })).todo,
+      releaseClaim: async (_workspaceId, todoId, _actorId) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_release", { todo_id: todoId })).todo,
       complete: async (_workspaceId, todoId, _actorId) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_complete", { todo_id: todoId })).todo,
       reopen: async (_workspaceId, todoId, _actorId) => (await this.invoke<{ todo: WorkspaceTodo }>(registrationToken, "workspace_todo_reopen", { todo_id: todoId })).todo,
       delete: async (_workspaceId, todoId, _actorId) => (await this.invoke<{ deletedTodo: WorkspaceTodo }>(registrationToken, "workspace_todo_delete", { todo_id: todoId })).deletedTodo

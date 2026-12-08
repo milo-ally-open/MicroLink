@@ -11,7 +11,7 @@ import type { PermissionRequestPort } from "../../../core/application/ports/Perm
 import type { AgentSessionPort } from "../../../core/application/ports/AgentSessionPort";
 import type { RuntimeStatus } from "../../../shared/contracts/agent";
 import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../shared/contracts/skills";
-import { discoverAgentSkills, resolveAgentSkillInstructions } from "./common/agentSkills.ts";
+import { discoverAgentSkills, resolveAgentSkillDetails } from "./common/agentSkills.ts";
 import { WorkspaceService } from "../workspace/WorkspaceService.ts";
 import { AcpSessionRuntime, type AcpSessionContext } from "./AcpSessionRuntime.ts";
 import type { AcpConnection } from "./common/AcpConnection";
@@ -98,14 +98,14 @@ export class AcpConversationSessionService implements AgentSessionPort {
       },
       flushCollaboration: (roomId, agentId) => this.dependencies.collaboration.flush(roomId, agentId),
       resolveSkills: async (turn, agentId, selections: AgentSkillSelection[]) => {
-        if (!selections.length) return [];
+        if (!selections.length) return { instructions: [], mcpGroupIds: [] };
         const agent = this.dependencies.getAgents().find((candidate) => candidate.id === agentId);
         if (!agent) throw new Error("The selected Agent is no longer configured.");
         const associations = this.dependencies.workspaceFolders.getWorkspaceFolderAssociations(turn.workspaceId);
         if (!associations) throw new Error("Workspace not found while resolving Skills.");
         const workspaceFolders = associations.filter((folder) => folder.kind === "local").map((folder) => folder.path);
         const harness = this.dependencies.getHarnesses().find((candidate) => candidate.id === agent.harnessId);
-        return resolveAgentSkillInstructions({ agent, harness, userDataPath: this.dependencies.userDataPath, workspaceFolders, selections, language: turn.language });
+        return resolveAgentSkillDetails({ agent, harness, userDataPath: this.dependencies.userDataPath, workspaceFolders, selections, language: turn.language });
       }
     });
   }

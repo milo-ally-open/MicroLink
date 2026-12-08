@@ -24,10 +24,10 @@ async function fixture() {
   const todos = new WorkspaceTodoApplicationService(new SqliteWorkspaceTodoRepository(database), applicationEvents);
   const workspaceService = new McpWorkspaceService(todos, (event) => events.push(event));
   const clients = [];
-  const connect = async (roomId, workspaceId) => {
+  const connect = async (roomId, workspaceId, agentId = "codex") => {
     const server = new McpServer({ name: "microlink-workspace-test", version: "1.0.0" });
     const context = {
-      roomId, workspaceId, agentId: "codex"
+      roomId, workspaceId, agentId
     };
     workspaceService.registerTools(server, context, WORKSPACE_MCP_TOOLS);
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -67,9 +67,12 @@ test("workspace todos complete the CRUD and status lifecycle, shared only inside
 
   const updated = toolData(await secondChat.callTool({ name: "workspace_todo_update", arguments: { todo_id: created.id, title: "Review final report", status: "in_progress" } })).todo;
   assert.equal(updated.title, "Review final report");
-  assert.equal(updated.status, "in_progress");
+  assert.equal(updated.status, "open", "Plan updates may not change execution status");
   assert.equal(updated.createdAt, created.createdAt);
   assert.ok(updated.updatedAt >= created.updatedAt);
+  const claimed = toolData(await firstChat.callTool({ name: "workspace_todo_claim_next", arguments: {} })).todo;
+  assert.equal(claimed.status, "in_progress");
+  assert.equal(claimed.claimedByAgentId, "codex");
   assert.equal(toolData(await firstChat.callTool({ name: "workspace_todo_complete", arguments: { todo_id: created.id } })).todo.status, "done");
   assert.equal(toolData(await secondChat.callTool({ name: "workspace_todo_reopen", arguments: { todo_id: created.id } })).todo.status, "open");
   assert.equal(toolData(await firstChat.callTool({ name: "workspace_todo_delete", arguments: { todo_id: created.id } })).deletedTodo.id, created.id);
@@ -82,6 +85,21 @@ test("workspace todos complete the CRUD and status lifecycle, shared only inside
   assert.equal(operation[0].operationId, operation[1].operationId);
   assert.equal(operation[0].roomId, "room-one");
   assert.equal(operation[1].workspaceId, "workspace-one");
+});
+
+test("Execute todo claims are exclusive to the claiming Agent", async (t) => {
+  const f = await fixture();
+  t.after(() => f.close());
+  const planner = await f.connect("plan-room", "workspace-claims", "planner");
+  const executor = await f.connect("execute-room", "workspace-claims", "executor");
+  const created = toolData(await planner.callTool({ name: "workspace_todo_create", arguments: { title: "Implement the plan" } })).todo;
+  const claimed = toolData(await executor.callTool({ name: "workspace_todo_claim_next", arguments: {} })).todo;
+  assert.equal(claimed.id, created.id);
+  assert.equal(claimed.claimedByAgentId, "executor");
+  assert.equal((await planner.callTool({ name: "workspace_todo_complete", arguments: { todo_id: created.id } })).isError, true);
+  const released = await executor.callTool({ name: "workspace_todo_release", arguments: { todo_id: created.id } });
+  assert.notEqual(released.isError, true);
+  assert.equal(toolData(await planner.callTool({ name: "workspace_todo_get", arguments: { todo_id: created.id } })).todo.status, "open");
 });
 
 test("concurrent workspace calls have distinct correlated operation IDs and failures update their original operation", async (t) => {

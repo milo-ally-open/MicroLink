@@ -114,8 +114,10 @@ export class McpToolApplicationService {
         return { todos: values, count: values.length, workspaceId: registration.workspaceId };
       }
       case "workspace_todo_get": return { todo: await todos.get(registration.workspaceId, input.todo_id as string) };
-      case "workspace_todo_update": return { todo: await todos.update({ workspaceId: registration.workspaceId, todoId: input.todo_id as string, actorId, title: input.title as string | undefined, description: input.description as string | undefined, status: input.status as "open" | "in_progress" | "done" | undefined }) };
-      case "workspace_todo_complete": return { todo: await todos.complete(registration.workspaceId, input.todo_id as string, actorId) };
+      case "workspace_todo_update": return { todo: await todos.update({ workspaceId: registration.workspaceId, todoId: input.todo_id as string, actorId, title: input.title as string | undefined, description: input.description as string | undefined }) };
+      case "workspace_todo_claim_next": return { todo: await todos.claimNext(registration.workspaceId, actorId) };
+      case "workspace_todo_complete": return { todo: await todos.completeClaim(registration.workspaceId, input.todo_id as string, actorId) };
+      case "workspace_todo_release": return { todo: await todos.releaseClaim(registration.workspaceId, input.todo_id as string, actorId) };
       case "workspace_todo_reopen": return { todo: await todos.reopen(registration.workspaceId, input.todo_id as string, actorId) };
       case "workspace_todo_delete": return { deletedTodo: await todos.delete(registration.workspaceId, input.todo_id as string, actorId) };
       case "workspace_remote_list_directory": return { entries: await this.requireRemote(remote).listDirectory(registration.workspaceId, input.connection_id as string, input.path as string) };

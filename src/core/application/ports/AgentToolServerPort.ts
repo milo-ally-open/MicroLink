@@ -9,6 +9,7 @@ export interface AgentToolServerRegistration {
     url: string;
     headers: Array<{ name: string; value: string }>;
   }>;
+  updateTools?(enabledTools: readonly string[]): Promise<void>;
   dispose(): void;
 }
 

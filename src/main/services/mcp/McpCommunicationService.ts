@@ -5,6 +5,7 @@ import type { McpAgentHandlers } from "./types";
 import type { McpWorkspaceService, WorkspaceMcpContext } from "./McpWorkspaceService.ts";
 import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
 import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
+import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 
 /** Tools exposed by MicroLink's own MCP server. */
 export const DEFAULT_MCP_TOOLS = DEFAULT_WORKSPACE_MCP_TOOLS;
@@ -20,18 +21,19 @@ export class McpCommunicationService {
     this.handlers = handlers;
   }
 
-  registerTools(server: McpServer, context: WorkspaceMcpContext, enabledTools: readonly string[], operations: McpWorkspaceService): void {
+  registerTools(server: McpServer, context: WorkspaceMcpContext, _enabledTools: readonly string[], operations: McpWorkspaceService): Map<string, RegisteredMcpTool> {
     const { roomId, agentId } = context;
     const prompts = getAgentPromptMessages(context.language).tools;
-    if (enabledTools.includes("list_agents")) server.registerTool("list_agents", {
+    const tools = new Map<string, RegisteredMcpTool>();
+    tools.set("list_agents", server.registerTool("list_agents", {
       description: prompts.listAgents,
       inputSchema: workspaceMcpInputSchemas.list_agents
     }, async () => {
       const result = await operations.run(context, "list_agents", {}, async () => ({ agents: await this.handlers.listAgents(roomId, agentId, context.registrationToken) }), (value) => formatAgentPrompt(prompts.agentsInChat, { count: value.agents.length }));
       return { content: [{ type: "text" as const, text: JSON.stringify(result.agents) }] };
-    });
+    }));
 
-    if (enabledTools.includes("send_message")) server.registerTool("send_message", {
+    tools.set("send_message", server.registerTool("send_message", {
       description: prompts.sendMessage,
       inputSchema: workspaceMcpInputSchemas.send_message
     }, async ({ target_agent_id, message }) => {
@@ -49,6 +51,7 @@ export class McpCommunicationService {
           content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }]
         };
       }
-    });
+    }));
+    return tools;
   }
 }

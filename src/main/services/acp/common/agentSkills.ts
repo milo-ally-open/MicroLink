@@ -81,7 +81,13 @@ async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration
   const home = profile === "codex"
     ? resolveCodexHome(harness, userDataPath).path
     : (harness ? resolveDshAccountHome(harness, userDataPath).path : resolveHarnessDshHome(undefined, userDataPath));
-  const roots: SkillRoot[] = [{ path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }];
+  const bundledMicroLinkSkills = typeof process.resourcesPath === "string"
+    ? path.join(process.resourcesPath, "microlink-skills")
+    : path.resolve(process.cwd(), ".microlink", "skills");
+  const roots: SkillRoot[] = [
+    { path: bundledMicroLinkSkills, source: "provider", identity: "microlink-bundled", sourceName: "MicroLink" },
+    { path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }
+  ];
   if (profile === "codex") {
     const pluginCapability = !agent.capabilities || agent.capabilities.mode !== "custom" || agent.capabilities.plugins.includes("installed");
     const codeConfig = envValue(harness, "CODEX_CONFIG") || process.env.CODEX_CONFIG;
@@ -92,7 +98,7 @@ async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration
     }));
     for (const folder of workspaceFolders) {
       if (!path.isAbsolute(folder)) continue;
-      const projectRoots = [".agents/skills", ".codex/skills", ".microlink/codex/skills"];
+      const projectRoots = [".microlink/skills", ".agents/skills", ".codex/skills", ".microlink/codex/skills"];
       roots.push(...projectRoots.map((relative) => {
         const rootPath = path.resolve(folder, relative);
         return { path: rootPath, source: "workspace" as const, identity: `workspace:${rootPath}` };
@@ -108,14 +114,14 @@ async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration
     cwd: dshCwd,
     environment: harness?.env
   });
-  if (!configuredSkills.enabled) return [];
-  if (!configuredSkills.includeDefaultRoots) roots.length = 0;
+  if (!configuredSkills.enabled) return uniqueRoots(roots.filter((root) => root.identity === "microlink-bundled"));
+  if (!configuredSkills.includeDefaultRoots) roots.splice(0, roots.length, ...roots.filter((root) => root.identity === "microlink-bundled"));
   if (configuredSkills.includeDefaultRoots) {
     const agentsHome = envValue(harness, "DSH_AGENTS_HOME") || process.env.DSH_AGENTS_HOME?.trim() || path.join(homedir(), ".agents");
     roots.push({ path: path.join(agentsHome, "skills"), source: "user", identity: `agents:${path.resolve(agentsHome)}` });
     for (const folder of workspaceFolders) {
       if (!path.isAbsolute(folder)) continue;
-      const projectRoots = [".dsh/skills", ".agents/skills", ".microlink/dsh/skills"];
+      const projectRoots = [".microlink/skills", ".dsh/skills", ".agents/skills", ".microlink/dsh/skills"];
       roots.push(...projectRoots.map((relative) => {
         const rootPath = path.resolve(folder, relative);
         return { path: rootPath, source: "workspace" as const, identity: `workspace:${rootPath}` };
@@ -158,7 +164,16 @@ export async function discoverAgentSkills(input: {
       return scan.then((found) => found.map((skill) => skill.agentId === agent.id ? skill : { ...skill, agentId: agent.id }));
     }))).flat();
   }))).flat();
-  return skills.map(({ directory: _directory, content: _content, ...descriptor }) => descriptor)
+  const seenBuiltInGroups = new Set<string>();
+  const uniqueSkills = skills.filter((skill) => {
+    const groupId = frontMatter(skill.content, "microlink-mcp-group");
+    if (!groupId) return true;
+    const key = `${skill.agentId}\0${groupId}`;
+    if (seenBuiltInGroups.has(key)) return false;
+    seenBuiltInGroups.add(key);
+    return true;
+  });
+  return uniqueSkills.map(({ directory: _directory, content: _content, ...descriptor }) => descriptor)
     .sort((a, b) => a.agentId.localeCompare(b.agentId) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
@@ -170,10 +185,21 @@ export async function resolveAgentSkillInstructions(input: {
   selections: AgentSkillSelection[];
   language: AppLanguage;
 }): Promise<string[]> {
-  if (!input.selections.length) return [];
+  return (await resolveAgentSkillDetails(input)).instructions;
+}
+
+export async function resolveAgentSkillDetails(input: {
+  agent: AgentConfiguration;
+  harness?: HarnessConfiguration;
+  userDataPath: string;
+  workspaceFolders: string[];
+  selections: AgentSkillSelection[];
+  language: AppLanguage;
+}): Promise<{ instructions: string[]; mcpGroupIds: string[] }> {
+  if (!input.selections.length) return { instructions: [], mcpGroupIds: [] };
   const roots = await rootsFor(input.agent, input.harness, input.userDataPath, input.workspaceFolders);
   const candidates = (await Promise.all(roots.map((root) => scanRoot(input.agent, root)))).flat();
-  return Promise.all(input.selections.map(async (selection) => {
+  const resolved = await Promise.all(input.selections.map(async (selection) => {
     const skill = candidates.find((candidate) => candidate.id === selection.id);
     if (!skill || skill.contentHash !== selection.contentHash) throw new Error(`Selected Skill "${selection.id}" is missing or has changed. Refresh the Skill list and select it again.`);
     const referenceLabel = input.language === "zh-CN" ? "引用文件" : input.language === "ja" ? "参照ファイル" : "Referenced file";
@@ -200,6 +226,14 @@ export async function resolveAgentSkillInstructions(input: {
       } catch { references.push(`\n\n--- ${unavailableLabel}: ${relative} ---`); }
     }
     const skillLabel = input.language === "zh-CN" ? "技能" : input.language === "ja" ? "Skill" : "Skill";
-    return `## ${skillLabel}: ${skill.name}\n\n${skill.content}${references.join("")}`;
+    const groupId = frontMatter(skill.content, "microlink-mcp-group");
+    return {
+      instruction: `## ${skillLabel}: ${skill.name}\n\n${skill.content}${references.join("")}`,
+      ...(groupId ? { groupId } : {})
+    };
   }));
+  return {
+    instructions: resolved.map(({ instruction }) => instruction),
+    mcpGroupIds: [...new Set(resolved.map(({ groupId }) => groupId).filter((id): id is string => Boolean(id)))]
+  };
 }

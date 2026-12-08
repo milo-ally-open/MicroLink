@@ -54,9 +54,9 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
     async prepareWorkspace(turn) { calls.push(["workspace", turn.workspaceId]); },
     async ensureSession(turn, agentId) {
       calls.push(["session", turn.roomId, agentId]);
-      return { agentId, status: "online", async prompt(text, userName) { calls.push(["prompt", agentId, text, userName]); } };
+      return { agentId, status: "online", async configureSkillMcpGroups(groups) { calls.push(["skill-groups", agentId, groups]); }, async prompt(text, userName) { calls.push(["prompt", agentId, text, userName]); } };
     },
-    async resolveSkills(_turn, agentId) { return agentId === "agent-a" ? ["## Skill: Review"] : []; },
+    async resolveSkills(_turn, agentId) { return agentId === "agent-a" ? { instructions: ["## Skill: Review"], mcpGroupIds: ["microlink-plan"] } : { instructions: [], mcpGroupIds: [] }; },
     async flushCollaboration(roomId, agentId) { calls.push(["flush", roomId, agentId]); }
   };
   const collaboration = { setRoomContext(roomId, context) { roomContext = { roomId, ...context }; } };
@@ -76,6 +76,8 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
   assert.ok(calls.filter(([kind]) => kind === "prompt").every(([, , prompt]) => /Research/.test(prompt) && /Summarize the findings/.test(prompt)));
   assert.match(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-a")[2], /Skill: Review/);
   assert.doesNotMatch(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-b")[2], /Skill: Review/);
+  assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-a")[2], ["microlink-plan"]);
+  assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-b")[2], []);
 });
 
 test("conversation dispatch rejects a busy session before sending to any selected Agent", async () => {
@@ -84,7 +86,7 @@ test("conversation dispatch rejects a busy session before sending to any selecte
   const runtime = {
     async prepareWorkspace() {},
     async ensureSession(_turn, agentId) {
-      return { agentId, status: agentId === "agent-b" ? "busy" : "online", async prompt() { prompted.push(agentId); } };
+      return { agentId, status: agentId === "agent-b" ? "busy" : "online", async configureSkillMcpGroups() {}, async prompt() { prompted.push(agentId); } };
     },
     async flushCollaboration() {}
   };

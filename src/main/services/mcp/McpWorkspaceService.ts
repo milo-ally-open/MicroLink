@@ -8,6 +8,7 @@ import { WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
 import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
 import { workspaceMcpPresentationForTool } from "../../../shared/workspaceMcpTools.ts";
+import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
 
 export { WORKSPACE_MCP_TOOLS };
@@ -65,9 +66,10 @@ export class McpWorkspaceService {
     }
   }
 
-  registerTools(server: McpServer, context: WorkspaceMcpContext, enabledTools: readonly string[]): void {
+  registerTools(server: McpServer, context: WorkspaceMcpContext, _enabledTools: readonly string[]): Map<string, RegisteredMcpTool> {
     const todos = typeof this.todos === "function" ? this.todos(context) : this.todos;
     const prompts = getAgentPromptMessages(context.language).tools;
+    const tools = new Map<string, RegisteredMcpTool>();
     const register = <T extends Record<string, unknown>>(
       toolId: string,
       inputSchema: z.ZodTypeAny,
@@ -75,15 +77,14 @@ export class McpWorkspaceService {
       action: (input: any) => Promise<T> | T,
       summarize: (result: T) => string
     ) => {
-      if (!enabledTools.includes(toolId)) return;
-      server.registerTool(toolId, { description, inputSchema }, async (input) => {
+      tools.set(toolId, server.registerTool(toolId, { description, inputSchema }, async (input) => {
         try {
           const result = await this.run(context, toolId, input, () => action(input), summarize);
           return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
         } catch (error) {
           return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] };
         }
-      });
+      }));
     };
 
     register("workspace_todo_create", workspaceMcpInputSchemas.workspace_todo_create,
@@ -101,8 +102,16 @@ export class McpWorkspaceService {
     }), (result) => formatAgentPrompt(prompts.taskRead, { title: result.todo.title }));
 
     register("workspace_todo_update", workspaceMcpInputSchemas.workspace_todo_update(prompts.todoUpdateNeedsField),
-      prompts.todoUpdate, async ({ todo_id, title, description, status }) => ({ todo: await todos.update({ workspaceId: context.workspaceId, todoId: todo_id, actorId: context.agentId, title, description, status }) }),
+      prompts.todoUpdate, async ({ todo_id, title, description }) => ({ todo: await todos.update({ workspaceId: context.workspaceId, todoId: todo_id, actorId: context.agentId, title, description }) }),
       (result) => formatAgentPrompt(prompts.taskUpdated, { title: result.todo.title }));
+
+    register("workspace_todo_claim_next", workspaceMcpInputSchemas.workspace_todo_claim_next, prompts.todoClaimNext,
+      async () => ({ todo: await todos.claimNext(context.workspaceId, context.agentId) }),
+      (result) => result.todo ? `Claimed todo: ${result.todo.title}` : "No open todo is available.");
+
+    register("workspace_todo_release", workspaceMcpInputSchemas.workspace_todo_release, prompts.todoRelease,
+      async ({ todo_id }) => ({ todo: await todos.releaseClaim(context.workspaceId, todo_id, context.agentId) }),
+      (result) => `Released todo: ${result.todo.title}`);
 
     for (const [toolId, status, description, summary] of [
       ["workspace_todo_complete", "done", prompts.todoComplete, prompts.taskCompleted],
@@ -110,7 +119,7 @@ export class McpWorkspaceService {
     ] as const) {
       register(toolId, toolId === "workspace_todo_complete" ? workspaceMcpInputSchemas.workspace_todo_complete : workspaceMcpInputSchemas.workspace_todo_reopen, description, async ({ todo_id }) => ({
       todo: status === "done"
-        ? await todos.complete(context.workspaceId, todo_id, context.agentId)
+        ? await todos.completeClaim(context.workspaceId, todo_id, context.agentId)
         : await todos.reopen(context.workspaceId, todo_id, context.agentId)
       }), (result) => formatAgentPrompt(summary, { title: result.todo.title }));
     }
@@ -132,6 +141,7 @@ export class McpWorkspaceService {
       async ({ connection_id, path, content }) => await requireRemote().writeFile(connection_id, path, content), () => "Remote file written");
     register("workspace_remote_exec", workspaceMcpInputSchemas.workspace_remote_exec, prompts.remoteExec,
       async ({ connection_id, cwd, command }) => await requireRemote().executeCommand(connection_id, cwd, command), (result) => `Remote command exited with code ${String(result.exitCode ?? "unknown")}`);
+    return tools;
   }
 }
 

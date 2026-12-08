@@ -23,10 +23,11 @@ export const workspaceMcpInputSchemas = {
   workspace_todo_update: (message = "Provide a workspace todo field to update.") => z.object({
     todo_id: todoIdSchema,
     title: todoTitleSchema.optional(),
-    description: todoDescriptionSchema.optional(),
-    status: z.enum(["open", "in_progress", "done"]).optional()
-  }).refine((value) => value.title !== undefined || value.description !== undefined || value.status !== undefined, message),
+    description: todoDescriptionSchema.optional()
+  }).refine((value) => value.title !== undefined || value.description !== undefined, message),
+  workspace_todo_claim_next: z.object({}),
   workspace_todo_complete: z.object({ todo_id: todoIdSchema }),
+  workspace_todo_release: z.object({ todo_id: todoIdSchema }),
   workspace_todo_reopen: z.object({ todo_id: todoIdSchema }),
   workspace_todo_delete: z.object({ todo_id: todoIdSchema }),
   ask_user_question: z.object({
@@ -56,7 +57,9 @@ export function createWorkspaceMcpInputSchemaMap(todoUpdateMessage?: string) {
     workspace_todo_list: workspaceMcpInputSchemas.workspace_todo_list,
     workspace_todo_get: workspaceMcpInputSchemas.workspace_todo_get,
     workspace_todo_update: workspaceMcpInputSchemas.workspace_todo_update(todoUpdateMessage),
+    workspace_todo_claim_next: workspaceMcpInputSchemas.workspace_todo_claim_next,
     workspace_todo_complete: workspaceMcpInputSchemas.workspace_todo_complete,
+    workspace_todo_release: workspaceMcpInputSchemas.workspace_todo_release,
     workspace_todo_reopen: workspaceMcpInputSchemas.workspace_todo_reopen,
     workspace_todo_delete: workspaceMcpInputSchemas.workspace_todo_delete,
     ask_user_question: workspaceMcpInputSchemas.ask_user_question,

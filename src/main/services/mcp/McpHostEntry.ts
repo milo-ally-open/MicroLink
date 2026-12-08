@@ -5,10 +5,11 @@ import { McpApplicationApiClient } from "./McpApplicationApiClient";
 import { McpQuestionService } from "./McpQuestionService";
 import { McpServerService } from "./McpServerService";
 import { McpWorkspaceService } from "./McpWorkspaceService";
+import type { AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
 
 interface ControlMessage {
   id: string;
-  command: "register" | "unregister" | "status" | "shutdown";
+  command: "register" | "update-tools" | "unregister" | "status" | "shutdown";
   registrationId?: string;
   roomId?: string;
   workspaceId?: string;
@@ -27,7 +28,7 @@ for (const level of ["log", "info", "warn", "error"] as const) {
 }
 
 const api = new McpApplicationApiClient(apiEndpoint, apiToken);
-const registrations = new Map<string, { dispose(): void; roomId: string; workspaceId: string; agentId: string }>();
+const registrations = new Map<string, AgentToolServerRegistration & { roomId: string; workspaceId: string; agentId: string }>();
 const questions = new McpQuestionService(async (input, registrationToken) => api.askQuestion(registrationToken, input.roomId, input.agentId, input.question, input.options, input.allowCustom));
 const workspaceTools = new McpWorkspaceService((context) => api.workspaceTodos(context.registrationToken ?? ""), () => undefined, (context) => api.workspaceRemoteControl(context.registrationToken ?? ""));
 const communication = new McpServerService({
@@ -56,6 +57,14 @@ async function handleLine(line: string): Promise<void> {
         const record = { ...registered, roomId, workspaceId, agentId };
         registrations.set(registrationId, record);
         reply(message.id, { registrationId, mcpServers: registered.mcpServers });
+        return;
+      }
+      case "update-tools": {
+        const registration = message.registrationId ? registrations.get(message.registrationId) : undefined;
+        if (!registration) throw new Error("MCP session registration has expired.");
+        const enabledTools = Array.isArray(message.enabledTools) ? message.enabledTools : [];
+        await registration.updateTools?.(enabledTools);
+        reply(message.id, { registrationId: message.registrationId, updated: true });
         return;
       }
       case "unregister": {

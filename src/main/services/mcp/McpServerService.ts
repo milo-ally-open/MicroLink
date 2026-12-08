@@ -9,12 +9,15 @@ import { McpWorkspaceService, WORKSPACE_MCP_SERVER_ID, type WorkspaceMcpContext 
 import type { McpQuestionService } from "./McpQuestionService";
 import type { McpAgentHandlers } from "./types";
 import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
+import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 
 interface Registration {
   server: McpServer;
   transport: WebStandardStreamableHTTPServerTransport;
   roomId: string;
   agentId: AgentId;
+  tools: Map<string, RegisteredMcpTool>;
+  enabledTools: string[];
 }
 
 export type { AgentToolServerRegistration as McpAgentRegistration } from "../../../core/application/ports/AgentToolServerPort";
@@ -50,7 +53,6 @@ export class McpServerService implements AgentToolServerPort {
   }
 
   async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = DEFAULT_MCP_TOOLS, language: AppLanguage = "en"): Promise<AgentToolServerRegistration> {
-    if (!enabledTools.length) return { mcpServers: [], dispose: () => undefined };
     await this.ensureListening();
     const token = randomBytes(32).toString("hex");
     const server = new McpServer({ name: WORKSPACE_MCP_SERVER_ID, version: "1.0.0" });
@@ -61,9 +63,11 @@ export class McpServerService implements AgentToolServerPort {
     });
 
     const context: WorkspaceMcpContext = { roomId, workspaceId, agentId, language, registrationToken: token };
-    this.communication.registerTools(server, context, enabledTools, this.workspaceTools);
-    this.workspaceTools.registerTools(server, context, enabledTools);
-    this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"), language, token);
+    const tools = new Map<string, RegisteredMcpTool>();
+    for (const [id, handle] of this.communication.registerTools(server, context, enabledTools, this.workspaceTools)) tools.set(id, handle);
+    for (const [id, handle] of this.workspaceTools.registerTools(server, context, enabledTools)) tools.set(id, handle);
+    tools.set("ask_user_question", this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"), language, token));
+    for (const [id, handle] of tools) if (!enabledTools.includes(id)) handle.disable();
 
     try {
       await server.connect(transport);
@@ -71,7 +75,7 @@ export class McpServerService implements AgentToolServerPort {
       await server.close();
       throw error;
     }
-    this.registrations.set(token, { server, transport, roomId, agentId });
+    this.registrations.set(token, { server, transport, roomId, agentId, tools, enabledTools: [...enabledTools] });
 
     let disposed = false;
     return {
@@ -81,12 +85,24 @@ export class McpServerService implements AgentToolServerPort {
         url: `http://127.0.0.1:${this.port}/mcp`,
         headers: [{ name: "Authorization", value: `Bearer ${token}` }]
       }],
+      updateTools: async (nextTools) => { this.updateTools(token, nextTools); },
       dispose: () => {
         if (disposed) return;
         disposed = true;
         this.closeRegistration(token);
       }
     };
+  }
+
+  updateTools(token: string, enabledTools: readonly string[]): void {
+    const registration = this.registrations.get(token);
+    if (!registration) throw new Error("MCP session registration has expired.");
+    const enabled = new Set(enabledTools);
+    for (const [id, handle] of registration.tools) {
+      if (enabled.has(id)) handle.enable();
+      else handle.disable();
+    }
+    registration.enabledTools = [...enabled];
   }
 
   dispose(): void {

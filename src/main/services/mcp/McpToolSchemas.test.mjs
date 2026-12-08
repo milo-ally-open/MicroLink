@@ -22,4 +22,14 @@ test("shared MCP schemas normalize inputs and reject malformed commands consiste
   assert.equal(apiSchemas.ask_user_question.safeParse({ question: "  " }).success, false);
   assert.equal(apiSchemas.workspace_todo_update.safeParse({ todo_id: "todo-1" }).error.issues[0]?.message, "Provide a workspace todo field to update.");
   assert.equal(workspaceMcpInputSchemas.workspace_todo_update("localized").safeParse({ todo_id: "todo-1" }).error.issues[0]?.message, "localized");
+  const update = apiSchemas.workspace_todo_update.safeParse({ todo_id: "todo-1", status: "done" });
+  assert.equal(update.success, false, "Plan todo edits must not accept execution status");
+});
+
+test("each MCP tool belongs to exactly one progressive-disclosure Skill group", async () => {
+  const { WORKSPACE_MCP_TOOL_GROUPS } = await import("../../../shared/workspaceMcpTools.ts");
+  const grouped = WORKSPACE_MCP_TOOL_GROUPS.flatMap(({ toolIds }) => [...toolIds]);
+  assert.equal(new Set(grouped).size, grouped.length);
+  assert.deepEqual(new Set(grouped), new Set(WORKSPACE_MCP_TOOLS));
+  assert.deepEqual(WORKSPACE_MCP_TOOL_GROUPS.map(({ id }) => id), ["microlink-plan", "microlink-execute", "microlink-remote"]);
 });

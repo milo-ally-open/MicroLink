@@ -10,7 +10,7 @@ const DEFAULT_APP_DATA: PersistedAppData = {
   language: "zh-CN"
 };
 
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 
 function isLanguage(value: unknown): value is AppLanguage {
   return value === "zh-CN" || value === "ja" || value === "en";
@@ -104,6 +104,7 @@ export class SqliteDatabase {
         title TEXT NOT NULL,
         description TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL CHECK (status IN ('open', 'in_progress', 'done')),
+        claimed_by_agent_id TEXT,
         created_by_agent_id TEXT NOT NULL,
         updated_by_agent_id TEXT NOT NULL,
         created_at INTEGER NOT NULL,
@@ -132,6 +133,10 @@ export class SqliteDatabase {
       }
       if (!workspaceColumns.some((column) => column.name === "folder_associations_json")) {
         this.database.exec("ALTER TABLE app_workspaces ADD COLUMN folder_associations_json TEXT");
+      }
+      const todoColumns = this.database.prepare("PRAGMA table_info(workspace_todos)").all() as Array<{ name?: string }>;
+      if (!todoColumns.some((column) => column.name === "claimed_by_agent_id")) {
+        this.database.exec("ALTER TABLE workspace_todos ADD COLUMN claimed_by_agent_id TEXT");
       }
       this.database.exec(`PRAGMA user_version = ${CURRENT_SCHEMA_VERSION}; COMMIT;`);
     } catch (error) {

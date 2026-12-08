@@ -10,6 +10,9 @@ export interface WorkspaceTodoRepository {
   get(workspaceId: string, todoId: string): WorkspaceTodo | null;
   update(input: { workspaceId: string; todoId: string; actorId: string; title?: string; description?: string; status?: WorkspaceTodoStatus }): WorkspaceTodo;
   delete(workspaceId: string, todoId: string, actorId: string): WorkspaceTodo;
+  claimNext(workspaceId: string, actorId: string): WorkspaceTodo | null;
+  completeClaim(workspaceId: string, todoId: string, actorId: string): WorkspaceTodo;
+  releaseClaim(workspaceId: string, todoId: string, actorId: string): WorkspaceTodo;
 }
 
 /** Shared business rules for GUI and MCP workspace-todo operations. */
@@ -81,5 +84,31 @@ export class WorkspaceTodoApplicationService implements WorkspaceTodoPort, Works
     const deleted = this.repository.delete(workspaceId, todoId, actorId);
     this.events.publish({ type: "WorkspaceTodoDeleted", workspaceId, todoId, actorId });
     return deleted;
+  }
+
+  claimNext(workspaceId: string, actorId: string): WorkspaceTodo | null {
+    assertWorkspaceId(workspaceId);
+    assertActorId(actorId);
+    const todo = this.repository.claimNext(workspaceId, actorId);
+    if (todo) this.events.publish({ type: "WorkspaceTodoUpdated", workspaceId, todoId: todo.id, actorId });
+    return todo;
+  }
+
+  completeClaim(workspaceId: string, todoId: string, actorId: string): WorkspaceTodo {
+    assertWorkspaceId(workspaceId);
+    assertTodoId(todoId);
+    assertActorId(actorId);
+    const todo = this.repository.completeClaim(workspaceId, todoId, actorId);
+    this.events.publish({ type: "WorkspaceTodoUpdated", workspaceId, todoId, actorId });
+    return todo;
+  }
+
+  releaseClaim(workspaceId: string, todoId: string, actorId: string): WorkspaceTodo {
+    assertWorkspaceId(workspaceId);
+    assertTodoId(todoId);
+    assertActorId(actorId);
+    const todo = this.repository.releaseClaim(workspaceId, todoId, actorId);
+    this.events.publish({ type: "WorkspaceTodoUpdated", workspaceId, todoId, actorId });
+    return todo;
   }
 }

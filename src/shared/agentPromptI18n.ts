@@ -25,7 +25,9 @@ export interface AgentPromptMessages {
     todoList: string;
     todoGet: string;
     todoUpdate: string;
+    todoClaimNext: string;
     todoComplete: string;
+    todoRelease: string;
     todoReopen: string;
     todoDelete: string;
     remoteListDirectory: string;
@@ -107,8 +109,10 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
       todoCreate: "Create a task shared by all chats in the current workspace.",
       todoList: "List tasks in the current workspace. Optionally search title and description or filter by status.",
       todoGet: "Get one task by ID from the current workspace.",
-      todoUpdate: "Update a workspace task title, description, or status. Use complete/reopen for those explicit transitions.",
-      todoComplete: "Complete a task in the current workspace.",
+      todoUpdate: "Update a workspace task title or description. It cannot change execution status.",
+      todoClaimNext: "Atomically claim the next open task, or resume this Agent's current unfinished claim. Call before doing task work.",
+      todoComplete: "Complete a task claimed by this Agent.",
+      todoRelease: "Release a task claimed by this Agent back to the open queue when blocked or unable to continue.",
       todoReopen: "Reopen a task in the current workspace.",
       todoDelete: "Delete a task from the current workspace. A deletion audit record is retained.",
       remoteListDirectory: "List one directory under a remote folder explicitly linked to the current workspace. Use the exact saved connection ID and absolute POSIX path listed in the current workspace context.",
@@ -178,8 +182,10 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
       todoCreate: "创建一项对当前工作区内所有会话共享的待办事项。",
       todoList: "列出当前工作区待办事项。可按标题和说明搜索，也可按状态筛选。",
       todoGet: "按 ID 查看当前工作区中的一项待办事项。",
-      todoUpdate: "更新工作区待办事项的标题、说明或状态。完成和重新打开请使用对应工具。",
-      todoComplete: "完成当前工作区中的一项待办事项。",
+      todoUpdate: "更新工作区待办事项的标题或说明，不能修改执行状态。",
+      todoClaimNext: "原子领取下一项待办；若本 Agent 已有未完成领取，则恢复该任务。开始执行前必须先调用。",
+      todoComplete: "完成由当前 Agent 领取的待办。",
+      todoRelease: "遇到阻塞或无法继续时，将当前 Agent 领取的待办释放回待执行队列。",
       todoReopen: "重新打开当前工作区中的一项待办事项。",
       todoDelete: "删除当前工作区中的一项待办事项。系统会保留删除审计记录。",
       remoteListDirectory: "列出当前工作区明确关联的远程目录。请原样使用当前工作区上下文提供的连接 ID 和远程 POSIX 绝对路径。",
@@ -249,8 +255,10 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
       todoCreate: "現在のワークスペース内の全チャットで共有されるタスクを作成します。",
       todoList: "現在のワークスペースのタスクを一覧表示します。タイトルや説明を検索し、状態で絞り込むこともできます。",
       todoGet: "ID を指定して現在のワークスペースのタスクを取得します。",
-      todoUpdate: "ワークスペースのタスクのタイトル、説明、状態を更新します。完了や再開には専用ツールを使ってください。",
-      todoComplete: "現在のワークスペースのタスクを完了します。",
+      todoUpdate: "ワークスペースのタスクのタイトルまたは説明を更新します。実行状態は変更できません。",
+      todoClaimNext: "次の未着手タスクを原子的に取得します。この Agent に未完了の取得済みタスクがあれば再開します。作業前に必ず呼び出してください。",
+      todoComplete: "この Agent が取得したタスクを完了します。",
+      todoRelease: "ブロックされた場合や続行できない場合、この Agent が取得したタスクを未着手キューに戻します。",
       todoReopen: "現在のワークスペースのタスクを再開します。",
       todoDelete: "現在のワークスペースからタスクを削除します。削除監査記録は保持されます。",
       remoteListDirectory: "現在のワークスペースに明示的にリンクされたリモートディレクトリを一覧表示します。現在のワークスペースの文脈にある接続 ID と POSIX 絶対パスをそのまま指定してください。",
