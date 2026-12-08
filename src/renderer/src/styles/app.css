@@ -1289,7 +1289,21 @@ body.is-panel-resizing .app-shell { transition: none; }
   .settings-actions { flex-wrap: wrap; }
 }
 
-.settings-harness-group { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 11px; }
+.settings-dialog-embedded { min-width: 0; }
+.settings-dialog-embedded .settings-dialog { display: flex; min-width: 0; flex-direction: column; }
+.settings-dialog-embedded .runtime-facts { margin: 0 0 10px; font-size: 9px; }
+.settings-dialog-embedded .settings-dialog form { display: flex; min-height: 0; flex-direction: column; overflow: visible; }
+.settings-dialog-embedded .settings-agent-list { display: flex; min-height: 0; flex: none; flex-direction: column; gap: 12px; overflow: visible; padding: 0; }
+.settings-dialog-embedded .modal-footer { min-height: 54px; padding: 10px 2px 0; background: transparent; border-top: 1px solid var(--line); font-size: 9px; }
+.settings-dialog-embedded .modal-footer .primary-button { min-height: 36px; }
+.settings-harness-group { display: flex; min-width: 0; flex: none; flex-direction: column; gap: 11px; padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+.settings-harness-group > summary { cursor: pointer; list-style: none; }
+.settings-harness-group > summary::-webkit-details-marker { display: none; }
+.settings-harness-group > summary::marker { content: ""; }
+.settings-harness-group > .settings-harness-heading { width: 100%; padding: 0 0 1px; }
+.settings-harness-group[open] > .settings-harness-heading { margin-bottom: 3px; }
+.settings-harness-chevron { flex: none; color: #8c8c87; transition: transform .18s ease; }
+.settings-harness-group[open] > .settings-harness-heading .settings-harness-chevron { transform: rotate(180deg); }
 .harness-connection-card { display: block; min-width: 0; flex: none; overflow: hidden; background: #fff; border: 1px solid #e4e4e0; border-radius: 10px; }
 .harness-connection-summary { display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 9px 13px; cursor: pointer; list-style: none; }
 .harness-connection-summary::-webkit-details-marker { display: none; }

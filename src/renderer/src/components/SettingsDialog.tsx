@@ -17,6 +17,7 @@ type ModelPickerOption = AgentModelCatalog["options"][number] & { kind: "default
 
 interface Props {
   open: boolean;
+  embedded?: boolean;
   harnessId: HarnessId | null;
   status: RuntimeStatus | null;
   onClose: () => void;
@@ -35,7 +36,7 @@ function cloneHarness(harness: HarnessConfiguration): HarnessConfiguration {
   };
 }
 
-export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpenBrowser }: Props) {
+export function SettingsDialog({ open, embedded = false, harnessId, status, onClose, onSave, onOpenBrowser }: Props) {
   const { t } = useI18n();
   const [agents, setAgents] = useState<AgentConfiguration[]>([]);
   const [harnesses, setHarnesses] = useState<HarnessConfiguration[]>([]);
@@ -180,7 +181,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpe
         agents.map(({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort }) => ({ id, harnessId, name, role, description, instructions, avatar, model, reasoningEffort })),
         harnesses
       );
-      onClose();
+      if (!embedded) onClose();
     } catch (reason) {
       setError(readableIpcError(reason));
     } finally {
@@ -189,23 +190,24 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpe
   };
 
   return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section className="settings-dialog modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-        <header className="modal-header">
+    <div className={embedded ? "settings-dialog-embedded" : "modal-backdrop"} role={embedded ? undefined : "presentation"} onMouseDown={embedded ? undefined : (event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className={`settings-dialog${embedded ? "" : " modal-panel"}`} role={embedded ? "region" : "dialog"} aria-modal={embedded ? undefined : "true"} aria-label={embedded ? t("connectionSettingsTitle") : undefined} aria-labelledby={embedded ? undefined : "settings-title"}>
+        {!embedded && <header className="modal-header">
           <div><span className="eyebrow">{t("localConnections")}</span><h2 id="settings-title">{t("connectionSettingsTitle")}</h2><p>{t("connectionSettingsDescription")}</p></div>
           <button className="icon-button" onClick={onClose} aria-label={t("close")}><X size={17} /></button>
-        </header>
+        </header>}
         <div className="runtime-facts"><span>{t("nodeRuntime", { version: status?.nodeVersion ?? t("compatibleNodeNotFound") })}</span></div>
 
         <form onSubmit={(event) => { void submit(event); }}>
           <div className="settings-agent-list">
             {(harnessId ? harnesses.filter((harness) => harness.id === harnessId) : harnesses).map((harness) => {
               const assigned = agents.filter((agent) => agent.harnessId === harness.id);
-              return <section className="settings-harness-group" key={harness.id}>
-                <div className="settings-harness-heading">
+              return <details className="settings-harness-group" key={harness.id} open>
+                <summary className="settings-harness-heading">
                   <span className={`settings-harness-logo provider-${harness.id}`}><AgentBrandLogo harnessId={harness.id} name={harness.name} /></span>
                   <div><b>{harness.name}</b><small>{t("agentInstanceCount", { count: agents.filter((agent) => agent.harnessId === harness.id).length })}</small></div>
-                </div>
+                  <ChevronDown className="settings-harness-chevron" size={16} />
+                </summary>
                 <HarnessConnectionEditor
                   harness={harness}
                   compactSummary
@@ -241,7 +243,7 @@ export function SettingsDialog({ open, harnessId, status, onClose, onSave, onOpe
                   onRefreshModels={() => void loadModels(agent, agent.model, true)}
                 />)}
                 {!assigned.length && <div className="settings-empty-state">{t("noAgentsInHarness")}</div>}
-              </section>;
+              </details>;
             })}
           </div>
           {error && <div className="form-error">{error}</div>}

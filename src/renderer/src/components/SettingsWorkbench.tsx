@@ -1,24 +1,31 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { Bell, Check, FolderOpen, Languages, Moon, Settings2, SlidersHorizontal, UserRound, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { DesktopNotificationPreferences, NotificationCategory } from "@shared/contracts/notifications";
+import type { AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
+import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness";
 import type { AppLanguage } from "@shared/contracts/application";
 import type { ProjectWorkspace, UserProfile } from "../model";
 import { useI18n } from "../i18n";
 import { ChoicePicker } from "./ChoicePicker";
+import { SettingsDialog } from "./SettingsDialog";
 
 type Section = "profile" | "appearance" | "notifications" | "workspaces" | "agents";
 interface Props {
   open: boolean;
+  initialSection: "profile" | "agents";
   profile: UserProfile;
   workspaces: ProjectWorkspace[];
+  status: RuntimeStatus | null;
+  agentSettingsHarnessId: HarnessId | null;
   theme: "light" | "dark";
   zoomLevel: number;
   onThemeChange: (theme: "light" | "dark") => void;
   onZoomChange: (level: number) => void;
   onClose: () => void;
   onSave: (profile: UserProfile) => void;
+  onSaveAgentSettings: (updates: AgentUpdate[], harnesses: HarnessConfiguration[]) => Promise<void>;
+  onOpenBrowser: (url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) => void;
   onEditWorkspace: (workspaceId: string) => void;
-  onOpenAgentSettings: () => void;
 }
 
 const sections: Array<{ id: Section; icon: typeof UserRound; label: string }> = [
@@ -55,10 +62,10 @@ export function SettingsWorkbench(props: Props) {
     if (!props.open) return;
     setName(props.profile.name);
     setAvatar(props.profile.avatar);
-    setSection("profile");
+    setSection(props.initialSection);
     setError("");
     void window.microlink.getNotificationPreferences().then(setPreferences).catch((reason: unknown) => setNotificationError(errorText(reason)));
-  }, [props.open, props.profile]);
+  }, [props.open, props.profile, props.initialSection]);
 
   if (!props.open) return null;
 
@@ -122,7 +129,7 @@ export function SettingsWorkbench(props: Props) {
 
     return <div className="settings-workbench-content">
       <SectionHeading title={t("settingsAgentsTitle")} description={t("settingsAgentsDescription")} />
-      <div className="settings-feature-card"><Settings2 size={22} /><div><b>{t("settingsAgentCardTitle")}</b><small>{t("settingsAgentCardDescription")}</small></div><button className="primary-button" onClick={() => { props.onOpenAgentSettings(); props.onClose(); }}>{t("settingsOpenAgentSettings")}</button></div>
+      <SettingsDialog embedded open={props.open} harnessId={props.agentSettingsHarnessId} status={props.status} onClose={() => undefined} onSave={props.onSaveAgentSettings} onOpenBrowser={props.onOpenBrowser} />
     </div>;
   };
 

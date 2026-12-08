@@ -20,7 +20,6 @@ import { MessageList } from "./components/MessageList";
 import { PermissionInbox } from "./components/PermissionInbox";
 import { AskUserQuestionCard } from "./components/AskUserQuestionCard";
 import { RecruitMembersDialog } from "./components/RecruitMembersDialog";
-import { SettingsDialog } from "./components/SettingsDialog";
 import { StartupSplash } from "./components/StartupSplash";
 import { Toast } from "./components/Toast";
 import { TerminalPanel } from "./components/TerminalPanel";
@@ -101,12 +100,12 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [agentDialogHarnessId, setAgentDialogHarnessId] = useState<HarnessId | null>(null);
   const [editingAgentId, setEditingAgentId] = useState<AgentId | null>(null);
   const [harnessSettingsId, setHarnessSettingsId] = useState<HarnessId | null>(null);
-  const [harnessSettingsOpen, setHarnessSettingsOpen] = useState(false);
   const [inspectorTabs, setInspectorTabs] = useState<InspectorTabState[]>(() => [{ id: "start-home", kind: "start" }]);
   const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
   const [fileOpenRequest, setFileOpenRequest] = useState<WorkspaceFileOpenRequest | null>(null);
   const connectionSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<"profile" | "agents">("profile");
   const [recruitMembersOpen, setRecruitMembersOpen] = useState(false);
   const [firstSendAnimationRoomId, setFirstSendAnimationRoomId] = useState<string | null>(null);
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
@@ -326,7 +325,8 @@ function AppContent({ language }: { language: AppLanguage }) {
     const usable = status.agents.some((agent) => agent.configured) || status.harnesses.some((harness) => harness.verification?.ok);
     if (!usable && localStorage.getItem(CONNECTION_SETUP_SEEN_KEY) !== "1") {
       setHarnessSettingsId(null);
-      setHarnessSettingsOpen(true);
+      setSettingsInitialSection("agents");
+      setProfileOpen(true);
     }
   }, [status]);
 
@@ -764,12 +764,8 @@ function AppContent({ language }: { language: AppLanguage }) {
   /** `null` opens settings for the two fixed local ACP connections. */
   function openHarnessSettings(id: HarnessId | null) {
     setHarnessSettingsId(id);
-    setHarnessSettingsOpen(true);
-  }
-
-  function closeHarnessSettings() {
-    localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1");
-    setHarnessSettingsOpen(false);
+    setSettingsInitialSection("agents");
+    setProfileOpen(true);
   }
 
   /** Adds a tab and brings it to the front. */
@@ -895,7 +891,8 @@ function AppContent({ language }: { language: AppLanguage }) {
       setInspectorTabs((current) => [...current, { id, kind: "browser", url, code, login: { kind, harnessId } }]);
       setActiveInspectorTab(id);
     }
-    setHarnessSettingsOpen(false);
+    localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1");
+    setProfileOpen(false);
     setRecruitMembersOpen(false);
     setInspectorOpen(true);
   }
@@ -984,7 +981,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   return (
     <div data-theme={theme} className={`app-shell ${sidebarOpen ? "sidebar-open" : "sidebar-closed"} ${inspectorOpen ? "inspector-open" : "inspector-closed"}`} style={{ "--sidebar-width": `${sidebarWidthLive.current ?? sidebarWidth}px`, "--inspector-width": `${inspectorWidthLive.current ?? inspectorWidth}px` } as CSSProperties}>
       <StartupSplash ready={dataHydrated} />
-    <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} connectedAgents={readyAgents} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => setProfileOpen(true)} onRecruitMembers={() => setRecruitMembersOpen(true)} />
+    <AppSidebar workspaces={workspaces} conversations={conversations} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} connectedAgents={readyAgents} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => { setSettingsInitialSection("profile"); setHarnessSettingsId(null); setProfileOpen(true); }} onRecruitMembers={() => setRecruitMembersOpen(true)} />
       <PanelResizer side="left" variable="--sidebar-width" value={sidebarWidth} liveRef={sidebarWidthLive} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
 
       <main className={`conversation-main${terminalOpen ? " terminal-open" : ""}`} style={{ "--terminal-height": `${terminalHeight}px` } as CSSProperties}>
@@ -1057,8 +1054,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
       <RecruitMembersDialog open={recruitMembersOpen} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} ready={Boolean(status)} onClose={() => setRecruitMembersOpen(false)} onCreate={openAgentCreator} onEdit={openAgentEditor} onDelete={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={(id) => { setRecruitMembersOpen(false); openHarnessSettings(id); }} />
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} workspaceAssociations={activeWorkspace?.folderAssociations ?? (activeWorkspace?.folders ?? []).map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <SettingsDialog open={harnessSettingsOpen} harnessId={harnessSettingsId} status={status} onClose={closeHarnessSettings} onOpenBrowser={openLoginBrowser} onSave={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); closeHarnessSettings(); }} />
-      <SettingsWorkbench open={profileOpen} profile={userProfile} workspaces={workspaces} theme={theme} zoomLevel={zoomLevel} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => setProfileOpen(false)} onSave={saveProfile} onEditWorkspace={editWorkspace} onOpenAgentSettings={() => openHarnessSettings(null)} />
+      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
       <ConfirmDialog request={confirmDialogRequest} onClose={() => setConfirmDialogRequest(null)} onConfirm={(request) => { setConfirmDialogRequest(null); void request.onConfirm(); }} />
