@@ -44,3 +44,5 @@ Use this Skill when the requested work concerns files or commands on a remote SS
 ## MCP tool guide
 
 Read [the Remote MCP tool guide](./mcp-tools.md) for exact input fields and result shapes. Available tools are `workspace_remote_list_directory`, `workspace_remote_read_file`, `workspace_remote_write_file`, and `workspace_remote_exec`.
+
+If this Harness does not show one of those tools, use the always-available **MicroLink Search MCP**. It is a separate MCP server with one tool, `search`: first call it with `query` to find the currently enabled tool and read its `input_schema`; then call `search` again with that exact `tool_name` and its `arguments`. This supports Harnesses that keep an older tool list after a Skill is selected. The Search MCP only exposes tools enabled for this Agent's current Skill.

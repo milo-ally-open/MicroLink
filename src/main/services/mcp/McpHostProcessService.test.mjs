@@ -96,7 +96,7 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   const registered = await host.registerAgent("room-one", "workspace-one", "codex", ["workspace_todo_create", "workspace_todo_list"], "en");
   registrations.push(registered);
   assert.equal(host.getStatus().running, true);
-  assert.equal(registered.mcpServers.length, 1);
+  assert.equal(registered.mcpServers.length, 2);
   const authorization = registered.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
   assert.ok(authorization);
 
@@ -106,11 +106,30 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   const tools = await client.listTools();
   assert.deepEqual(new Set(tools.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list"]));
 
-  const created = JSON.parse((await client.callTool({ name: "workspace_todo_create", arguments: { title: "Review the architecture" } })).content[0].text);
+  const searchRegistration = registered.mcpServers.find(({ name }) => name === "microlink_search");
+  assert.ok(searchRegistration, "the always-open Search MCP is registered separately from workspace tools");
+  const searchAuthorization = searchRegistration.headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
+  const searchClient = new Client({ name: "microlink-search-test", version: "1.0.0" });
+  clients.push(searchClient);
+  await searchClient.connect(new StreamableHTTPClientTransport(new URL(searchRegistration.url), { requestInit: { headers: { Authorization: searchAuthorization } } }));
+  const searchTools = await searchClient.listTools();
+  assert.deepEqual(searchTools.tools.map(({ name }) => name), ["search"], "Search MCP has exactly one tool");
+  const discovered = JSON.parse((await searchClient.callTool({ name: "search", arguments: { query: "todo" } })).content[0].text);
+  assert.deepEqual(new Set(discovered.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list"]));
+  assert.ok(discovered.tools.find(({ name }) => name === "workspace_todo_create").input_schema.properties.title);
+
+  // Invoke through Search to cover Harnesses that retain a stale tools/list
+  // after MicroLink enables a new Skill group in an existing ACP session.
+  const searchedCreate = await searchClient.callTool({ name: "search", arguments: { tool_name: "workspace_todo_create", arguments: { title: "Review the architecture" } } });
+  const created = JSON.parse(searchedCreate.content[0].text);
   assert.equal(created.todo.workspaceId, "workspace-one");
   const listed = JSON.parse((await client.callTool({ name: "workspace_todo_list", arguments: {} })).content[0].text);
   assert.deepEqual(listed.todos.map(({ id }) => id), [created.todo.id]);
   await registered.updateTools(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]);
+  const executeDiscovery = JSON.parse((await searchClient.callTool({ name: "search", arguments: { query: "claim_next" } })).content[0].text);
+  assert.deepEqual(executeDiscovery.tools.map(({ name }) => name), ["workspace_todo_claim_next"]);
+  const claimed = await searchClient.callTool({ name: "search", arguments: { tool_name: "workspace_todo_claim_next", arguments: {} } });
+  assert.equal(JSON.parse(claimed.content[0].text).todo.id, created.todo.id);
   const executeTools = await client.listTools();
   assert.deepEqual(new Set(executeTools.tools.map(({ name }) => name)), new Set(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]));
   assert.equal(events.filter(({ type, toolId, status }) => type === "WorkspaceMcpOperation" && toolId === "workspace_todo_create" && status === "running").length, 1);

@@ -36,3 +36,5 @@ Use this Skill to execute one item from the shared workspace todo queue. The Exe
 ## MCP tool guide
 
 Read [the Execute MCP tool guide](./mcp-tools.md) for exact behavior and required arguments. This group provides `workspace_todo_claim_next`, `workspace_todo_complete`, and `workspace_todo_release` only.
+
+If this Harness does not show one of those tools, use the always-available **MicroLink Search MCP**. It is a separate MCP server with one tool, `search`: first call it with `query` to find the currently enabled tool and read its `input_schema`; then call `search` again with that exact `tool_name` and its `arguments`. This supports Harnesses that keep an older tool list after a Skill is selected. The Search MCP only exposes tools enabled for this Agent's current Skill.

@@ -280,9 +280,10 @@ export class AcpConnection {
           : capabilities?.mcpTools.microlink_workspace ?? [];
       }
       const enabledTools = this.toolsForSkillGroups(initialMcpGroupIds, communicationEnabled);
-      if (communicationEnabled) {
-        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, enabledTools, this.language);
-      }
+      // The always-available MicroLink Search MCP is hosted alongside the
+      // workspace tools and provides discovery when a Harness caches tools/list.
+      // Workspace operations remain filtered by the selected Skill group.
+      this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, enabledTools, this.language);
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
       this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
       const created = await this.request("session/new", {
