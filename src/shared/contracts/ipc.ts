@@ -7,6 +7,7 @@ import type { DownloadItem } from "./downloads";
 import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTestResult, RemoteDirectoryListing, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceTodo, WorkspaceTodoStatus, WorkspaceWatchTarget } from "./workspace";
 import type { TerminalExitEvent, TerminalOutputEvent, TerminalSessionInfo } from "./terminal";
 import type { CoreEvent } from "./events";
+import type { AgentSkillDescriptor } from "./skills";
 export interface DesktopApi {
   connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
   disconnectCore(): Promise<void>;
@@ -14,6 +15,7 @@ export interface DesktopApi {
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
   getExtensionInventory(): Promise<ExtensionInventory>;
+  listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
   cancel(roomId: string): Promise<{ cancelled: true }>;
@@ -111,6 +113,7 @@ export interface CoreClient {
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
   getExtensionInventory(): Promise<ExtensionInventory>;
+  listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
   cancel(roomId: string): Promise<{ cancelled: true }>;

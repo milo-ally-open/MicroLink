@@ -7,6 +7,7 @@ export const IPC = {
   appDataCommand: "app-data:command",
   status: "runtime:status",
   extensionInventory: "settings:extension-inventory",
+  agentSkills: "runtime:agent-skills",
   prompt: "runtime:prompt",
   deleteConversation: "runtime:delete-conversation",
   cancel: "runtime:cancel",

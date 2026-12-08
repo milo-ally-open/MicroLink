@@ -10,6 +10,8 @@ import type { PermissionRequestPort } from "../../../core/application/ports/Perm
 import type { AgentSessionPort } from "../../../core/application/ports/AgentSessionPort";
 import type { RuntimeStatus } from "../../../shared/contracts/agent";
 import type { ExtensionInventory } from "../../../shared/contracts/harness";
+import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../shared/contracts/skills";
+import { discoverAgentSkills, resolveAgentSkillInstructions } from "./common/agentSkills.ts";
 import { WorkspaceService } from "../workspace/WorkspaceService.ts";
 import { AcpSessionRuntime, type AcpSessionContext } from "./AcpSessionRuntime.ts";
 import type { AcpConnection } from "./common/AcpConnection";
@@ -27,6 +29,8 @@ export class AcpConversationSessionService implements AgentSessionPort {
     getStatus: () => RuntimeStatus;
     getExtensionInventory: () => Promise<ExtensionInventory>;
     getAgents: () => AgentConfiguration[];
+    getHarnesses: () => import("../../../shared/contracts/harness").HarnessConfiguration[];
+    userDataPath: string;
     createConnection: (agent: AgentConfiguration, roomId: string, context: AcpSessionContext) => AcpConnection;
   };
 
@@ -43,6 +47,16 @@ export class AcpConversationSessionService implements AgentSessionPort {
   get sessions(): AcpConnection[] { return this.runtime.all; }
   getStatus(): RuntimeStatus { return this.dependencies.getStatus(); }
   getExtensionInventory(): Promise<ExtensionInventory> { return this.dependencies.getExtensionInventory(); }
+  async listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]> {
+    const associations = this.dependencies.workspaceFolders.getWorkspaceFolderAssociations(workspaceId);
+    if (associations === null) throw new Error("Workspace not found.");
+    const workspaceAgentIds = new Set(this.dependencies.getStatus().agents.filter((agent) => agent.configured).map((agent) => agent.id));
+    const requested = [...new Set(agentIds)];
+    if (requested.some((id) => !workspaceAgentIds.has(id))) throw new Error("Skill catalog requested for an unavailable Agent.");
+    const agents = this.dependencies.getAgents().filter((agent) => requested.includes(agent.id) && agent.configured);
+    const workspaceFolders = associations.filter((folder) => folder.kind === "local").map((folder) => folder.path);
+    return discoverAgentSkills({ agents, harnesses: this.dependencies.getHarnesses(), userDataPath: this.dependencies.userDataPath, workspaceFolders });
+  }
   sessionsForAgent(agentId: AgentId): AcpConnection[] { return this.runtime.sessionsForAgent(agentId); }
   currentForAgent(agentId: AgentId): AcpConnection | undefined { return this.runtime.currentForAgent(agentId); }
   latestWorkspace(): WorkspaceService { return this.runtime.latestWorkspace(this.dependencies.baseWorkspace); }
@@ -55,7 +69,17 @@ export class AcpConversationSessionService implements AgentSessionPort {
         if (!agent) throw new Error("The selected Agent is no longer configured.");
         return this.runtime.ensureSession(turn.roomId, agentId, agent);
       },
-      flushCollaboration: (roomId, agentId) => this.dependencies.collaboration.flush(roomId, agentId)
+      flushCollaboration: (roomId, agentId) => this.dependencies.collaboration.flush(roomId, agentId),
+      resolveSkills: async (turn, agentId, selections: AgentSkillSelection[]) => {
+        if (!selections.length) return [];
+        const agent = this.dependencies.getAgents().find((candidate) => candidate.id === agentId);
+        if (!agent) throw new Error("The selected Agent is no longer configured.");
+        const associations = this.dependencies.workspaceFolders.getWorkspaceFolderAssociations(turn.workspaceId);
+        if (!associations) throw new Error("Workspace not found while resolving Skills.");
+        const workspaceFolders = associations.filter((folder) => folder.kind === "local").map((folder) => folder.path);
+        const harness = this.dependencies.getHarnesses().find((candidate) => candidate.id === agent.harnessId);
+        return resolveAgentSkillInstructions({ agent, harness, userDataPath: this.dependencies.userDataPath, workspaceFolders, selections, language: turn.language });
+      }
     });
   }
 

@@ -56,13 +56,15 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
       calls.push(["session", turn.roomId, agentId]);
       return { agentId, status: "online", async prompt(text, userName) { calls.push(["prompt", agentId, text, userName]); } };
     },
+    async resolveSkills(_turn, agentId) { return agentId === "agent-a" ? ["## Skill: Review"] : []; },
     async flushCollaboration(roomId, agentId) { calls.push(["flush", roomId, agentId]); }
   };
   const collaboration = { setRoomContext(roomId, context) { roomContext = { roomId, ...context }; } };
 
   const result = await service.dispatch({
     roomId: "room-a", workspaceId: "workspace-a", workspaceName: "Research", workspaceAgentIds: ["agent-a", "agent-b"],
-    agentIds: ["agent-a", "agent-b"], text: "Summarize the findings", userName: "Milo", language: "en", workspaceFolders: ["C:/workspace"]
+    agentIds: ["agent-a", "agent-b"], text: "Summarize the findings", userName: "Milo", language: "en", workspaceFolders: ["C:/workspace"],
+    skillSelections: { "agent-a": [{ id: "a".repeat(64), contentHash: "b".repeat(64) }] }
   }, agents, collaboration, runtime);
   await new Promise((resolve) => setImmediate(resolve));
 
@@ -72,6 +74,8 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
   assert.equal(calls.filter(([kind]) => kind === "prompt").length, 2);
   assert.equal(calls.filter(([kind]) => kind === "flush").length, 2);
   assert.ok(calls.filter(([kind]) => kind === "prompt").every(([, , prompt]) => /Research/.test(prompt) && /Summarize the findings/.test(prompt)));
+  assert.match(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-a")[2], /Skill: Review/);
+  assert.doesNotMatch(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-b")[2], /Skill: Review/);
 });
 
 test("conversation dispatch rejects a busy session before sending to any selected Agent", async () => {

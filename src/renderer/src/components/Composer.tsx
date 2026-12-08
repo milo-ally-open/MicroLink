@@ -3,6 +3,7 @@ import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send
 import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { HarnessCapabilityProfile, HarnessId } from "@shared/contracts/harness";
 import type { AttachmentReference } from "@shared/contracts/acp";
+import type { AgentSkillDescriptor, AgentSkillSelection, AgentSkillSelections } from "@shared/contracts/skills";
 import { WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS, type WorkspaceMcpToolId } from "@shared/workspaceMcpTools";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
@@ -11,12 +12,13 @@ import { useI18n } from "../i18n";
 
 interface Props {
   roomId: string;
+  workspaceId: string;
   workspaceName: string;
   workspaceFolders: string[];
   selectedAgents: AgentId[];
   availableAgents: AgentConfiguration[];
   busyAgents: AgentId[];
-  onSend: (text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets: AgentId[]) => void;
+  onSend: (text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets: AgentId[], skills: AgentSkillSelections) => void;
   onCancel: () => void;
   onToast: (text: string) => void;
   onSlashCommand: (command: SlashCommandName) => Promise<SlashCommandResult>;
@@ -87,7 +89,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -99,7 +101,14 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
   const [slashQuery, setSlashQuery] = useState("");
   const [activeSlashCommand, setActiveSlashCommand] = useState(0);
   const [commandPanel, setCommandPanel] = useState<SlashCommandPanelState | null>(null);
+  const [skillOpen, setSkillOpen] = useState(false);
+  const [skillQuery, setSkillQuery] = useState("");
+  const [activeSkill, setActiveSkill] = useState(0);
+  const [skillCatalog, setSkillCatalog] = useState<AgentSkillDescriptor[]>([]);
+  const [skillSelections, setSkillSelections] = useState<Record<AgentId, AgentSkillSelection[]>>({});
+  const [skillsLoading, setSkillsLoading] = useState(false);
   const mentionRange = useRef<{ start: number; end: number } | null>(null);
+  const skillTriggerRange = useRef<{ start: number; end: number } | null>(null);
   const slashRequestId = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -111,14 +120,25 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
   const mentionedAgents = availableAgents.filter((agent) => text.includes(`@${agent.name}`));
   const mentionedIds = mentionedAgents.map((agent) => agent.id);
   const mentionTagAgents = mentionTags.map((id) => availableAgents.find((agent) => agent.id === id)).filter((agent): agent is AgentConfiguration => Boolean(agent));
+  const skillTargetAgents = mentionTagAgents.length ? mentionTagAgents : availableAgents.filter((agent) => selectedAgents.includes(agent.id));
   const explicitMentionIds = [...new Set([...mentionTagAgents.map((agent) => agent.id), ...mentionedIds])];
   const effectiveTargets = explicitMentionIds.length ? explicitMentionIds : selectedAgents;
+  const filteredSkills = skillCatalog.filter((skill) => skill.name.toLowerCase().includes(skillQuery.toLowerCase()) || skill.description.toLowerCase().includes(skillQuery.toLowerCase()));
 
   useEffect(() => {
     slashRequestId.current += 1;
     setCommandPanel(null);
     setMentionTags([]);
+    setSkillSelections({});
+    setSkillCatalog([]);
+    skillTriggerRange.current = null;
   }, [roomId]);
+
+  useEffect(() => {
+    setSkillCatalog([]);
+    setSkillSelections({});
+    setSkillOpen(false);
+  }, [workspaceId]);
 
   const addFiles = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
@@ -163,9 +183,12 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
     const mentionText = mentionTagAgents.map((agent) => `@${agent.name}`).join(" ");
     const value = [mentionText, text.trim()].filter(Boolean).join(" ") || (attachments.length ? t("emptyAttachmentPrompt") : "");
     if ((!value && !attachments.length) || !effectiveTargets.length) return;
-    onSend(value, attachments.map(({ name, mimeType, path, kind, previewUrl }) => ({ name, mimeType, path, kind, previewUrl })), effectiveTargets);
+    const scopedSkills = Object.fromEntries(effectiveTargets.flatMap((agentId) => skillSelections[agentId]?.length ? [[agentId, skillSelections[agentId]]] : []));
+    onSend(value, attachments.map(({ name, mimeType, path, kind, previewUrl }) => ({ name, mimeType, path, kind, previewUrl })), effectiveTargets, scopedSkills);
     setText("");
     setMentionTags([]);
+    setSkillSelections({});
+    setSkillOpen(false);
     setAttachments([]);
     setMentionOpen(false);
     setMentionQuery("");
@@ -225,6 +248,16 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
     setSlashOpen(false);
     setSlashQuery("");
     const prefix = value.slice(0, cursor);
+    const skillMatch = /(^|\s)\$([^\s$]*)$/.exec(prefix);
+    if (skillMatch) {
+      const start = cursor - skillMatch[0].length + skillMatch[1].length;
+      skillTriggerRange.current = { start, end: cursor };
+      setMentionOpen(false);
+      void openSkillPicker(skillMatch[2], true);
+      return;
+    }
+    skillTriggerRange.current = null;
+    setSkillOpen(false);
     const match = /(^|[^A-Za-z0-9_])@([^\s@]*)$/.exec(prefix);
     if (!match) {
       mentionRange.current = null;
@@ -255,6 +288,37 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
       inputRef.current?.focus();
       inputRef.current?.setSelectionRange(start + 1, start + 1);
     });
+  };
+
+  const openSkillPicker = async (query = "", fromInput = false) => {
+    if (!fromInput) skillTriggerRange.current = null;
+    setMentionOpen(false);
+    setSlashOpen(false);
+    setSkillQuery(query);
+    setActiveSkill(0);
+    setSkillOpen(true);
+    if (skillCatalog.length || skillsLoading) return;
+    setSkillsLoading(true);
+    try { setSkillCatalog(await window.core.listAgentSkills(workspaceId, skillTargetAgents.map((agent) => agent.id))); }
+    catch (error) { onToast(error instanceof Error ? error.message : t("skillCatalogFailed")); }
+    finally { setSkillsLoading(false); }
+  };
+
+  const toggleSkill = (skill: AgentSkillDescriptor) => {
+    setSkillSelections((current) => {
+      const selections = current[skill.agentId] ?? [];
+      const exists = selections.some((entry) => entry.id === skill.id);
+      return { ...current, [skill.agentId]: exists ? selections.filter((entry) => entry.id !== skill.id) : [...selections, { id: skill.id, contentHash: skill.contentHash }] };
+    });
+    const trigger = skillTriggerRange.current;
+    if (trigger) {
+      skillTriggerRange.current = null;
+      setText((current) => current.slice(0, trigger.start) + current.slice(trigger.end));
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.setSelectionRange(trigger.start, trigger.start);
+      });
+    }
   };
 
   const insertPastedText = (pastedText: string) => {
@@ -320,6 +384,23 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (skillOpen && !event.nativeEvent.isComposing) {
+      if (event.key === "ArrowDown" && filteredSkills.length) {
+        event.preventDefault();
+        setActiveSkill((current) => (current + 1) % filteredSkills.length);
+        return;
+      }
+      if (event.key === "ArrowUp" && filteredSkills.length) {
+        event.preventDefault();
+        setActiveSkill((current) => (current - 1 + filteredSkills.length) % filteredSkills.length);
+        return;
+      }
+      if ((event.key === "Enter" || event.key === "Tab") && filteredSkills.length) {
+        event.preventDefault();
+        toggleSkill(filteredSkills[activeSkill] ?? filteredSkills[0]);
+        return;
+      }
+    }
     if (slashOpen && !event.nativeEvent.isComposing) {
       if (event.key === "ArrowDown" && slashOptions.length) {
         event.preventDefault();
@@ -356,10 +437,11 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
         return;
       }
     }
-    if (event.key === "Escape" && (mentionOpen || slashOpen || commandPanel)) {
+    if (event.key === "Escape" && (mentionOpen || slashOpen || skillOpen || commandPanel)) {
       event.preventDefault();
       setMentionOpen(false);
       setSlashOpen(false);
+      setSkillOpen(false);
       if (commandPanel) { slashRequestId.current += 1; setCommandPanel(null); }
       return;
     }
@@ -380,6 +462,24 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
           <button type="button" onClick={() => { if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl); setAttachments((current) => current.filter((item) => item.id !== attachment.id)); }} aria-label={t("removeAttachment", { name: attachment.name })}><X size={12} /></button>
         </div>)}</div>}
         <div className="composer-input-wrap">
+          {skillOpen && <div className="mention-popover input-mention-popover skill-picker-popover" role="listbox" aria-label={t("selectSkill")}>
+            <span className="mention-popover-label">{t("selectSkillByAgent")}</span>
+            {skillsLoading ? <div className="mention-empty">{t("loading")}</div> : filteredSkills.length ? skillTargetAgents.map((agent) => {
+              const entries = filteredSkills.filter((skill) => skill.agentId === agent.id);
+              if (!entries.length) return null;
+              return <section className="skill-agent-group" key={agent.id}>
+                <div className="skill-agent-heading"><AgentAvatar agent={agent} className="tiny-avatar" /><b>{agent.name}</b><small>{agent.harnessName}</small></div>
+                {entries.map((skill) => {
+                  const checked = Boolean(skillSelections[agent.id]?.some((entry) => entry.id === skill.id));
+                  const isActive = filteredSkills[activeSkill]?.id === skill.id;
+                  return <button type="button" role="option" aria-selected={checked} className={checked || isActive ? "is-highlighted" : ""} key={skill.id} onMouseEnter={() => setActiveSkill(filteredSkills.findIndex((candidate) => candidate.id === skill.id))} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleSkill(skill)}>
+                    <span className="mention-option-copy"><b>{skill.name}</b><small>{skill.description || t(skill.source === "user" ? "skillSourceUser" : "skillSourceWorkspace")}</small></span><kbd>{checked ? "✓" : "$"}</kbd>
+                  </button>;
+                })}
+              </section>;
+            }) : <div className="mention-empty">{t("noSkillsFound")}</div>}
+            <div className="mention-popover-hint">{t("skillSelectionHint")}</div>
+          </div>}
           {slashOpen && <div className="mention-popover input-mention-popover slash-command-popover" role="listbox" aria-label={t("quickCommands")}>
             <span className="mention-popover-label">{t("quickCommands")}</span>
             {slashOptions.length ? slashOptions.map((command, index) => {
@@ -414,6 +514,7 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
               ><X size={12} /></button>
             </span>)}
           </div>}
+          {Object.entries(skillSelections).flatMap(([agentId, selections]) => selections.map((selection) => ({ agentId, selection, skill: skillCatalog.find((item) => item.id === selection.id) }))).filter((entry): entry is { agentId: string; selection: AgentSkillSelection; skill: AgentSkillDescriptor } => Boolean(entry.skill)).map(({ agentId, selection, skill }) => <span className="composer-mention-tag composer-skill-tag" key={`${agentId}:${selection.id}`}><b>${skill.name}</b><small>{availableAgents.find((agent) => agent.id === agentId)?.name}</small><button type="button" aria-label={t("removeSkill", { name: skill.name })} onClick={() => toggleSkill(skill)}><X size={12} /></button></span>)}
           <textarea
             ref={inputRef}
             value={text}
@@ -424,13 +525,14 @@ export function Composer({ roomId, workspaceName, workspaceFolders, selectedAgen
             rows={1}
             aria-label={t("conversation")}
             aria-autocomplete="list"
-            aria-expanded={mentionOpen || slashOpen}
+            aria-expanded={mentionOpen || slashOpen || skillOpen}
           />
         </div>
         <div className="composer-footer">
           <div className="composer-tools">
             <button className="composer-tool" title={t("attachment")} onClick={() => fileRef.current?.click()}><Paperclip size={15} /><span>{t("attachment")}</span></button>
             <button className={`composer-tool mention-trigger ${mentionOpen ? "is-active" : ""}`} onClick={openMentionPicker} title={t("mentionAgent")}><AtSign size={15} /><span>{t("agents")}</span></button>
+            <button className={`composer-tool mention-trigger ${skillOpen ? "is-active" : ""}`} onClick={() => void openSkillPicker()} title={t("selectSkill")}><span>$</span><span>{t("skills")}</span></button>
           </div>
           <div className="composer-right">
             {hasBusy ? <button className="send-button stop-button" onClick={onCancel}><Square size={12} fill="currentColor" />{t("stop")}</button> : <button className="send-button" onClick={submit} disabled={!text.trim() && attachments.length === 0 || !effectiveTargets.length} aria-label={t("send")} title={t("send")}><Send size={15} /></button>}

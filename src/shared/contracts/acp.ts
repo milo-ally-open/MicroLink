@@ -1,6 +1,7 @@
 export type { AcpSessionUpdate, AcpToolActivityUpdate, SessionUpdateEvent } from "./acpSessionEvents";
 import type { AgentId } from "./agent";
 import type { AppLanguage } from "./application";
+import type { AgentSkillSelections } from "./skills";
 
 export interface PromptRequest {
   roomId: string;
@@ -15,6 +16,8 @@ export interface PromptRequest {
   language?: AppLanguage;
   workspaceFolders: string[];
   attachments?: AttachmentReference[];
+  /** Skills explicitly selected for each recipient; never shared across Agents. */
+  skillSelections?: AgentSkillSelections;
 }
 
 export interface AttachmentReference {

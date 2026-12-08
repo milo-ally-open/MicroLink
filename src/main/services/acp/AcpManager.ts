@@ -161,6 +161,8 @@ export class AcpManager {
       getStatus: () => this.getStatus(),
       getExtensionInventory: () => this.harnessAdministration.getExtensionInventory(),
       getAgents: () => this.harnessAdministration.getAgents(),
+      getHarnesses: () => this.configuration.harnessConfigurations,
+      userDataPath,
       createConnection: (agent, roomId, context) => {
         const definition = this.configuration.getAgent(agent.id);
         if (!definition) throw new Error("The selected Agent is no longer configured.");

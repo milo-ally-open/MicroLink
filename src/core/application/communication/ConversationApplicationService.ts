@@ -4,6 +4,7 @@ import type { AttachmentReference, PromptRequest } from "../../../shared/contrac
 import { getAgentPromptMessages, normalizePromptLanguage } from "../../../shared/agentPromptI18n.ts";
 import type { AgentCollaborationApplicationService } from "./AgentCollaborationApplicationService";
 import { withWorkspaceRoster } from "./workspaceRosterPrompt.ts";
+import type { AgentSkillSelection } from "../../../shared/contracts/skills";
 
 export interface ConversationMember {
   id: AgentId;
@@ -33,6 +34,7 @@ export interface ConversationSessionRuntimePort {
   prepareWorkspace(turn: PreparedConversationTurn, attachments: AttachmentReference[]): Promise<void>;
   ensureSession(turn: PreparedConversationTurn, agentId: AgentId): Promise<ConversationSessionPort>;
   flushCollaboration(roomId: string, agentId: AgentId): Promise<unknown>;
+  resolveSkills(turn: PreparedConversationTurn, agentId: AgentId, selections: AgentSkillSelection[]): Promise<string[]>;
 }
 
 const MAX_PROMPT_ATTACHMENTS = 12;
@@ -67,6 +69,15 @@ export class ConversationApplicationService {
     const requestedWorkspaceAgentIds = Array.isArray(request.workspaceAgentIds) ? request.workspaceAgentIds : [...configuredAgentIds];
     const workspaceAgentIds = [...new Set(requestedWorkspaceAgentIds.filter((id): id is AgentId => typeof id === "string" && configuredAgentIds.has(id)))];
     if (agentIds.some((id) => !workspaceAgentIds.includes(id))) throw new Error("A selected Agent is not a member of the current workspace.");
+    const selections = request.skillSelections;
+    if (selections !== undefined) {
+      if (!selections || typeof selections !== "object" || Array.isArray(selections)) throw new Error("Invalid Skill selection.");
+      for (const [agentId, values] of Object.entries(selections)) {
+        if (!agentIds.includes(agentId) || !Array.isArray(values) || values.length > 12 || values.some((item) => !item || !/^[a-f0-9]{64}$/.test(item.id) || !/^[a-f0-9]{64}$/.test(item.contentHash))) {
+          throw new Error("Invalid Skill selection for this conversation turn.");
+        }
+      }
+    }
 
     const language = normalizePromptLanguage(request.language);
     const rawUserName = typeof request.userName === "string" ? request.userName.trim().replace(/[\r\n]+/g, " ").slice(0, 60) : "";
@@ -96,8 +107,14 @@ export class ConversationApplicationService {
       userName: turn.userName,
       members
     });
-    for (const session of sessions) {
-      const prompt = this.withWorkspaceRoster(turn.text, members, session.agentId, turn.workspaceName, turn.language);
+    const skillInstructions = await Promise.all(sessions.map((session) =>
+      runtime.resolveSkills(turn, session.agentId, request.skillSelections?.[session.agentId] ?? [])
+    ));
+    for (const [index, session] of sessions.entries()) {
+      const skills = skillInstructions[index] ?? [];
+      const localizedHeader = turn.language === "zh-CN" ? "[本轮为该 Agent 选择的 Skills]" : turn.language === "ja" ? "[この Agent に選択された Skills]" : "[Skills selected for this Agent in this turn]";
+      const skillContext = skills.length ? `\n\n${localizedHeader}\n\n${skills.join("\n\n---\n\n")}` : "";
+      const prompt = this.withWorkspaceRoster(`${turn.text}${skillContext}`, members, session.agentId, turn.workspaceName, turn.language);
       void session.prompt(prompt, turn.userName).catch(() => undefined).finally(() => {
         void runtime.flushCollaboration(turn.roomId, session.agentId);
       });

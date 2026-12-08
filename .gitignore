@@ -1,12 +1,13 @@
-# Dependencies
+# Dependencies and copied runtime assets
 /node_modules/
 /src/renderer/public/zrimo/
+/.pnpm-store/
+/npm-cache/
 
 # Local application state, credentials, and developer-specific configuration
 /.dev-user-data/
 /.dev-microlink-data/
 /.dev-remote-browser-data/
-/.microlink/
 /.agents.json
 /.vscode/
 /scratch/
@@ -21,25 +22,37 @@
 *.db-shm
 *.db-wal
 
-# User-generated files stored inside project workspaces
+# Keep project Skills trackable while ignoring other local .microlink state
+/.microlink/*
+!/.microlink/codex/
+!/.microlink/dsh/
+/.microlink/codex/*
+/.microlink/dsh/*
+!/.microlink/codex/skills/
+!/.microlink/dsh/skills/
+
+# User-generated workspace attachments
 **/.microlink/attachments/
 
-# Generated builds, runtime binaries, installers, and packaging metadata
+# Generated builds, runtime binaries, installers, and packaging output
 /dist/
 /out/
 /build/
 /release/
+/output/
 /coverage/
 /.nyc_output/
+/.cache/
+/.vite/
 /playwright-report/
 /test-results/
+*.tsbuildinfo
 
-# Package manager caches and logs
-/npm-cache/
+# Package manager logs
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
-*.tsbuildinfo
+*.log
 
 # Operating system files
 .DS_Store

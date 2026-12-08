@@ -555,7 +555,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     catch (error) { toast(error instanceof Error ? error.message : t("requestFailed", { name: t("agents") })); }
   }
 
-  async function sendMessage(text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets?: AgentId[]) {
+  async function sendMessage(text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets?: AgentId[], skillSelections?: import("@shared/contracts/skills").AgentSkillSelections) {
     if (!activeConversation) return;
     if (!activeWorkspace?.folders.length) {
       toast(t("needWorkspaceFolder"));
@@ -591,7 +591,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
     setRuntimeError("");
     try {
-      await window.core.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences });
+      await window.core.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences, skillSelections });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       appendMessage(activeConversation.id, { id: crypto.randomUUID(), kind: "system", text: message, createdAt: Date.now() });
@@ -1002,7 +1002,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets) => void sendMessage(value, files, targets)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
         <TerminalPanel open={terminalOpen} theme={theme} cwd={activeWorkspace?.folders[0]} height={terminalHeight} onHeightChange={setTerminalHeight} onClosePanel={() => setTerminalOpen(false)} />
       </main>

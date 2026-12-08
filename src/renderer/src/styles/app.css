@@ -419,6 +419,14 @@ body.is-panel-resizing .app-shell { transition: none; }
 .mention-popover kbd { padding: 1px 4px; color: #8d8d89; background: #fafaf9; border: 1px solid #e5e5e1; border-radius: 3px; font: 8px "Cascadia Mono", Consolas, monospace; }
 .mention-popover-hint { padding: 6px 8px 4px; color: #a2a29e; border-top: 1px solid #f0f0ee; font-size: 7px; }
 .mention-empty { padding: 12px 8px; color: #999995; font-size: 8px; }
+.skill-picker-popover { max-height: min(360px, 55vh); overflow-y: auto; }
+.skill-agent-group { padding: 3px 0 5px; border-bottom: 1px solid #eeeeeb; }
+.skill-agent-group:last-of-type { border-bottom: 0; }
+.skill-agent-heading { display: flex; align-items: center; gap: 7px; padding: 6px 8px 3px; color: #646460; font-size: 9px; }
+.skill-agent-heading .tiny-avatar { width: 18px; height: 18px; }
+.skill-agent-heading small { margin-left: auto; color: #999995; font-size: 8px; }
+.composer-skill-tag { margin: 2px 4px 4px; }
+.composer-skill-tag small { color: #858580; }
 .slash-info-panel { position: absolute; z-index: 8; right: 0; bottom: calc(100% + 10px); left: 0; max-height: min(54vh, 430px); overflow: auto; color: #30302e; background: #fff; border: 1px solid #dededb; border-radius: 12px; box-shadow: 0 18px 48px #0000001a; animation: surface-in .2s var(--ease) both; scrollbar-width: thin; scrollbar-color: #d0d0cc transparent; }
 .slash-info-header { position: sticky; z-index: 1; top: 0; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 10px 13px; background: #fff; border-bottom: 1px solid #eeeeeb; }
 .slash-info-symbol { display: grid; place-items: center; flex: none; width: 30px; height: 30px; color: #565652; background: #f2f2f0; border-radius: 8px; }
