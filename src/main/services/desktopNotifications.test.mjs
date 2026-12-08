@@ -42,3 +42,21 @@ test("permission, completion, and failure events map to discreet notifications",
   assert.equal(notificationForEvent({ ...base, type: "agent_error", message: "details" }, sound).category, "failure");
   assert.equal(notificationForEvent({ type: "agent_status", ...base, status: "online" }, sound), null);
 });
+
+test("hidden completion notification includes the agent identity and assembled reply", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-notification-reply-"));
+  try {
+    const received = [];
+    const service = new DesktopNotificationService(path.join(directory, "preferences.json"), (message) => received.push(message), (agentId) => ({ name: agentId === "agent-1" ? "白龙" : "Agent", avatar: "data:image/png;base64,avatar" }));
+    await service.load();
+    service.handle({ type: "session_update", roomId: "room-1", agentId: "agent-1", update: { kind: "message", mode: "append", messageId: "m1", content: [{ type: "text", text: "处理完成：" }] } }, false);
+    service.handle({ type: "session_update", roomId: "room-1", agentId: "agent-1", update: { kind: "message", mode: "append", messageId: "m1", content: [{ type: "text", text: "修复已提交。" }] } }, false);
+    service.handle({ type: "turn_complete", roomId: "room-1", agentId: "agent-1" }, true);
+    assert.equal(received.length, 1);
+    assert.equal(received[0].title, "白龙");
+    assert.equal(received[0].body, "处理完成：修复已提交。");
+    assert.equal(received[0].avatar, "data:image/png;base64,avatar");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

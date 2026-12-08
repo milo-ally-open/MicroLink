@@ -167,7 +167,11 @@ const api: DesktopApi = {
     const handler = (_event: Electron.IpcRendererEvent, roomId: string) => listener(roomId);
     ipcRenderer.on(IPC.notificationOpen, handler);
     return () => ipcRenderer.removeListener(IPC.notificationOpen, handler);
-  }
+  },
+  getNotificationPreferences: () => ipcRenderer.invoke(IPC.notificationPreferencesGet),
+  updateNotificationPreferences: (patch) => ipcRenderer.invoke(IPC.notificationPreferencesUpdate, patch),
+  chooseNotificationSound: () => ipcRenderer.invoke(IPC.notificationSoundChoose),
+  previewNotificationSound: () => ipcRenderer.invoke(IPC.notificationSoundPreview)
 };
 
 const coreMethods: (keyof CoreClient)[] = [
@@ -191,7 +195,8 @@ const desktopMethods: (keyof DesktopCapabilities)[] = [
   "previewWorkspaceImage", "openWorkspacePath", "copyGeneratedImage", "setZoomLevel",
   "setTheme", "createTerminal", "writeTerminal", "resizeTerminal", "closeTerminal", "readTerminalClipboard",
   "writeTerminalClipboard", "onTerminalData", "onTerminalExit", "chooseWorkspaceFolders", "listDownloads",
-  "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads", "onNotificationSound", "onNotificationOpen"
+  "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads", "onNotificationSound", "onNotificationOpen",
+  "getNotificationPreferences", "updateNotificationPreferences", "chooseNotificationSound", "previewNotificationSound"
 ];
 const desktopCapabilities = Object.fromEntries(desktopMethods.map((method) => [method, api[method]])) as DesktopCapabilities;
 

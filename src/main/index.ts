@@ -45,7 +45,7 @@ import { LocalHarnessInstallationProvider } from "./infrastructure/LocalHarnessI
 import { TerminalService } from "./services/terminal/TerminalService";
 import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
 import { resolveCodexHome } from "./services/acp/common/harnessAccountHome";
-import { DesktopNotificationService, type NotificationCategory } from "./services/desktopNotifications";
+import { DesktopNotificationService, type NotificationCategory, type NotificationSound } from "./services/desktopNotifications";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -69,6 +69,13 @@ let generatedImageThumbnailCacheBytes = 0;
 const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_IMAGE_THUMBNAIL_CACHE_ENTRIES = 64;
 let packagedUserDataReady: Promise<void> = Promise.resolve();
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+let showWindowAfterStartup = false;
+
+app.on("second-instance", () => {
+  if (mainWindow && !mainWindow.isDestroyed()) showMainWindow();
+  else showWindowAfterStartup = true;
+});
 
 async function collectUserDataManifest(root: string): Promise<Map<string, string>> {
   const manifest = new Map<string, string>();
@@ -250,22 +257,23 @@ function buildTrayMenu(): Electron.Menu {
       ]
     },
     { type: "separator" },
-    { label: "退出 MicroLink", click: () => { isQuitting = true; app.quit(); } }
+    { label: "退出到后台运行", click: () => mainWindow?.hide() },
+    { label: "彻底退出 MicroLink", click: () => { isQuitting = true; app.quit(); } }
   ]);
 }
 
-async function chooseCustomNotificationSound(): Promise<void> {
+async function chooseCustomNotificationSound(): Promise<ReturnType<DesktopNotificationService["getPreferences"]> | null> {
   const result = await dialog.showOpenDialog({
     title: "选择通知提示音",
     properties: ["openFile"],
     filters: [{ name: "音频文件", extensions: ["wav", "mp3", "ogg", "m4a"] }]
   });
-  if (result.canceled || !result.filePaths[0]) return;
+  if (result.canceled || !result.filePaths[0]) return null;
   const source = result.filePaths[0];
   const info = await stat(source);
   if (!info.isFile() || info.size > 10 * 1024 * 1024) {
     dialog.showErrorBox("无法使用此音频", "请选择小于 10 MB 的 WAV、MP3、OGG 或 M4A 音频文件。");
-    return;
+    return null;
   }
   const extension = path.extname(source).toLowerCase();
   const soundDirectory = path.join(app.getPath("userData"), "notification-sounds");
@@ -274,15 +282,17 @@ async function chooseCustomNotificationSound(): Promise<void> {
   await copyFile(source, target);
   await desktopNotifications?.update({ sound: { mode: "custom", path: target } });
   updatePendingCounts();
+  return desktopNotifications?.getPreferences() ?? null;
 }
 
 async function playNotificationSound(sound: ReturnType<DesktopNotificationService["getPreferences"]>["sound"] | undefined): Promise<void> {
-  if (!sound || !mainWindow || mainWindow.isDestroyed()) return;
+  if (!sound) return;
   if (sound.mode === "none") return;
   if (sound.mode === "default") {
     shell.beep();
     return;
   }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
     const extension = path.extname(sound.path).toLowerCase();
     const mime = extension === ".mp3" ? "audio/mpeg" : extension === ".ogg" ? "audio/ogg" : extension === ".m4a" ? "audio/mp4" : "audio/wav";
@@ -295,11 +305,13 @@ async function playNotificationSound(sound: ReturnType<DesktopNotificationServic
 
 function showDesktopNotification(message: import("./services/desktopNotifications").DesktopNotificationMessage): void {
   if (!Notification.isSupported()) return;
+  const avatar = message.avatar?.startsWith("data:image/") ? nativeImage.createFromDataURL(message.avatar) : nativeImage.createEmpty();
+  const fallbackIconPath = app.isPackaged ? path.join(process.resourcesPath, "app-icon.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico");
   const notification = new Notification({
     title: `MicroLink · ${message.title}`,
     body: message.body,
     silent: message.sound.mode !== "default",
-    icon: app.isPackaged ? path.join(process.resourcesPath, "app-icon.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico")
+    icon: avatar.isEmpty() ? fallbackIconPath : avatar
   });
   notification.on("click", () => showMainWindow(message.roomId));
   notification.show();
@@ -425,6 +437,7 @@ ipcMain.on(IPC.setTheme, (_event, theme: unknown) => {
 });
 
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) { app.quit(); return; }
   try {
     await packagedUserDataReady;
   } catch (error) {
@@ -438,9 +451,17 @@ app.whenReady().then(async () => {
   app.setAppUserModelId("com.microlink.desktop");
   desktopNotifications = new DesktopNotificationService(
     path.join(app.getPath("userData"), "notification-preferences.json"),
-    showDesktopNotification
+    showDesktopNotification,
+    (agentId) => {
+      const agent = core?.getStatus().agents.find((candidate) => candidate.id === agentId);
+      return agent ? { name: agent.name, avatar: agent.avatar } : undefined;
+    }
   );
   await desktopNotifications.load();
+  ipcMain.handle(IPC.notificationPreferencesGet, () => desktopNotifications?.getPreferences());
+  ipcMain.handle(IPC.notificationPreferencesUpdate, (_event, patch: { enabled?: Partial<Record<NotificationCategory, boolean>>; sound?: NotificationSound }) => desktopNotifications?.update(patch));
+  ipcMain.handle(IPC.notificationSoundChoose, () => chooseCustomNotificationSound());
+  ipcMain.handle(IPC.notificationSoundPreview, () => playNotificationSound(desktopNotifications?.getPreferences().sound));
   // The renderer reports the persisted shell theme over `IPC.setTheme`; the
   // native frame, dialogs and embedded pages follow it from there.
   console.info("MicroLink Electron main ready.");
@@ -662,6 +683,7 @@ app.whenReady().then(async () => {
   registerTerminalIpcHandlers(terminalService);
   registerRemoteWorkspaceIpcHandlers(core);
   createWindow();
+  if (showWindowAfterStartup) showMainWindow();
   console.info("MicroLink window created.");
 
   app.on("activate", () => {
@@ -674,6 +696,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", (event) => {
+  if (!hasSingleInstanceLock) return;
   isQuitting = true;
   if (shutdownCompleted) return;
   event.preventDefault();

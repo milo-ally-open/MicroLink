@@ -8,6 +8,7 @@ import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTe
 import type { TerminalExitEvent, TerminalOutputEvent, TerminalSessionInfo } from "./terminal";
 import type { CoreEvent } from "./events";
 import type { AgentSkillDescriptor } from "./skills";
+import type { DesktopNotificationPreferences, NotificationCategory, NotificationSound } from "./notifications";
 export interface DesktopApi {
   connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
   disconnectCore(): Promise<void>;
@@ -94,6 +95,10 @@ export interface DesktopApi {
   onDownloads(listener: (items: DownloadItem[]) => void): () => void;
   onNotificationSound(listener: (dataUrl: string) => void): () => void;
   onNotificationOpen(listener: (roomId: string) => void): () => void;
+  getNotificationPreferences(): Promise<DesktopNotificationPreferences>;
+  updateNotificationPreferences(patch: { enabled?: Partial<Record<NotificationCategory, boolean>>; sound?: NotificationSound }): Promise<DesktopNotificationPreferences>;
+  chooseNotificationSound(): Promise<DesktopNotificationPreferences | null>;
+  previewNotificationSound(): Promise<void>;
   respondPermission(approvalId: string, optionId: string): Promise<void>;
   answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): Promise<void>;
 }
@@ -191,4 +196,8 @@ export type DesktopCapabilities = Pick<DesktopApi,
   | "onDownloads"
   | "onNotificationSound"
   | "onNotificationOpen"
+  | "getNotificationPreferences"
+  | "updateNotificationPreferences"
+  | "chooseNotificationSound"
+  | "previewNotificationSound"
 >;
