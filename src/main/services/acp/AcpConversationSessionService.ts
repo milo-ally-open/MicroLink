@@ -10,7 +10,6 @@ import type { ConversationApplicationService } from "../../../core/application/c
 import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
 import type { AgentSessionPort } from "../../../core/application/ports/AgentSessionPort";
 import type { RuntimeStatus } from "../../../shared/contracts/agent";
-import type { ExtensionInventory } from "../../../shared/contracts/harness";
 import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../shared/contracts/skills";
 import { discoverAgentSkills, resolveAgentSkillInstructions } from "./common/agentSkills.ts";
 import { WorkspaceService } from "../workspace/WorkspaceService.ts";
@@ -30,7 +29,6 @@ export class AcpConversationSessionService implements AgentSessionPort {
     collaboration: AgentCollaborationApplicationService;
     emit: (event: CoreEvent) => void;
     getStatus: () => RuntimeStatus;
-    getExtensionInventory: () => Promise<ExtensionInventory>;
     getAgents: () => AgentConfiguration[];
     getHarnesses: () => import("../../../shared/contracts/harness").HarnessConfiguration[];
     userDataPath: string;
@@ -49,7 +47,6 @@ export class AcpConversationSessionService implements AgentSessionPort {
 
   get sessions(): AcpConnection[] { return this.runtime.all; }
   getStatus(): RuntimeStatus { return this.dependencies.getStatus(); }
-  getExtensionInventory(): Promise<ExtensionInventory> { return this.dependencies.getExtensionInventory(); }
   async listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]> {
     const associations = this.dependencies.workspaceFolders.getWorkspaceFolderAssociations(workspaceId);
     if (associations === null) throw new Error("Workspace not found.");

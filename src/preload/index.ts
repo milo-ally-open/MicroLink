@@ -66,7 +66,6 @@ const api: DesktopApi = {
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
   updateAppData: (command: ApplicationDataCommand) => ipcRenderer.invoke(IPC.appDataCommand, command),
   getStatus: () => ipcRenderer.invoke(IPC.status),
-  getExtensionInventory: () => ipcRenderer.invoke(IPC.extensionInventory),
   listAgentSkills: (workspaceId: string, agentIds: AgentId[]) => ipcRenderer.invoke(IPC.agentSkills, workspaceId, agentIds),
   prompt: (request: PromptRequest) => ipcRenderer.invoke(IPC.prompt, request),
   deleteConversation: (roomId: string) => ipcRenderer.invoke(IPC.deleteConversation, roomId),
@@ -162,7 +161,7 @@ const api: DesktopApi = {
 };
 
 const coreMethods: (keyof CoreClient)[] = [
-  "connectCore", "disconnectCore", "loadAppData", "updateAppData", "getStatus", "getExtensionInventory", "listAgentSkills",
+  "connectCore", "disconnectCore", "loadAppData", "updateAppData", "getStatus", "listAgentSkills",
   "prompt", "deleteConversation", "cancel", "cancelAgent", "configureAgents", "configureHarnesses",
   "refreshHarnessInstallations", "testHarnessConfiguration", "listAgentModels", "getAgentCapabilities",
   "authenticateAgent", "authenticateHarness", "startDeepSeekLogin", "getDeepSeekLoginState", "cancelDeepSeekLogin",

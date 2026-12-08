@@ -1,5 +1,5 @@
 import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate, RuntimeStatus } from "./agent";
-import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "./harness";
+import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "./harness";
 import type { AppLanguage, ApplicationDataCommand, PersistedAppData } from "./application";
 import type { AttachmentReference, PromptRequest, StartAttachmentUploadRequest } from "./acp";
 import type { CoreEventEnvelope, CoreSnapshot } from "./core";
@@ -14,7 +14,6 @@ export interface DesktopApi {
   loadAppData(): Promise<PersistedAppData | null>;
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
-  getExtensionInventory(): Promise<ExtensionInventory>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
@@ -112,7 +111,6 @@ export interface CoreClient {
   loadAppData(): Promise<PersistedAppData | null>;
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
-  getExtensionInventory(): Promise<ExtensionInventory>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;

@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Check, ImagePlus, Plus, Trash2, X } from "lucide-react";
-import type { AgentCapabilitySettings, AgentConfiguration, AgentModelCatalog, AgentPermissionProfile, AgentUpdate, ReasoningEffort } from "@shared/contracts/agent";
-import type { HarnessExtensionInventory, HarnessId } from "@shared/contracts/harness";
+import type { AgentConfiguration, AgentModelCatalog, AgentPermissionProfile, AgentUpdate, ReasoningEffort } from "@shared/contracts/agent";
+import type { HarnessId } from "@shared/contracts/harness";
 import type { RemoteConnectionProfile, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { defaultCapabilitiesFor } from "@shared/agentCapabilities";
 import { remoteFolderPermissionKey } from "@shared/workspaceRemotePermission";
 import { AgentAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
 import { ReasoningEffortField } from "./ReasoningEffortField";
-import { AgentCapabilitiesEditor } from "./AgentCapabilitiesEditor";
 import { getAgentPromptMessages, isDefaultAgentPrompt } from "@shared/agentPromptI18n";
 
 interface Props {
@@ -34,9 +33,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort>("");
   const [instructions, setInstructions] = useState("");
   const [avatar, setAvatar] = useState("");
-  const [capabilities, setCapabilities] = useState<AgentCapabilitySettings>(() => defaultCapabilitiesFor("codex"));
   const [permission, setPermission] = useState<AgentPermissionProfile>(() => ({ mode: "workspace-write", readOnlyFolders: [] }));
-  const [extensionInventory, setExtensionInventory] = useState<HarnessExtensionInventory | null>(null);
   const [avatarError, setAvatarError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -46,18 +43,6 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
   const modelCatalogRequest = useRef(0);
   const modelCatalogLoadedFor = useRef<string | null>(null);
   const modelCatalogLoadingFor = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (!open || !harnessId) return;
-    let current = true;
-    setExtensionInventory(null);
-    void window.core.getExtensionInventory().then((inventory) => {
-      if (current) setExtensionInventory(inventory[harnessId]);
-    }).catch(() => {
-      if (current) setExtensionInventory(null);
-    });
-    return () => { current = false; };
-  }, [open, harnessId]);
 
   useEffect(() => {
     if (!open || !workspaceAssociations.some((association) => association.kind === "remote")) return;
@@ -104,7 +89,6 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
     setReasoningEffort(sourceAgent.reasoningEffort ?? "");
     setInstructions(sourceAgent.instructions);
     setAvatar(mode === "edit" ? sourceAgent.avatar ?? "" : "");
-    setCapabilities(sourceAgent.capabilities ?? defaultCapabilitiesFor(sourceAgent.harnessProfile));
     setPermission(sourceAgent.permission ?? { mode: "workspace-write", codexMode: "ask", readOnlyFolders: [] });
     setAvatarError("");
     setError("");
@@ -163,7 +147,7 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
         avatar,
         model: model.trim(),
         reasoningEffort,
-        capabilities,
+        capabilities: sourceAgent.capabilities ?? defaultCapabilitiesFor(sourceAgent.harnessProfile),
         permission
       });
       onClose();
@@ -244,7 +228,6 @@ export function AgentInstanceDialog({ open, harnessId, mode, agentToEdit, baseAg
             </div>}
             <small className="permission-harness-note">{t("permissionHarnessNote")}</small>
           </section>
-          <AgentCapabilitiesEditor profile={sourceAgent.harnessProfile} value={capabilities} inventory={extensionInventory} onChange={setCapabilities} />
           {error && <div className="form-error instance-form-error">{error}</div>}
         </div>
         <footer className="modal-footer"><span>{mode === "edit" ? t("saveUpdatesExistingAgent") : t("confirmCreatesAgent", { name: harnessLabel })}</span><button className="primary-button" type="submit" disabled={saving}>{saving ? <span className="button-spinner" /> : mode === "edit" ? <Check size={15} /> : <Plus size={15} />}{saving ? t("saving") : mode === "edit" ? t("saveChangesAction") : t("addAgentAction")}</button></footer>

@@ -159,7 +159,6 @@ export class AcpManager {
       collaboration: this.collaboration,
       emit,
       getStatus: () => this.getStatus(),
-      getExtensionInventory: () => this.harnessAdministration.getExtensionInventory(),
       getAgents: () => this.harnessAdministration.getAgents(),
       getHarnesses: () => this.configuration.harnessConfigurations,
       userDataPath,
@@ -211,7 +210,6 @@ export class AcpManager {
       codexLogin
     });
     this.harnessAdministration = new AcpHarnessAdministrationService({
-      userDataPath,
       configuration: this.configuration,
       installations: this.installations,
       launch: this.harnessLaunch,

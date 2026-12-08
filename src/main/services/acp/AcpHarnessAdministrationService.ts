@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate } from "../../../shared/contracts/agent";
-import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, ExtensionInventory, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "../../../shared/contracts/harness";
+import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "../../../shared/contracts/harness";
 import { capabilityProfileOf } from "../../../shared/agentCapabilities";
 import type { HarnessAdministrationPort } from "../../../core/application/ports/HarnessAdministrationPort";
 import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
@@ -13,16 +13,12 @@ import type { HarnessConfigurationProbeService } from "./HarnessConfigurationPro
 import type { HarnessAuthenticationService } from "./HarnessAuthenticationService";
 import type { HarnessUsageService } from "../usage/HarnessUsageService";
 import { AcpConnection } from "./common/AcpConnection";
-import { collectExtensionInventory } from "./common/extensionInventory";
-import { resolveCodexHome } from "./common/harnessAccountHome";
-import { resolveHarnessDshHome } from "./dsh/dshHome";
 import { normalizeHarnessConfiguration } from "../../../core/domain/harness/HarnessConfiguration";
 import { configuredAgent } from "./HarnessLaunchService";
 
 /** ACP adapter for Harness setup, authentication, discovery, and account capabilities. */
 export class AcpHarnessAdministrationService implements HarnessAdministrationPort {
   constructor(private readonly dependencies: {
-    userDataPath: string;
     configuration: AcpConfigurationRegistry;
     installations: HarnessInstallationApplicationService;
     launch: HarnessLaunchService;
@@ -62,18 +58,6 @@ export class AcpHarnessAdministrationService implements HarnessAdministrationPor
   getPermissionProfile(agentId: AgentId): (AgentConfiguration["permission"] & { harnessProfile: string }) | null {
     const agent = this.getAgents().find((candidate) => candidate.id === agentId);
     return agent ? { ...agent.permission, harnessProfile: agent.harnessProfile } : null;
-  }
-
-  async getExtensionInventory(): Promise<ExtensionInventory> {
-    const harnesses = this.dependencies.configuration.harnessConfigurations;
-    return collectExtensionInventory({
-      harnesses: this.getHarnesses(),
-      codexHomePath: resolveCodexHome(harnesses.find((harness) => capabilityProfileOf(harness.capabilityProfile) === "codex"), this.dependencies.userDataPath).path,
-      deepseekHome: () => resolveHarnessDshHome(
-        harnesses.find((harness) => capabilityProfileOf(harness.capabilityProfile) === "deepseek"),
-        this.dependencies.userDataPath
-      )
-    });
   }
 
   async configureAgents(updates: AgentUpdate[]): Promise<AgentConfiguration[]> {

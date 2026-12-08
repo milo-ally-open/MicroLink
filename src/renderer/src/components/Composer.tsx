@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, ShieldAlert, Square, Users, X } from "lucide-react";
 import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { HarnessCapabilityProfile, HarnessId } from "@shared/contracts/harness";
@@ -97,6 +97,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [fileDragOver, setFileDragOver] = useState(false);
   const [mentionTags, setMentionTags] = useState<AgentId[]>([]);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
@@ -121,6 +122,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const skillPopoverRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const fileDragDepth = useRef(0);
   const options = useMemo(
     () => availableAgents.filter((agent) => agent.name.toLowerCase().includes(mentionQuery.trim().toLowerCase())),
     [availableAgents, mentionQuery]
@@ -229,6 +231,34 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
       }
     }
     if (accepted.length) setAttachments((current) => [...current, ...accepted].slice(0, MAX_ATTACHMENTS));
+  };
+
+  const handleFileDragEnter = (event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    fileDragDepth.current += 1;
+    setFileDragOver(true);
+  };
+
+  const handleFileDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleFileDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    fileDragDepth.current = Math.max(0, fileDragDepth.current - 1);
+    if (fileDragDepth.current === 0) setFileDragOver(false);
+  };
+
+  const handleFileDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    fileDragDepth.current = 0;
+    setFileDragOver(false);
+    void addFiles(event.dataTransfer.files);
   };
 
   const submit = () => {
@@ -569,8 +599,9 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
 
   const hasBusy = busyAgents.length > 0;
   return (
-    <div className="composer-dock">
+    <div className={`composer-dock${fileDragOver ? " is-file-drag-over" : ""}`} onDragEnter={handleFileDragEnter} onDragOver={handleFileDragOver} onDragLeave={handleFileDragLeave} onDrop={handleFileDrop}>
       <div className="composer-card">
+        {fileDragOver && <div className="composer-drop-overlay" aria-hidden="true"><Paperclip size={19} /><span>{t("dropFilesToAttach")}</span></div>}
         {commandPanel && <SlashCommandInfoPanel panel={commandPanel} onClose={() => { slashRequestId.current += 1; setCommandPanel(null); }} onAgentClick={editAgentFromPanel} onOpenHarnessSettings={onOpenHarnessSettings} onStartCommunication={startCommunicationFromPanel} onSetAgentPermission={async (agentId, scope) => { await onSetAgentPermission(agentId, scope); runSlashCommand("permission"); }} />}
         {attachments.length > 0 && <div className="image-attachment-list">{attachments.map((attachment) => <div className="image-attachment" key={attachment.id} title={attachment.path}>
           {attachment.previewUrl ? <img src={attachment.previewUrl} alt={attachment.name} /> : attachment.kind === "image" ? <FileImage className="attachment-file-symbol" size={19} /> : <FileText className="attachment-file-symbol" size={19} />}

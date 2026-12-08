@@ -196,7 +196,6 @@ test("Core prompt crosses the conversation service and ACP session adapter for b
       collaboration,
       emit: (event) => events.push(event),
       getStatus: () => ({ agents: [agent], live: {}, workspace: "/", protocol: "ACP", nodeVersion: null, harnesses: [], agentTemplates: [], communicationMcp: { enabled: false } }),
-      getExtensionInventory: async () => ({ servers: [] }),
       getAgents: () => [agent],
       createConnection: (selectedAgent, roomId, context) => {
         const connection = {

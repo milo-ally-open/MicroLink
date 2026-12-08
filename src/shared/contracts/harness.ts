@@ -166,14 +166,3 @@ export interface HarnessUsageSnapshot {
 }
 
 export type CapabilityKind = "tools" | "mcpServers" | "skills" | "plugins";
-
-export type ExtensionInventoryNote = "codexMcpEmpty" | "codexMcpSource" | "codexSkillsEmpty" | "codexSkillsSource" | "codexPluginsEmpty" | "codexPluginsSource" | "deepseekMcpSource" | "deepseekSkillsUnavailable" | "deepseekPluginsEmpty" | "deepseekProfileBundles";
-
-export interface HarnessExtensionInventory {
-  mcpServers: string[];
-  skills: string[];
-  plugins: string[];
-  notes: Partial<Record<CapabilityKind, ExtensionInventoryNote>>;
-}
-
-export type ExtensionInventory = Record<string, HarnessExtensionInventory>;

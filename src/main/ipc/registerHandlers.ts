@@ -51,7 +51,6 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort)
   ipcMain.handle(IPC.loadAppData, () => core.loadApplicationData());
   ipcMain.handle(IPC.appDataCommand, (_event, command) => core.updateApplicationData(requireApplicationDataCommand(command, core.loadApplicationData(), "Invalid application data command.")));
   ipcMain.handle(IPC.status, () => core.getStatus());
-  ipcMain.handle(IPC.extensionInventory, () => core.getExtensionInventory());
   ipcMain.handle(IPC.agentSkills, (_event, workspaceId, agentIds) => {
     if (typeof workspaceId !== "string" || !/^[a-zA-Z0-9_-]{1,180}$/.test(workspaceId) || !Array.isArray(agentIds) || agentIds.length > 20 || agentIds.some((id) => typeof id !== "string" || id.length > 180)) throw new Error("Invalid Agent Skill catalog request.");
     return core.listAgentSkills(workspaceId, agentIds);

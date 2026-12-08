@@ -31,7 +31,7 @@ export class AttachmentUploads implements AttachmentTransferPort {
     this.expire();
     if (!request || !Array.isArray(request.workspaceFolders) || request.workspaceFolders.length < 1 || request.workspaceFolders.length > 32 ||
       request.workspaceFolders.some((folder) => typeof folder !== "string" || folder.length > 4096) || typeof request.name !== "string" || request.name.length > 512 ||
-      typeof request.mimeType !== "string" || request.mimeType.length > 160 || !Number.isSafeInteger(request.byteSize) || request.byteSize < 1 || request.byteSize > MAX_ATTACHMENT_BYTES) {
+      typeof request.mimeType !== "string" || request.mimeType.length > 160 || !Number.isSafeInteger(request.byteSize) || request.byteSize < 0 || request.byteSize > MAX_ATTACHMENT_BYTES) {
       throw new Error("附件格式无效或超过 20 MB 限制。");
     }
     if (this.uploads.size >= MAX_CONCURRENT_UPLOADS || this.reservedBytes + request.byteSize > MAX_RESERVED_BYTES) {
@@ -73,7 +73,7 @@ export class AttachmentUploads implements AttachmentTransferPort {
     const upload = this.uploads.get(uploadId);
     if (!upload) throw new Error("附件上传已过期，请重新添加。");
     this.release(uploadId);
-    if (upload.receivedBytes !== upload.byteSize || upload.chunks.length === 0) throw new Error("附件尚未完整上传，请重试。");
+    if (upload.receivedBytes !== upload.byteSize || upload.byteSize > 0 && upload.chunks.length === 0) throw new Error("附件尚未完整上传，请重试。");
     const bytes = Buffer.concat(upload.chunks, upload.byteSize);
     if (bytes.length !== upload.byteSize) throw new Error("附件大小校验失败。");
     const workspace = new WorkspaceService(upload.workspaceFolders);

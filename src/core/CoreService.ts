@@ -117,7 +117,6 @@ export class CoreService implements CorePort {
 
   getStatus(): ReturnType<AgentSessionPort["getStatus"]> { return this.sessions.getStatus(); }
   getPendingPermissions(): ReturnType<PermissionRequestPort["getPendingRequests"]> { return this.permissions.getPendingRequests(); }
-  getExtensionInventory(): ReturnType<AgentSessionPort["getExtensionInventory"]> { return this.sessions.getExtensionInventory(); }
   listAgentSkills(...args: Parameters<AgentSessionPort["listAgentSkills"]>): ReturnType<AgentSessionPort["listAgentSkills"]> { return this.sessions.listAgentSkills(...args); }
   prompt(...args: Parameters<AgentSessionPort["prompt"]>): ReturnType<AgentSessionPort["prompt"]> { return this.sessions.prompt(...args); }
   deleteConversation(...args: Parameters<AgentSessionPort["deleteConversation"]>): ReturnType<AgentSessionPort["deleteConversation"]> { return this.sessions.deleteConversation(...args); }
