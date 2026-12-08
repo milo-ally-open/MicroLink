@@ -79,7 +79,9 @@ export const IPC = {
   downloadsEvent: "downloads:event",
   coreConnect: "core:connect",
   coreDisconnect: "core:disconnect",
-  coreEvent: "core:event"
+  coreEvent: "core:event",
+  notificationSound: "notifications:play-sound",
+  notificationOpen: "notifications:open-room"
 } as const;
 
 /** Compile-time IPC request/result contracts for the workspace todo vertical slice. */

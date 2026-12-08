@@ -92,6 +92,8 @@ export interface DesktopApi {
   showDownloadInFolder(id: string): Promise<string | null>;
   clearDownloads(): Promise<void>;
   onDownloads(listener: (items: DownloadItem[]) => void): () => void;
+  onNotificationSound(listener: (dataUrl: string) => void): () => void;
+  onNotificationOpen(listener: (roomId: string) => void): () => void;
   respondPermission(approvalId: string, optionId: string): Promise<void>;
   answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): Promise<void>;
 }
@@ -187,4 +189,6 @@ export type DesktopCapabilities = Pick<DesktopApi,
   | "showDownloadInFolder"
   | "clearDownloads"
   | "onDownloads"
+  | "onNotificationSound"
+  | "onNotificationOpen"
 >;

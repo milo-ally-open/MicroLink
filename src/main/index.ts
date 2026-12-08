@@ -1,7 +1,7 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, safeStorage, shell, Tray } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { createReadStream } from "node:fs";
-import { cp, lstat, mkdir, readdir, readlink, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readFile, readdir, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,6 +45,7 @@ import { LocalHarnessInstallationProvider } from "./infrastructure/LocalHarnessI
 import { TerminalService } from "./services/terminal/TerminalService";
 import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
 import { resolveCodexHome } from "./services/acp/common/harnessAccountHome";
+import { DesktopNotificationService, type NotificationCategory } from "./services/desktopNotifications";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
@@ -58,6 +59,11 @@ let stateRepository: SqliteApplicationStateRepository | null = null;
 let remoteWorkspaceService: RemoteWorkspaceService | null = null;
 let shutdownStarted = false;
 let shutdownCompleted = false;
+let isQuitting = false;
+let tray: Tray | null = null;
+let desktopNotifications: DesktopNotificationService | null = null;
+const pendingApprovals = new Map<string, string>();
+const pendingQuestions = new Map<string, string>();
 const generatedImageThumbnailCache = new Map<string, Buffer>();
 let generatedImageThumbnailCacheBytes = 0;
 const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
@@ -196,6 +202,123 @@ function applyWindowTheme(theme: "light" | "dark"): void {
   }
 }
 
+function showMainWindow(roomId?: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.show();
+  mainWindow.focus();
+  if (roomId) {
+    mainWindow.webContents.send(IPC.notificationOpen, roomId);
+  }
+}
+
+function updatePendingCounts(event?: CoreEvent): void {
+  if (event?.type === "permission_request") pendingApprovals.set(event.approvalId, event.roomId);
+  if (event?.type === "permission_result") pendingApprovals.delete(event.approvalId);
+  if (event?.type === "question_request") pendingQuestions.set(event.questionId, event.roomId);
+  if (event?.type === "question_result") pendingQuestions.delete(event.questionId);
+  if (tray && !tray.isDestroyed()) tray.setContextMenu(buildTrayMenu());
+}
+
+function buildTrayMenu(): Electron.Menu {
+  const preferences = desktopNotifications?.getPreferences();
+  const categoryItems: Array<[NotificationCategory, string]> = [
+    ["permission", "权限审批"], ["question", "Agent 提问"], ["complete", "任务完成"], ["failure", "任务失败"]
+  ];
+  return Menu.buildFromTemplate([
+    { label: "打开 MicroLink", click: () => showMainWindow() },
+    { type: "separator" },
+    { label: `待处理审批（${pendingApprovals.size}）`, enabled: pendingApprovals.size > 0, click: () => showMainWindow(pendingApprovals.values().next().value) },
+    { label: `等待回答（${pendingQuestions.size}）`, enabled: pendingQuestions.size > 0, click: () => showMainWindow(pendingQuestions.values().next().value) },
+    { type: "separator" },
+    {
+      label: "通知类型",
+      submenu: categoryItems.map(([category, label]) => ({
+        label, type: "checkbox" as const, checked: preferences?.enabled[category] ?? true,
+        click: async (item: Electron.MenuItem) => {
+          await desktopNotifications?.update({ enabled: { [category]: item.checked } as Partial<Record<NotificationCategory, boolean>> });
+          updatePendingCounts();
+        }
+      }))
+    },
+    {
+      label: "提示音",
+      submenu: [
+        { label: "默认音效", type: "radio", checked: preferences?.sound.mode === "default", click: async () => { await desktopNotifications?.update({ sound: { mode: "default" } }); updatePendingCounts(); } },
+        { label: "静音", type: "radio", checked: preferences?.sound.mode === "none", click: async () => { await desktopNotifications?.update({ sound: { mode: "none" } }); updatePendingCounts(); } },
+        { label: "选择自定义音频…", click: () => { void chooseCustomNotificationSound(); } },
+        { label: "试听当前音效", enabled: preferences?.sound.mode !== "none", click: () => { void playNotificationSound(preferences?.sound); } }
+      ]
+    },
+    { type: "separator" },
+    { label: "退出 MicroLink", click: () => { isQuitting = true; app.quit(); } }
+  ]);
+}
+
+async function chooseCustomNotificationSound(): Promise<void> {
+  const result = await dialog.showOpenDialog({
+    title: "选择通知提示音",
+    properties: ["openFile"],
+    filters: [{ name: "音频文件", extensions: ["wav", "mp3", "ogg", "m4a"] }]
+  });
+  if (result.canceled || !result.filePaths[0]) return;
+  const source = result.filePaths[0];
+  const info = await stat(source);
+  if (!info.isFile() || info.size > 10 * 1024 * 1024) {
+    dialog.showErrorBox("无法使用此音频", "请选择小于 10 MB 的 WAV、MP3、OGG 或 M4A 音频文件。");
+    return;
+  }
+  const extension = path.extname(source).toLowerCase();
+  const soundDirectory = path.join(app.getPath("userData"), "notification-sounds");
+  await mkdir(soundDirectory, { recursive: true });
+  const target = path.join(soundDirectory, `custom${extension}`);
+  await copyFile(source, target);
+  await desktopNotifications?.update({ sound: { mode: "custom", path: target } });
+  updatePendingCounts();
+}
+
+async function playNotificationSound(sound: ReturnType<DesktopNotificationService["getPreferences"]>["sound"] | undefined): Promise<void> {
+  if (!sound || !mainWindow || mainWindow.isDestroyed()) return;
+  if (sound.mode === "none") return;
+  if (sound.mode === "default") {
+    shell.beep();
+    return;
+  }
+  try {
+    const extension = path.extname(sound.path).toLowerCase();
+    const mime = extension === ".mp3" ? "audio/mpeg" : extension === ".ogg" ? "audio/ogg" : extension === ".m4a" ? "audio/mp4" : "audio/wav";
+    const data = await readFile(sound.path);
+    mainWindow.webContents.send(IPC.notificationSound, `data:${mime};base64,${data.toString("base64")}`);
+  } catch (error) {
+    console.warn("Could not play the configured MicroLink notification sound:", diagnosticError(error));
+  }
+}
+
+function showDesktopNotification(message: import("./services/desktopNotifications").DesktopNotificationMessage): void {
+  if (!Notification.isSupported()) return;
+  const notification = new Notification({
+    title: `MicroLink · ${message.title}`,
+    body: message.body,
+    silent: message.sound.mode !== "default",
+    icon: app.isPackaged ? path.join(process.resourcesPath, "app-icon.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico")
+  });
+  notification.on("click", () => showMainWindow(message.roomId));
+  notification.show();
+  if (message.sound.mode === "custom") void playNotificationSound(message.sound);
+}
+
+function createTray(): void {
+  if (tray && !tray.isDestroyed()) return;
+  const iconPath = app.isPackaged
+    ? path.join(process.resourcesPath, "app-icon.ico")
+    : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico");
+  const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.setToolTip("MicroLink");
+  tray.setContextMenu(buildTrayMenu());
+  tray.on("click", () => showMainWindow());
+  tray.on("double-click", () => showMainWindow());
+}
+
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1480,
@@ -214,6 +337,11 @@ function createWindow(): void {
     }
   });
   mainWindow = window;
+  window.on("close", (event) => {
+    if (isQuitting) return;
+    event.preventDefault();
+    window.hide();
+  });
   // Webview downloads need an explicit owner: Electron has no download shelf and
   // its native writer cannot open a file under MicroLink's restricted token.
   downloads?.attach(window.webContents.session);
@@ -307,6 +435,12 @@ app.whenReady().then(async () => {
     return;
   }
   await mkdir(app.getPath("userData"), { recursive: true });
+  app.setAppUserModelId("com.microlink.desktop");
+  desktopNotifications = new DesktopNotificationService(
+    path.join(app.getPath("userData"), "notification-preferences.json"),
+    showDesktopNotification
+  );
+  await desktopNotifications.load();
   // The renderer reports the persisted shell theme over `IPC.setTheme`; the
   // native frame, dialogs and embedded pages follow it from there.
   console.info("MicroLink Electron main ready.");
@@ -436,6 +570,8 @@ app.whenReady().then(async () => {
   });
   const emit = (event: CoreEvent) => {
     core?.publish(sanitizeEventForRenderer(event));
+    desktopNotifications?.handle(event, !mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible());
+    updatePendingCounts(event);
   };
   const permissions = new PermissionApplicationService(emit);
   applicationEvents.subscribe((event) => {
@@ -513,6 +649,10 @@ app.whenReady().then(async () => {
   );
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
+  const initialSnapshot = core.getSnapshot();
+  for (const request of initialSnapshot.pendingPermissions) pendingApprovals.set(request.approvalId, request.roomId);
+  for (const request of initialSnapshot.pendingQuestions) pendingQuestions.set(request.questionId, request.roomId);
+  createTray();
   downloads = new DownloadManager((items) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
@@ -526,6 +666,7 @@ app.whenReady().then(async () => {
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    else showMainWindow();
   });
 }).catch((error: unknown) => {
   console.error("MicroLink startup failed:", diagnosticError(error));
@@ -533,6 +674,7 @@ app.whenReady().then(async () => {
 });
 
 app.on("before-quit", (event) => {
+  isQuitting = true;
   if (shutdownCompleted) return;
   event.preventDefault();
   if (shutdownStarted) return;
@@ -549,11 +691,14 @@ app.on("before-quit", (event) => {
       remoteWorkspaceService?.dispose();
       remoteWorkspaceService = null;
       stateRepository?.close();
+      if (tray && !tray.isDestroyed()) tray.destroy();
+      tray = null;
       shutdownCompleted = true;
       app.quit();
     }
   })();
 });
 app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") app.quit();
+  // The tray owns the background lifetime. Use its explicit Exit command to
+  // shut down Core and the active Harness sessions.
 });

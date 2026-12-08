@@ -157,6 +157,16 @@ const api: DesktopApi = {
     const handler = (_event: Electron.IpcRendererEvent, payload: DownloadItem[]) => listener(payload);
     ipcRenderer.on(IPC.downloadsEvent, handler);
     return () => ipcRenderer.removeListener(IPC.downloadsEvent, handler);
+  },
+  onNotificationSound: (listener: (dataUrl: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, dataUrl: string) => listener(dataUrl);
+    ipcRenderer.on(IPC.notificationSound, handler);
+    return () => ipcRenderer.removeListener(IPC.notificationSound, handler);
+  },
+  onNotificationOpen: (listener: (roomId: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, roomId: string) => listener(roomId);
+    ipcRenderer.on(IPC.notificationOpen, handler);
+    return () => ipcRenderer.removeListener(IPC.notificationOpen, handler);
   }
 };
 
@@ -181,7 +191,7 @@ const desktopMethods: (keyof DesktopCapabilities)[] = [
   "previewWorkspaceImage", "openWorkspacePath", "copyGeneratedImage", "setZoomLevel",
   "setTheme", "createTerminal", "writeTerminal", "resizeTerminal", "closeTerminal", "readTerminalClipboard",
   "writeTerminalClipboard", "onTerminalData", "onTerminalExit", "chooseWorkspaceFolders", "listDownloads",
-  "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads"
+  "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads", "onNotificationSound", "onNotificationOpen"
 ];
 const desktopCapabilities = Object.fromEntries(desktopMethods.map((method) => [method, api[method]])) as DesktopCapabilities;
 

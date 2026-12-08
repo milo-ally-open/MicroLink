@@ -228,6 +228,16 @@ function AppContent({ language }: { language: AppLanguage }) {
   }, [theme]);
 
   useEffect(() => {
+    const stopSound = window.microlink?.onNotificationSound((source) => {
+      const audio = new Audio(source);
+      audio.volume = 0.8;
+      void audio.play().catch((error: unknown) => console.warn("Could not play the notification sound:", error));
+    });
+    const stopOpen = window.microlink?.onNotificationOpen((roomId) => selectConversation(roomId));
+    return () => { stopSound?.(); stopOpen?.(); };
+  }, []);
+
+  useEffect(() => {
     localStorage.setItem("microlink.zoom-level", String(zoomLevel));
     window.microlink?.setZoomLevel(zoomLevel);
   }, [zoomLevel]);
