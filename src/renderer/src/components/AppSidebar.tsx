@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Bot, ChevronRight, FolderClosed, FolderOpen, FolderPlus, MessageSquareText, Pencil, Plus, Search, SquarePen, Trash2, X } from "lucide-react";
+import { Bot, ChevronRight, FolderClosed, FolderOpen, FolderPlus, MessageSquareText, Pencil, Plus, Search, Settings2, SquarePen, Trash2, X } from "lucide-react";
 import brandMarkUrl from "../assets/brand-mark.png";
-import type { Conversation, ProjectWorkspace, UserProfile } from "../model";
+import type { Conversation, ProjectWorkspace } from "../model";
 import { formatConversationTime } from "../model";
-import { UserAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
 
 interface Props {
@@ -13,7 +12,6 @@ interface Props {
   activeId: string;
   activeWorkspaceId: string;
   connectedAgents: number;
-  profile: UserProfile;
   isOpen: boolean;
   onNew: (workspaceId?: string) => void;
   onSelect: (id: string) => void;
@@ -132,9 +130,9 @@ export function AppSidebar(props: Props) {
       <div className="sidebar-bottom">
         <div className="connection-summary"><i className={props.connectedAgents ? "status-led is-on" : "status-led"} /><span>{t("configuredAgents", { count: props.connectedAgents })}</span></div>
         <button className="recruit-members-button" onClick={props.onRecruitMembers}><Bot size={15} strokeWidth={1.8} /><span>{t("recruitMembers")}</span><Plus size={14} className="recruit-members-plus" /></button>
-        <button className="profile-row" onClick={props.onEditProfile}>
-          <UserAvatar profile={props.profile} className="profile-avatar" />
-          <span className="profile-copy"><b>{props.profile.name}</b><small>{t("profile")}</small></span>
+        <button className="profile-row settings-entry-row" onClick={props.onEditProfile}>
+          <Settings2 size={18} strokeWidth={1.8} />
+          <span className="profile-copy"><b>{t("settings")}</b></span>
           <ChevronRight size={15} strokeWidth={1.8} />
         </button>
       </div>

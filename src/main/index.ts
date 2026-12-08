@@ -69,7 +69,11 @@ let generatedImageThumbnailCacheBytes = 0;
 const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_IMAGE_THUMBNAIL_CACHE_ENTRIES = 64;
 let packagedUserDataReady: Promise<void> = Promise.resolve();
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
+// Isolated package smoke tests use a disposable user-data directory and must
+// coexist with the user's already-running installed MicroLink instance.
+const hasSingleInstanceLock = process.env.MICROLINK_PACKAGE_SMOKE_TEST === "1"
+  ? true
+  : app.requestSingleInstanceLock();
 let showWindowAfterStartup = false;
 
 app.on("second-instance", () => {
@@ -288,15 +292,16 @@ async function chooseCustomNotificationSound(): Promise<ReturnType<DesktopNotifi
 async function playNotificationSound(sound: ReturnType<DesktopNotificationService["getPreferences"]>["sound"] | undefined): Promise<void> {
   if (!sound) return;
   if (sound.mode === "none") return;
-  if (sound.mode === "default") {
-    shell.beep();
-    return;
-  }
   if (!mainWindow || mainWindow.isDestroyed()) return;
   try {
-    const extension = path.extname(sound.path).toLowerCase();
+    const audioPath = sound.mode === "custom"
+      ? sound.path
+      : app.isPackaged
+        ? path.join(process.resourcesPath, "notification-chime.wav")
+        : path.join(app.getAppPath(), "src/renderer/src/assets/notification-chime.wav");
+    const extension = path.extname(audioPath).toLowerCase();
     const mime = extension === ".mp3" ? "audio/mpeg" : extension === ".ogg" ? "audio/ogg" : extension === ".m4a" ? "audio/mp4" : "audio/wav";
-    const data = await readFile(sound.path);
+    const data = await readFile(audioPath);
     mainWindow.webContents.send(IPC.notificationSound, `data:${mime};base64,${data.toString("base64")}`);
   } catch (error) {
     console.warn("Could not play the configured MicroLink notification sound:", diagnosticError(error));
@@ -310,12 +315,14 @@ function showDesktopNotification(message: import("./services/desktopNotification
   const notification = new Notification({
     title: `MicroLink · ${message.title}`,
     body: message.body,
-    silent: message.sound.mode !== "default",
+    // The default Web/Windows notification sound is intentionally suppressed;
+    // all MicroLink notification sounds are played from our bundled audio file.
+    silent: true,
     icon: avatar.isEmpty() ? fallbackIconPath : avatar
   });
   notification.on("click", () => showMainWindow(message.roomId));
   notification.show();
-  if (message.sound.mode === "custom") void playNotificationSound(message.sound);
+  if (message.sound.mode !== "none") void playNotificationSound(message.sound);
 }
 
 function createTray(): void {
@@ -345,7 +352,8 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webviewTag: true
+      webviewTag: true,
+      autoplayPolicy: "no-user-gesture-required"
     }
   });
   mainWindow = window;
