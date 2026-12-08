@@ -10,6 +10,7 @@ import { AgentBrandLogo } from "./AgentBrandLogo";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { useI18n } from "../i18n";
 import { moveSkillPickerIndex } from "../skillPickerNavigation";
+import { removeAgentSkillSelection } from "../skillPickerSelection";
 
 interface Props {
   roomId: string;
@@ -110,6 +111,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
   const [activeSkill, setActiveSkill] = useState(0);
   const [skillCatalog, setSkillCatalog] = useState<AgentSkillDescriptor[]>([]);
   const [skillSelections, setSkillSelections] = useState<Record<AgentId, AgentSkillSelection[]>>({});
+  const [selectedSkillDescriptors, setSelectedSkillDescriptors] = useState<AgentSkillDescriptor[]>([]);
   const [skillsLoading, setSkillsLoading] = useState(false);
   const mentionRange = useRef<{ start: number; end: number } | null>(null);
   const skillTriggerRange = useRef<{ start: number; end: number } | null>(null);
@@ -147,6 +149,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
     setCommandPanel(null);
     setMentionTags([]);
     setSkillSelections({});
+    setSelectedSkillDescriptors([]);
     setSkillCatalog([]);
     skillCatalogRequestId.current += 1;
     skillTriggerRange.current = null;
@@ -155,6 +158,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
   useEffect(() => {
     setSkillCatalog([]);
     setSkillSelections({});
+    setSelectedSkillDescriptors([]);
     setSkillOpen(false);
     skillCatalogRequestId.current += 1;
   }, [workspaceId]);
@@ -238,6 +242,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
     setText("");
     setMentionTags([]);
     setSkillSelections({});
+    setSelectedSkillDescriptors([]);
     setSkillOpen(false);
     setAttachments([]);
     setMentionOpen(false);
@@ -409,11 +414,14 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
   };
 
   const toggleSkill = (skill: AgentSkillDescriptor) => {
+    const exists = Boolean(skillSelections[skill.agentId]?.some((entry) => entry.id === skill.id));
     setSkillSelections((current) => {
       const selections = current[skill.agentId] ?? [];
-      const exists = selections.some((entry) => entry.id === skill.id);
       return { ...current, [skill.agentId]: exists ? selections.filter((entry) => entry.id !== skill.id) : [...selections, { id: skill.id, contentHash: skill.contentHash }] };
     });
+    setSelectedSkillDescriptors((current) => exists
+      ? current.filter((entry) => entry.agentId !== skill.agentId || entry.id !== skill.id)
+      : [...current.filter((entry) => entry.agentId !== skill.agentId || entry.id !== skill.id), skill]);
     const trigger = skillTriggerRange.current;
     if (trigger) {
       skillTriggerRange.current = null;
@@ -423,6 +431,11 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
         inputRef.current?.setSelectionRange(trigger.start, trigger.start);
       });
     }
+  };
+
+  const removeSelectedSkill = (agentId: AgentId, skillId: string) => {
+    setSkillSelections((current) => removeAgentSkillSelection(current, agentId, skillId));
+    setSelectedSkillDescriptors((current) => current.filter((entry) => entry.agentId !== agentId || entry.id !== skillId));
   };
 
   const insertPastedText = (pastedText: string) => {
@@ -622,7 +635,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
               ><X size={12} /></button>
             </span>)}
           </div>}
-          {Object.entries(skillSelections).flatMap(([agentId, selections]) => selections.map((selection) => ({ agentId, selection, skill: skillCatalog.find((item) => item.id === selection.id) }))).filter((entry): entry is { agentId: string; selection: AgentSkillSelection; skill: AgentSkillDescriptor } => Boolean(entry.skill)).map(({ agentId, selection, skill }) => <span className="composer-mention-tag composer-skill-tag" key={`${agentId}:${selection.id}`}><b>${skill.name}</b><small>{availableAgents.find((agent) => agent.id === agentId)?.name}</small><button type="button" aria-label={t("removeSkill", { name: skill.name })} onClick={() => toggleSkill(skill)}><X size={12} /></button></span>)}
+          {Object.entries(skillSelections).flatMap(([agentId, selections]) => selections.map((selection) => ({ agentId, selection, skill: selectedSkillDescriptors.find((item) => item.agentId === agentId && item.id === selection.id) ?? skillCatalog.find((item) => item.agentId === agentId && item.id === selection.id) }))).filter((entry): entry is { agentId: string; selection: AgentSkillSelection; skill: AgentSkillDescriptor } => Boolean(entry.skill)).map(({ agentId, selection, skill }) => <span className="composer-mention-tag composer-skill-tag" key={`${agentId}:${selection.id}`}><b>${skill.name}</b><small>{availableAgents.find((agent) => agent.id === agentId)?.name}</small><button type="button" aria-label={t("removeSkill", { name: skill.name })} onMouseDown={(event) => event.preventDefault()} onClick={() => removeSelectedSkill(agentId as AgentId, selection.id)}><X size={12} /></button></span>)}
           <textarea
             ref={inputRef}
             value={text}
