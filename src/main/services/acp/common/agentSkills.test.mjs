@@ -53,3 +53,72 @@ test("Skill resolution fails when selected content changes after catalog refresh
     await assert.rejects(resolveAgentSkillInstructions({ agent, harness, userDataPath: root, workspaceFolders: [project], selections: [{ id: entry.id, contentHash: entry.contentHash }], language: "en" }), /missing or has changed/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test("Codex exposes enabled plugin Skills with plugin identity and injects their instructions", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-codex-plugin-skill-"));
+  const home = path.join(root, "codex-home");
+  const pluginRoot = path.join(home, "plugins", "cache", "openai-primary-runtime", "presentations", "26.1130.10127");
+  const skillDir = path.join(pluginRoot, "skills", "presentations");
+  const agent = { id: "codex-agent", harnessId: "codex-harness", harnessProfile: "codex", configured: true };
+  const harness = { id: "codex-harness", capabilityProfile: "codex", env: { CODEX_HOME: home } };
+  try {
+    await mkdir(path.join(pluginRoot, ".codex-plugin"), { recursive: true });
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(path.join(home, "config.toml"), '[plugins."presentations@openai-primary-runtime"]\nenabled = true\n');
+    await writeFile(path.join(pluginRoot, ".codex-plugin", "plugin.json"), JSON.stringify({
+      name: "presentations", version: "26.1130.10127", interface: { displayName: "Presentations" }, skills: "./skills/"
+    }));
+    await writeFile(path.join(skillDir, "SKILL.md"), "---\nname: Presentation design\ndescription: Create and edit presentations\n---\nUse the presentation workflow.");
+
+    const [skill] = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
+    assert.equal(skill.name, "Presentation design");
+    assert.equal(skill.source, "plugin");
+    assert.equal(skill.sourceName, "Presentations");
+    assert.equal(skill.sourceId, "plugin:presentations@openai-primary-runtime:26.1130.10127");
+    assert.equal(skill.sourceVersion, "26.1130.10127");
+    const [instructions] = await resolveAgentSkillInstructions({ agent, harness, userDataPath: root, workspaceFolders: [], selections: [{ id: skill.id, contentHash: skill.contentHash }], language: "en" });
+    assert.match(instructions, /Use the presentation workflow/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("Codex plugin Skills require an enabled plugin and manifest paths cannot escape the plugin directory", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-codex-plugin-policy-"));
+  const home = path.join(root, "codex-home");
+  const pluginRoot = path.join(home, "plugins", "cache", "market", "disabled");
+  const escapedSkill = path.join(root, "outside-skill");
+  const agent = { id: "codex-agent", harnessId: "codex-harness", harnessProfile: "codex", configured: true };
+  const harness = { id: "codex-harness", capabilityProfile: "codex", env: { CODEX_HOME: home } };
+  try {
+    await mkdir(path.join(pluginRoot, "1.0.0", ".codex-plugin"), { recursive: true });
+    await mkdir(escapedSkill, { recursive: true });
+    await writeFile(path.join(home, "config.toml"), '[plugins."disabled@market"]\nenabled = false\n');
+    await writeFile(path.join(pluginRoot, "1.0.0", ".codex-plugin", "plugin.json"), JSON.stringify({ name: "disabled", skills: "../../../../../../outside-skill" }));
+    await writeFile(path.join(escapedSkill, "SKILL.md"), "---\nname: Should not appear\n---\nNo.");
+    const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
+    assert.deepEqual(catalog, []);
+
+    await writeFile(path.join(home, "config.toml"), '[plugins."disabled@market"]\nenabled = true\n');
+    const afterEnable = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
+    assert.deepEqual(afterEnable, []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("DSH discovers skills from DSH_AGENTS_HOME and a configured bundled root", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-dsh-skill-roots-"));
+  const dshHome = path.join(root, "dsh-home");
+  const agentsHome = path.join(root, "agents-home");
+  const bundled = path.join(root, "bundled");
+  const agent = { id: "dsh-agent", harnessId: "dsh-harness", harnessProfile: "deepseek", configured: true };
+  const harness = { id: "dsh-harness", capabilityProfile: "deepseek", env: { DSH_HOME: dshHome, DSH_AGENTS_HOME: agentsHome, DSH_BUNDLED_SKILL_DIR: bundled } };
+  try {
+    const userSkill = path.join(agentsHome, "skills", "user-skill");
+    const bundledSkill = path.join(bundled, "bundled-skill");
+    await mkdir(userSkill, { recursive: true });
+    await mkdir(bundledSkill, { recursive: true });
+    await writeFile(path.join(userSkill, "SKILL.md"), "---\nname: DSH User Skill\n---\nUser instructions.");
+    await writeFile(path.join(bundledSkill, "SKILL.md"), "---\nname: DSH Bundled Skill\n---\nBundled instructions.");
+    const catalog = await discoverAgentSkills({ agents: [agent], harnesses: [harness], userDataPath: root, workspaceFolders: [] });
+    assert.deepEqual(new Set(catalog.map((entry) => entry.name)), new Set(["DSH User Skill", "DSH Bundled Skill"]));
+    assert.equal(catalog.find((entry) => entry.name === "DSH Bundled Skill").source, "provider");
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

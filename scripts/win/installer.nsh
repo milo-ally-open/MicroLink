@@ -3,6 +3,18 @@
 
 Var pid
 
+; Use the conventional per-user app directory for a first install. Windows may
+; redirect the User Programs known folder to another drive; LOCALAPPDATA keeps
+; the default on the current user's system drive. Existing installations keep
+; their registered path so upgrades do not create a second copy.
+!macro customInit
+  ${if} $installMode == "CurrentUser"
+  ${andIf} $perUserInstallationFolder == ""
+  ${andIf} $perMachineInstallationFolder == ""
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${PRODUCT_FILENAME}"
+  ${endIf}
+!macroend
+
 ; The default NSIS process check matches every process launched from INSTDIR.
 ; Match MicroLink.exe by name as well so a standalone uninstaller does not
 ; mistake itself for the application it is trying to close.

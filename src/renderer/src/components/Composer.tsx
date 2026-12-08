@@ -473,7 +473,7 @@ export function Composer({ roomId, workspaceId, workspaceName, workspaceFolders,
                   const checked = Boolean(skillSelections[agent.id]?.some((entry) => entry.id === skill.id));
                   const isActive = filteredSkills[activeSkill]?.id === skill.id;
                   return <button type="button" role="option" aria-selected={checked} className={checked || isActive ? "is-highlighted" : ""} key={skill.id} onMouseEnter={() => setActiveSkill(filteredSkills.findIndex((candidate) => candidate.id === skill.id))} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleSkill(skill)}>
-                    <span className="mention-option-copy"><b>{skill.name}</b><small>{skill.description || t(skill.source === "user" ? "skillSourceUser" : "skillSourceWorkspace")}</small></span><kbd>{checked ? "✓" : "$"}</kbd>
+                    <span className="mention-option-copy"><b>{skill.name}</b><small>{skill.description || t("noSkillDescription")}</small><small>{skill.source === "plugin" ? t("skillSourcePlugin", { name: skill.sourceName ?? "Plugin" }) : skill.source === "provider" ? t("skillSourceProvider", { name: skill.sourceName ?? "Provider" }) : t(skill.source === "user" ? "skillSourceUser" : "skillSourceWorkspace")}{skill.sourceVersion ? ` · ${skill.sourceVersion}` : ""}</small></span><kbd>{checked ? "✓" : "$"}</kbd>
                   </button>;
                 })}
               </section>;

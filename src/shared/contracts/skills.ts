@@ -8,7 +8,12 @@ export interface AgentSkillDescriptor {
   name: string;
   description: string;
   contentHash: string;
-  source: "user" | "workspace";
+  source: "user" | "workspace" | "plugin" | "provider";
+  /** Human-readable origin. Plugin/provider names are kept in their native language. */
+  sourceName?: string;
+  /** Stable plugin/provider identity, separate from the displayed Skill name. */
+  sourceId?: string;
+  sourceVersion?: string;
 }
 
 export interface AgentSkillSelection { id: string; contentHash: string }
