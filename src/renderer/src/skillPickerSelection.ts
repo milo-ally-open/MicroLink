@@ -1,5 +1,15 @@
 import type { AgentSkillSelection } from "@shared/contracts/skills";
 
+export function addAgentSkillSelection(
+  selections: Record<string, AgentSkillSelection[]>,
+  agentId: string,
+  selection: AgentSkillSelection
+): Record<string, AgentSkillSelection[]> {
+  const current = selections[agentId] ?? [];
+  if (current.some((entry) => entry.id === selection.id)) return selections;
+  return { ...selections, [agentId]: [...current, selection] };
+}
+
 export function removeAgentSkillSelection(
   selections: Record<string, AgentSkillSelection[]>,
   agentId: string,

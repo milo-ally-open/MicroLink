@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { removeAgentSkillSelection } from "./skillPickerSelection.ts";
+import { addAgentSkillSelection, removeAgentSkillSelection } from "./skillPickerSelection.ts";
+
+test("each Skill invocation selects one Skill and later invocations add another without toggling", () => {
+  const first = { id: "skill-a", contentHash: "hash-a" };
+  const second = { id: "skill-b", contentHash: "hash-b" };
+  const once = addAgentSkillSelection({}, "codexAgent", first);
+  const twice = addAgentSkillSelection(once, "codexAgent", second);
+
+  assert.deepEqual(twice, { codexAgent: [first, second] });
+  assert.equal(addAgentSkillSelection(twice, "codexAgent", first), twice, "selecting an existing Skill is idempotent");
+  assert.deepEqual(once, { codexAgent: [first] }, "the previous state remains immutable");
+});
 
 test("removing a Skill chip removes only the matching selection for that Agent", () => {
   const selections = {

@@ -284,7 +284,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       }));
       if (!known.length) {
         const seeded = createWorkspace(workspaceNameFromPath(value.workspace), [value.workspace], DEFAULT_WORKSPACE_ID, "", value.agents.map((agent) => agent.id));
-        workspacesRef.current = [seeded];
         setWorkspaces([seeded]);
         activeWorkspaceIdRef.current = seeded.id;
         setConversations((current) => current.map((room) => ({ ...room, workspaceId: seeded.id })));
@@ -444,7 +443,6 @@ function AppContent({ language }: { language: AppLanguage }) {
         const nextConversations = conversations.map((room) => room.workspaceId === id
           ? { ...room, workspaceId: fallback!.id, updatedAt: Date.now() }
           : room);
-        workspacesRef.current = nextWorkspaces;
         setWorkspaces(nextWorkspaces);
         setConversations(nextConversations);
         activeWorkspaceIdRef.current = nextConversations.find((room) => room.id === activeId)?.workspaceId ?? fallback.id;
@@ -463,7 +461,6 @@ function AppContent({ language }: { language: AppLanguage }) {
   function createNewWorkspace(name: string, description: string, folders: string[], memberAgentIds: AgentId[], folderAssociations: WorkspaceFolderAssociation[]) {
     const workspace = createWorkspace(name, folders, crypto.randomUUID(), description, memberAgentIds, folderAssociations);
     const next = [...workspacesRef.current, workspace];
-    workspacesRef.current = next;
     setWorkspaces(next);
     createConversationInWorkspace(workspace.id);
   }
@@ -484,7 +481,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       if (room.workspaceId !== workspaceId) return room;
       return { ...room, agentIds: availableMembers, updatedAt: Date.now() };
     });
-    workspacesRef.current = next;
     setWorkspaces(next);
     setConversations(nextConversations);
     toast(t("workspaceSaved"));
@@ -500,7 +496,6 @@ function AppContent({ language }: { language: AppLanguage }) {
         folderAssociations: [...(workspace.folderAssociations ?? workspace.folders.map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))), ...selected.filter((folder) => !workspace.folders.includes(folder)).map((folder) => ({ id: crypto.randomUUID(), kind: "local" as const, path: folder }))],
         updatedAt: Date.now()
       });
-      workspacesRef.current = next;
       setWorkspaces(next);
       toast(t("foldersAdded", { count: selected.length }));
     } catch (error) {
@@ -722,7 +717,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       const nextWorkspaces = workspacesRef.current.map((workspace) => workspace.id !== enrollWorkspaceId || !Array.isArray(workspace.memberAgentIds)
         ? workspace
         : { ...workspace, memberAgentIds: [...new Set([...workspace.memberAgentIds, agent.id])], updatedAt: Date.now() });
-      workspacesRef.current = nextWorkspaces;
       setWorkspaces(nextWorkspaces);
     }
     agentCreationWorkspaceRef.current = null;
@@ -749,7 +743,6 @@ function AppContent({ language }: { language: AppLanguage }) {
           const nextWorkspaces = workspacesRef.current.map((workspace) => Array.isArray(workspace.memberAgentIds)
             ? { ...workspace, memberAgentIds: workspace.memberAgentIds.filter((id) => id !== agentId), updatedAt: Date.now() }
             : workspace);
-          workspacesRef.current = nextWorkspaces;
           setWorkspaces(nextWorkspaces);
         } catch (error) {
           toast(error instanceof Error ? error.message : String(error));

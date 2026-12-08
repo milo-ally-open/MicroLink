@@ -10,7 +10,7 @@ import { AgentBrandLogo } from "./AgentBrandLogo";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { useI18n } from "../i18n";
 import { moveSkillPickerIndex } from "../skillPickerNavigation";
-import { removeAgentSkillSelection } from "../skillPickerSelection";
+import { addAgentSkillSelection, removeAgentSkillSelection } from "../skillPickerSelection";
 
 interface Props {
   roomId: string;
@@ -414,15 +414,11 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     setActiveSkill(0);
   };
 
-  const toggleSkill = (skill: AgentSkillDescriptor) => {
-    const exists = Boolean(skillSelections[skill.agentId]?.some((entry) => entry.id === skill.id));
-    setSkillSelections((current) => {
-      const selections = current[skill.agentId] ?? [];
-      return { ...current, [skill.agentId]: exists ? selections.filter((entry) => entry.id !== skill.id) : [...selections, { id: skill.id, contentHash: skill.contentHash }] };
-    });
-    setSelectedSkillDescriptors((current) => exists
-      ? current.filter((entry) => entry.agentId !== skill.agentId || entry.id !== skill.id)
-      : [...current.filter((entry) => entry.agentId !== skill.agentId || entry.id !== skill.id), skill]);
+  const selectSkill = (skill: AgentSkillDescriptor) => {
+    setSkillSelections((current) => addAgentSkillSelection(current, skill.agentId, { id: skill.id, contentHash: skill.contentHash }));
+    setSelectedSkillDescriptors((current) => current.some((entry) => entry.agentId === skill.agentId && entry.id === skill.id)
+      ? current
+      : [...current, skill]);
     const trigger = skillTriggerRange.current;
     if (trigger) {
       skillTriggerRange.current = null;
@@ -432,6 +428,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
         inputRef.current?.setSelectionRange(trigger.start, trigger.start);
       });
     }
+    setSkillOpen(false);
   };
 
   const removeSelectedSkill = (agentId: AgentId, skillId: string) => {
@@ -516,7 +513,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
       if ((event.key === "Enter" || event.key === "Tab") && skillPickerOptionCount) {
         event.preventDefault();
         if (skillPickerStage === "agents") chooseSkillAgent(filteredSkillAgents[activeSkill] ?? filteredSkillAgents[0]);
-        else toggleSkill(visibleSkills[activeSkill] ?? visibleSkills[0]);
+        else selectSkill(visibleSkills[activeSkill] ?? visibleSkills[0]);
         return;
       }
     }
@@ -595,7 +592,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
               </div>}
               {skillsLoading ? <div className="mention-empty">{t("loading")}</div> : visibleSkills.length ? visibleSkills.map((skill, index) => {
                 const checked = Boolean(skillSelections[skill.agentId]?.some((entry) => entry.id === skill.id));
-                return <button type="button" role="option" aria-selected={checked || index === activeSkill} className={checked || index === activeSkill ? "is-highlighted" : ""} key={skill.id} data-picker-index={index} onMouseEnter={() => setActiveSkill(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleSkill(skill)}>
+                return <button type="button" role="option" aria-selected={checked || index === activeSkill} className={checked || index === activeSkill ? "is-highlighted" : ""} key={skill.id} data-picker-index={index} onMouseEnter={() => setActiveSkill(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => selectSkill(skill)}>
                   <span className="mention-option-copy"><b>{skill.name}</b></span><kbd>{checked ? "✓" : "$"}</kbd>
                 </button>;
               }) : <div className="mention-empty">{t("noSkillsFound")}</div>}
