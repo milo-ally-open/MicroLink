@@ -16,8 +16,6 @@ import { FileTypeIcon } from "./FileTypeIcon";
 import { MarkdownImage, MarkdownLink, normalizeMarkdownPaths, safeUrlTransform } from "./MarkdownMedia";
 import brandMarkUrl from "../assets/brand-mark.png";
 import { useI18n } from "../i18n";
-import { WorkspaceMcpOperationCard } from "./WorkspaceMcpOperationCard";
-import { WorkspaceMcpToolCallCard } from "./WorkspaceMcpToolCallCard";
 import { isWorkspaceTodoOutput } from "../agentToolOutput";
 import { groupToolActivities } from "../messageActivityGroups";
 
@@ -44,8 +42,8 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   const rendered = visibleMessages.slice(-limit);
   const renderedUnits = groupToolActivities(
     rendered,
-    (message) => message.kind === "activity" && message.id.startsWith("tool:") && !isWorkspaceMcpActivity(message),
-    (message) => !(message.kind === "activity" && isWorkspaceMcpActivity(message))
+    (message) => (message.kind === "activity" || message.kind === "workspace_mcp") && (message.id.startsWith("tool:") || Boolean(message.workspaceMcp)),
+    (message) => !(message.kind === "activity" && isWorkspaceMcpActivity(message) && !message.workspaceMcp)
   );
 
   useEffect(() => setLimit(60), [conversation.id]);
@@ -120,13 +118,10 @@ function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile
   }
 
   if (message.kind === "activity") {
-    if (isWorkspaceMcpActivity(message)) return null;
     return <ActivityMessage message={message} agents={agents} />;
   }
   if (message.kind === "workspace_mcp" && message.workspaceMcp) {
-    return message.workspaceMcp.toolId === "send_message"
-      ? <WorkspaceMcpOperationCard operation={message.workspaceMcp} agents={agents} />
-      : <WorkspaceMcpToolCallCard operation={message.workspaceMcp} agents={agents} />;
+    return <ActivityMessage message={{ ...message, kind: "activity", title: message.workspaceMcp.toolId }} agents={agents} />;
   }
 
   const isUser = message.kind === "user";

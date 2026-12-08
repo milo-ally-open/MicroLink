@@ -52,11 +52,14 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
   let roomContext;
   const runtime = {
     async prepareWorkspace(turn) { calls.push(["workspace", turn.workspaceId]); },
-    async ensureSession(turn, agentId) {
-      calls.push(["session", turn.roomId, agentId]);
+    async ensureSession(turn, agentId, initialMcpGroupIds) {
+      calls.push(["session", turn.roomId, agentId, initialMcpGroupIds]);
       return { agentId, status: "online", async configureSkillMcpGroups(groups) { calls.push(["skill-groups", agentId, groups]); }, async prompt(text, userName) { calls.push(["prompt", agentId, text, userName]); } };
     },
-    async resolveSkills(_turn, agentId) { return agentId === "agent-a" ? { instructions: ["## Skill: Review"], mcpGroupIds: ["microlink-plan"] } : { instructions: [], mcpGroupIds: [] }; },
+    async resolveSkills(_turn, agentId) {
+      calls.push(["resolve", agentId]);
+      return agentId === "agent-a" ? { instructions: ["## Skill: Review"], mcpGroupIds: ["microlink-plan"] } : { instructions: [], mcpGroupIds: [] };
+    },
     async flushCollaboration(roomId, agentId) { calls.push(["flush", roomId, agentId]); }
   };
   const collaboration = { setRoomContext(roomId, context) { roomContext = { roomId, ...context }; } };
@@ -78,6 +81,8 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
   assert.doesNotMatch(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-b")[2], /Skill: Review/);
   assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-a")[2], ["microlink-plan"]);
   assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-b")[2], []);
+  assert.deepEqual(calls.find(([kind, , agentId]) => kind === "session" && agentId === "agent-a")[3], ["microlink-plan"]);
+  assert.ok(calls.findIndex(([kind]) => kind === "resolve") < calls.findIndex(([kind]) => kind === "session"));
 });
 
 test("conversation dispatch rejects a busy session before sending to any selected Agent", async () => {
@@ -85,6 +90,7 @@ test("conversation dispatch rejects a busy session before sending to any selecte
   const prompted = [];
   const runtime = {
     async prepareWorkspace() {},
+    async resolveSkills() { return { instructions: [], mcpGroupIds: [] }; },
     async ensureSession(_turn, agentId) {
       return { agentId, status: agentId === "agent-b" ? "busy" : "online", async configureSkillMcpGroups() {}, async prompt() { prompted.push(agentId); } };
     },

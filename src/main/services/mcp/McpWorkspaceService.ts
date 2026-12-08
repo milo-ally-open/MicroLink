@@ -7,7 +7,6 @@ import type { AppLanguage } from "../../../shared/contracts/application";
 import { WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
 import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
-import { workspaceMcpPresentationForTool } from "../../../shared/workspaceMcpTools.ts";
 import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
 
@@ -51,7 +50,7 @@ export class McpWorkspaceService {
     const operationId = randomUUID();
     const startedAt = Date.now();
     const inputSummary = inputSummaryFor(input);
-    const base = { type: "workspace_mcp_operation" as const, presentation: workspaceMcpPresentationForTool(toolId), operationId, workspaceId: context.workspaceId, roomId: context.roomId, agentId: context.agentId, toolId, inputSummary, startedAt };
+    const base = { type: "workspace_mcp_operation" as const, operationId, workspaceId: context.workspaceId, roomId: context.roomId, agentId: context.agentId, toolId, inputSummary, startedAt };
     await this.emit({ ...base, status: "running", updatedAt: startedAt });
     try {
       const result = await action();

@@ -37,15 +37,16 @@ test("wraps one tool activity in the same one-step group", () => {
   assert.equal(units[0].messages.length, 1);
 });
 
-test("hidden workspace activity does not split visible tool steps", () => {
-  const hiddenTodo = message("workspace-todo", "a", "workspace_mcp");
+test("MCP operations are ordinary steps in the same activity group", () => {
+  const mcpTodo = { ...message("workspace-mcp:todo", "a"), workspaceMcp: { toolId: "workspace_todo_list" } };
+  const mcpTodoSecond = { ...message("workspace-mcp:todo-2", "a"), workspaceMcp: { toolId: "workspace_todo_get" } };
   const units = groupToolActivities([
-    message("tool:room:a:1", "a"), hiddenTodo,
-    message("tool:room:a:2", "a"), hiddenTodo,
+    message("tool:room:a:1", "a"), mcpTodo,
+    message("tool:room:a:2", "a"), mcpTodoSecond,
     message("tool:room:a:3", "a")
-  ], isToolActivity, (item) => item.kind !== "workspace_mcp");
+  ], (item) => isToolActivity(item) || Boolean(item.workspaceMcp));
 
   assert.equal(units.length, 1);
   assert.equal(units[0].type, "activity_group");
-  assert.deepEqual(units[0].messages.map((item) => item.id), ["tool:room:a:1", "tool:room:a:2", "tool:room:a:3"]);
+  assert.deepEqual(units[0].messages.map((item) => item.id), ["tool:room:a:1", "workspace-mcp:todo", "tool:room:a:2", "workspace-mcp:todo-2", "tool:room:a:3"]);
 });

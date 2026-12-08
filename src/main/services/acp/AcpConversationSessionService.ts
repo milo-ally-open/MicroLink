@@ -91,10 +91,10 @@ export class AcpConversationSessionService implements AgentSessionPort {
   async prompt(request: PromptRequest): Promise<{ accepted: true }> {
     return this.dependencies.conversations.dispatch(request, this.dependencies.getAgents(), this.dependencies.collaboration, {
       prepareWorkspace: (turn, attachments) => this.prepareConversationWorkspace(turn, attachments),
-      ensureSession: async (turn, agentId) => {
+      ensureSession: async (turn, agentId, initialMcpGroupIds) => {
         const agent = this.dependencies.getAgents().find((candidate) => candidate.id === agentId);
         if (!agent) throw new Error("The selected Agent is no longer configured.");
-        return this.runtime.ensureSession(turn.roomId, agentId, agent);
+        return this.runtime.ensureSession(turn.roomId, agentId, agent, undefined, initialMcpGroupIds);
       },
       flushCollaboration: (roomId, agentId) => this.dependencies.collaboration.flush(roomId, agentId),
       resolveSkills: async (turn, agentId, selections: AgentSkillSelection[]) => {

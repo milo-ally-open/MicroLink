@@ -149,10 +149,10 @@ export class AcpConnection {
     return this.closed ? "error" : "offline";
   }
 
-  async start(): Promise<void> {
+  async start(initialMcpGroupIds: readonly string[] = []): Promise<void> {
     if (this.sessionId && !this.closed) return;
     if (this.starting) return this.starting;
-    this.starting = this.openWithRetry().finally(() => { this.starting = null; });
+    this.starting = this.openWithRetry(initialMcpGroupIds).finally(() => { this.starting = null; });
     return this.starting;
   }
 
@@ -163,11 +163,11 @@ export class AcpConnection {
    * itself is correctly configured, so one delayed retry is attempted before the
    * failure is reported to the user.
    */
-  private async openWithRetry(): Promise<void> {
+  private async openWithRetry(initialMcpGroupIds: readonly string[]): Promise<void> {
     this.suppressFailureEvents = true;
     this.suppressedFailure = null;
     try {
-      await this.openSession();
+      await this.openSession(true, initialMcpGroupIds);
       this.suppressFailureEvents = false;
       this.retriedTransientFailure = false;
       this.suppressedFailure = null;
@@ -189,7 +189,7 @@ export class AcpConnection {
       this.resetFailedAttempt();
       this.emitStatus("connecting", "Agent 服务启动时文件被占用，正在重试…");
       await new Promise((resolve) => setTimeout(resolve, 500));
-      await this.openSession();
+      await this.openSession(true, initialMcpGroupIds);
     }
   }
 
@@ -218,7 +218,7 @@ export class AcpConnection {
     await this.request("authenticate", { methodId }, 10 * 60 * 1000);
   }
 
-  private async openSession(createSession = true): Promise<void> {
+  private async openSession(createSession = true, initialMcpGroupIds: readonly string[] = []): Promise<void> {
     this.closed = false;
     this.intentionalClose = false;
     this.emitStatus("connecting");
@@ -278,7 +278,10 @@ export class AcpConnection {
         this.baseMcpTools = presetMode
           ? DEFAULT_WORKSPACE_MCP_TOOLS
           : capabilities?.mcpTools.microlink_workspace ?? [];
-        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, [], this.language);
+      }
+      const enabledTools = this.toolsForSkillGroups(initialMcpGroupIds, communicationEnabled);
+      if (communicationEnabled) {
+        this.communicationRegistration = await this.communication.registerAgent(this.roomId, this.workspaceId, this.agentId, enabledTools, this.language);
       }
       const session = this.agentCapabilities?.sessionCapabilities ?? {};
       this.declaredScope = declareSessionScope(this.workspace.paths, Boolean(session.additionalDirectories));
@@ -573,18 +576,23 @@ export class AcpConnection {
   }
 
   async configureSkillMcpGroups(groupIds: readonly string[]): Promise<void> {
+    const enabledTools = this.toolsForSkillGroups(groupIds, Boolean(this.communicationRegistration));
+    await this.communicationRegistration?.updateTools?.(enabledTools);
+  }
+
+  private toolsForSkillGroups(groupIds: readonly string[], communicationEnabled: boolean): string[] {
     const selected = new Set(groupIds);
     const groupTools = WORKSPACE_MCP_TOOL_GROUPS.filter(({ id }) => selected.has(id)).flatMap(({ toolIds }) => toolIds);
     const allowed = new Set(this.baseMcpTools);
     const enabledTools = [...new Set(groupTools)].filter((toolId) => allowed.has(toolId));
     this.planSkillActive = selected.has("microlink-plan");
-    if (groupIds.length && !this.communicationRegistration) {
+    if (groupIds.length && !communicationEnabled) {
       throw new Error("Enable MicroLink Workspace MCP for this Agent before selecting a MicroLink MCP Skill.");
     }
     if (groupIds.some((id) => WORKSPACE_MCP_TOOL_GROUPS.some((group) => group.id === id)) && !enabledTools.length) {
       throw new Error("This Agent's MicroLink MCP configuration does not allow tools from the selected Skill.");
     }
-    await this.communicationRegistration?.updateTools?.(enabledTools);
+    return enabledTools;
   }
 
   cancel(): void {

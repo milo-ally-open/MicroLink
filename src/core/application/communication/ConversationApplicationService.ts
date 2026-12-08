@@ -35,7 +35,7 @@ export interface ResolvedAgentSkills { instructions: string[]; mcpGroupIds: stri
 /** ACP runtime capabilities used by the conversation application use case. */
 export interface ConversationSessionRuntimePort {
   prepareWorkspace(turn: PreparedConversationTurn, attachments: AttachmentReference[]): Promise<void>;
-  ensureSession(turn: PreparedConversationTurn, agentId: AgentId): Promise<ConversationSessionPort>;
+  ensureSession(turn: PreparedConversationTurn, agentId: AgentId, initialMcpGroupIds?: readonly string[]): Promise<ConversationSessionPort>;
   flushCollaboration(roomId: string, agentId: AgentId): Promise<unknown>;
   resolveSkills(turn: PreparedConversationTurn, agentId: AgentId, selections: AgentSkillSelection[]): Promise<ResolvedAgentSkills>;
 }
@@ -98,7 +98,12 @@ export class ConversationApplicationService {
     const turn = this.prepare(request, agents);
     const attachments = Array.isArray(request.attachments) ? request.attachments : [];
     await runtime.prepareWorkspace(turn, attachments);
-    const sessions = await Promise.all(turn.agentIds.map((agentId) => runtime.ensureSession(turn, agentId)));
+    const skillContexts = await Promise.all(turn.agentIds.map((agentId) =>
+      runtime.resolveSkills(turn, agentId, request.skillSelections?.[agentId] ?? [])
+    ));
+    const sessions = await Promise.all(turn.agentIds.map((agentId, index) =>
+      runtime.ensureSession(turn, agentId, skillContexts[index]?.mcpGroupIds ?? [])
+    ));
     const busy = sessions.filter((session) => session.status === "busy");
     if (busy.length) throw new Error(`${busy.map((session) => session.agentId).join(", ")} is processing the previous message.`);
 
@@ -110,9 +115,6 @@ export class ConversationApplicationService {
       userName: turn.userName,
       members
     });
-    const skillContexts = await Promise.all(sessions.map((session) =>
-      runtime.resolveSkills(turn, session.agentId, request.skillSelections?.[session.agentId] ?? [])
-    ));
     for (const [index, session] of sessions.entries()) {
       const skillContext = skillContexts[index] ?? { instructions: [], mcpGroupIds: [] };
       await session.configureSkillMcpGroups(skillContext.mcpGroupIds);

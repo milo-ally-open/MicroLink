@@ -39,7 +39,6 @@ export type WorkspaceMcpOperationStatus = "running" | "succeeded" | "failed";
 
 export interface WorkspaceMcpOperationEvent {
   type: "workspace_mcp_operation";
-  presentation: "conversation" | "todo_panel";
   operationId: string;
   workspaceId: string;
   roomId: string;

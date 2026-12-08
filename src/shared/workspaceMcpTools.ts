@@ -6,11 +6,6 @@ export const WORKSPACE_MCP_TOOLS = [
 ] as const;
 
 export type WorkspaceMcpToolId = typeof WORKSPACE_MCP_TOOLS[number];
-export type WorkspaceMcpPresentation = "conversation" | "todo_panel";
-
-export function workspaceMcpPresentationForTool(toolId: string): WorkspaceMcpPresentation {
-  return toolId.startsWith("workspace_todo_") ? "todo_panel" : "conversation";
-}
 
 export const DEFAULT_WORKSPACE_MCP_TOOLS = WORKSPACE_MCP_TOOLS;
 

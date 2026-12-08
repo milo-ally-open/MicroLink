@@ -42,15 +42,28 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
     if (room.id !== event.roomId || room.workspaceId !== event.workspaceId) return room;
     const id = `workspace-mcp:${event.operationId}`;
     const index = room.messages.findIndex((message) => message.id === id);
+    const traceInput = prettyJson(event.inputSummary);
+    const traceOutput = event.error ?? (event.result !== undefined ? prettyJson(event.result) : event.resultSummary ?? "");
     const operationMessage: ChatMessage = {
-      id, kind: "workspace_mcp", agentId: event.agentId, text: "", createdAt: event.startedAt,
-      state: event.status, workspaceMcp: event
+      id, kind: "activity", agentId: event.agentId, title: event.toolId, text: "",
+      detail: `Input\n${traceInput}${traceOutput ? `\n\n${event.error ? "Error" : "Output"}\n${traceOutput}` : ""}`,
+      traceInput, traceOutput, createdAt: event.startedAt,
+      state: event.status === "running" ? "in_progress" : event.status === "succeeded" ? "completed" : "failed",
+      workspaceMcp: event
     };
     if (index < 0) return { ...room, messages: [...room.messages, operationMessage], updatedAt: event.updatedAt };
     const messages = [...room.messages];
     messages[index] = { ...messages[index], ...operationMessage, createdAt: messages[index].createdAt };
     return { ...room, messages, updatedAt: event.updatedAt };
   });
+}
+
+function prettyJson(value: unknown): string {
+  if (typeof value === "string") {
+    try { return JSON.stringify(JSON.parse(value), null, 2); } catch { return value; }
+  }
+  try { return JSON.stringify(value, null, 2) ?? String(value); }
+  catch { return String(value); }
 }
 
 export interface ProjectWorkspace {

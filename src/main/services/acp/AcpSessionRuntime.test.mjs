@@ -11,7 +11,7 @@ function makeConnection(roomId, agentId, language = "en") {
     disposed: false,
     cancelled: false,
     prompts: [],
-    async start() { this.status = "online"; },
+    async start(initialMcpGroupIds = []) { this.initialMcpGroupIds = [...initialMcpGroupIds]; this.status = "online"; },
     cancel() { this.cancelled = true; },
     dispose() { this.disposed = true; this.status = "error"; },
     async prompt(text, userName) { this.prompts.push({ text, userName }); }
@@ -36,9 +36,10 @@ test("ACP runtime reuses sessions within a room and disposes them when workspace
   }, () => {}, (roomId) => cancelledRooms.push(roomId), () => {});
   runtime.setRoomContext("room-1", context("scope-a"));
 
-  const first = await runtime.ensureSession("room-1", "codex", agent);
+  const first = await runtime.ensureSession("room-1", "codex", agent, undefined, ["microlink-plan"]);
   const reused = await runtime.ensureSession("room-1", "codex", agent);
   assert.equal(reused, first);
+  assert.deepEqual(first.initialMcpGroupIds, ["microlink-plan"]);
   assert.equal(created.length, 1);
   assert.equal(runtime.getAgentStatus("room-1", "codex"), "online");
 

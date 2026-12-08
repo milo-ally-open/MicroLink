@@ -75,7 +75,8 @@ export class AcpSessionRuntime {
     roomId: string,
     agentId: AgentId,
     agent: AgentConfiguration,
-    context = this.roomContexts.get(roomId)
+    context = this.roomContexts.get(roomId),
+    initialMcpGroupIds: readonly string[] = []
   ): Promise<AcpConnection> {
     if (!context) throw new Error("The conversation workspace is not ready.");
     const key = this.sessionKey(roomId, agentId);
@@ -96,7 +97,7 @@ export class AcpSessionRuntime {
     const connection = this.createConnection(agent, roomId, context);
     this.sessions.set(key, connection);
     try {
-      await connection.start();
+      await connection.start(initialMcpGroupIds);
       return connection;
     } catch (error) {
       if (this.sessions.get(key) === connection) this.sessions.delete(key);

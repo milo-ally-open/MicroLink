@@ -58,7 +58,6 @@ export class McpToolApplicationService {
       roomId: registration.roomId,
       agentId: registration.agentId,
       toolId,
-      presentation: toolId.startsWith("workspace_todo_") ? "todo_panel" as const : "conversation" as const,
       inputSummary: summarizeInput(input),
       startedAt
     };

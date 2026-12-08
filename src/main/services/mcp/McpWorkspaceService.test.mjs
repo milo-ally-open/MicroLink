@@ -81,7 +81,7 @@ test("workspace todos complete the CRUD and status lifecycle, shared only inside
   const operation = f.events.filter((event) => event.type === "workspace_mcp_operation" && event.toolId === "workspace_todo_create");
   assert.equal(operation.length, 2);
   assert.deepEqual(operation.map((event) => event.status), ["running", "succeeded"]);
-  assert.ok(operation.every((event) => event.presentation === "todo_panel"));
+  assert.ok(operation.every((event) => !("presentation" in event)));
   assert.equal(operation[0].operationId, operation[1].operationId);
   assert.equal(operation[0].roomId, "room-one");
   assert.equal(operation[1].workspaceId, "workspace-one");
@@ -202,7 +202,7 @@ test("all workspace MCP tools share one registration while user questions keep t
     const lifecycle = events.filter((event) => event.type === "workspace_mcp_operation" && event.toolId === toolId);
     assert.deepEqual(lifecycle.map((event) => event.status), ["running", "succeeded"]);
     assert.equal(lifecycle[0].operationId, lifecycle[1].operationId);
-    assert.ok(lifecycle.every((event) => event.presentation === "conversation"));
+    assert.ok(lifecycle.every((event) => !("presentation" in event)));
   }
 });
 
