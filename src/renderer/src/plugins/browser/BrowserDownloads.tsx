@@ -2,8 +2,8 @@ import { Download, FileDown, FolderOpen, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DownloadItem } from "@shared/contracts/downloads";
-import { useI18n } from "../i18n";
-import { useDownloads } from "../hooks/useDownloads";
+import { useI18n } from "../../i18n";
+import { useDownloads } from "../../hooks/useDownloads";
 
 type Translate = ReturnType<typeof useI18n>["t"];
 

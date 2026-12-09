@@ -64,10 +64,6 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort,
     if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId)) throw new Error("Invalid plugin ID.");
     return core.removePlugin(pluginId);
   });
-  ipcMain.handle(IPC.pluginInstallBundled, (_event, pluginId) => {
-    if (pluginId !== "browser" && pluginId !== "terminal") throw new Error("Invalid bundled plugin ID.");
-    return core.installBundledPlugin(pluginId);
-  });
   ipcMain.handle(IPC.pluginDirectoryOpen, async (_event, pluginId) => {
     if (pluginId !== undefined && (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId))) throw new Error("Invalid plugin ID.");
     const directory = pluginId ? plugins?.getPluginDirectory(pluginId) : core.getPluginDirectory();

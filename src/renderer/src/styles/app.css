@@ -670,6 +670,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .plugin-agent-picker .choice-picker { width: 100%; }
 .plugin-agent-picker .choice-picker-trigger { min-height: 36px; }
 .plugin-settings-controls { display: inline-flex; align-items: center; gap: 12px; flex: none; }
+.plugin-settings-lock { color: var(--text-muted, #888); font-size: 0.82rem; flex: none; }
 .plugin-remove-button { color: var(--text-muted, #888); }
 .plugin-remove-button:hover { color: #c24b48; }
 .plugin-version { color: var(--text-muted, #888); font-weight: 400; }

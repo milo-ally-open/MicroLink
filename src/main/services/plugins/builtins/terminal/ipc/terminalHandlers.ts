@@ -1,6 +1,6 @@
 import { clipboard, ipcMain } from "electron";
-import { IPC } from "../../shared/ipc";
-import type { TerminalService } from "../services/terminal/TerminalService";
+import { IPC } from "../../../../../../shared/ipc";
+import type { TerminalService } from "../TerminalService";
 
 const isSessionId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value);
 const MAX_TERMINAL_TEXT_LENGTH = 4 * 1024 * 1024;

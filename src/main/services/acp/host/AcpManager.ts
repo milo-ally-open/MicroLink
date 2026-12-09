@@ -23,7 +23,7 @@ import { DeepSeekLoginService, DeepSeekPatches } from "../dsh/index.ts";
 import type { AgentSettingsApplicationService } from "../../../../core/application/agent/AgentSettingsApplicationService.ts";
 import type { WorkspaceFolderLookupPort } from "../../../../core/application/ports/ApplicationStateRepository.ts";
 import type { UserQuestionPort } from "../../../../core/application/ports/UserQuestionPort.ts";
-import { HarnessUsageService } from "../../usage/HarnessUsageService.ts";
+import { HarnessUsageService } from "./usage/HarnessUsageService.ts";
 import { WorkspaceService } from "../../workspace/index.ts";
 import { AcpConversationSessionService } from "./AcpConversationSessionService.ts";
 import type { AgentCommunicationRuntimePort } from "../../../../core/application/ports/AgentCommunicationRuntimePort.ts";

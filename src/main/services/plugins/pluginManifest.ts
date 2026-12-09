@@ -4,10 +4,11 @@ import type { PluginDescriptor, PluginIconId, PluginManifest, PluginMcpGroup, Pl
 
 export const MAX_PLUGIN_MANIFEST_BYTES = 64 * 1024;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const RESERVED_PLUGIN_IDS = new Set<string>();
+export const BUILT_IN_PLUGIN_IDS = new Set(["browser", "terminal"]);
+export const RESERVED_PLUGIN_IDS = BUILT_IN_PLUGIN_IDS;
 const ICONS = new Set<PluginIconId>(["puzzle", "globe", "folder", "terminal", "sparkles", "file"]);
 
-export interface StoredPluginSettings { enabled: Record<string, boolean>; bundledDefaultsInstalled: boolean }
+export interface StoredPluginSettings { enabled: Record<string, boolean> }
 export interface MicroLinkPluginSkillRoot { path: string; id: string; name: string; version: string }
 
 export function parsePluginManifest(value: unknown, packageFields?: { name?: unknown; version?: unknown; main?: unknown }, trustedBuiltIn = false): PluginManifest {
@@ -121,9 +122,9 @@ export async function readPluginManifest(pluginDirectory: string, expectedId: st
 }
 
 export function parseStoredPluginSettings(value: unknown): StoredPluginSettings {
-  if (!isRecord(value) || !isRecord(value.enabled)) return { enabled: {}, bundledDefaultsInstalled: false };
+  if (!isRecord(value) || !isRecord(value.enabled)) return { enabled: {} };
   const enabled = Object.fromEntries(Object.entries(value.enabled).filter((entry): entry is [string, boolean] => ID_PATTERN.test(entry[0]) && typeof entry[1] === "boolean"));
-  return { enabled, bundledDefaultsInstalled: value.bundledDefaultsInstalled === true };
+  return { enabled };
 }
 
 /** Shared user-level plugin Skills are visible to each supported Harness without merging their private Skill roots. */

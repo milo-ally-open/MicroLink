@@ -146,7 +146,7 @@ test("bundled Browser and Terminal are valid trusted package plugins", async () 
   assert.equal(terminal.panels[0].hostView, "terminal");
 });
 
-test("Browser and Terminal install as editable user plugins and stay deleted until explicitly restored", async (t) => {
+test("Browser and Terminal stay project-owned, enabled, and cannot be removed", async (t) => {
   const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-defaults-"));
   const bundled = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-defaults-source-"));
   t.after(async () => { await rm(userData, { recursive: true, force: true }); await rm(bundled, { recursive: true, force: true }); });
@@ -161,17 +161,13 @@ test("Browser and Terminal install as editable user plugins and stay deleted unt
   }
   const first = new PluginCatalogService(userData, bundled);
   await first.initialize();
-  assert.deepEqual(first.getSnapshot().plugins.map(({ id, builtIn }) => [id, builtIn]), [["browser", undefined], ["terminal", undefined]]);
-  await first.removePlugin("browser");
+  assert.deepEqual(first.getSnapshot().plugins.map(({ id, builtIn, enabled }) => [id, builtIn, enabled]), [["browser", true, true], ["terminal", true, true]]);
+  await assert.rejects(first.removePlugin("browser"), /cannot be removed/i);
+  await assert.rejects(first.setEnabled("terminal", false), /cannot be disabled/i);
   await first.dispose();
 
   const restarted = new PluginCatalogService(userData, bundled);
   await restarted.initialize();
-  assert.equal(restarted.getSnapshot().plugins.some(({ id }) => id === "browser"), false);
-  assert.equal(restarted.getSnapshot().plugins.some(({ id }) => id === "terminal"), true);
-  await restarted.installBundledPlugin("browser");
-  assert.equal(restarted.getSnapshot().plugins.find(({ id }) => id === "browser")?.enabled, true);
-  await assert.rejects(restarted.installBundledPlugin("browser"), /already installed/);
-  await assert.rejects(restarted.installBundledPlugin("unknown"), /Unknown bundled/);
+  assert.deepEqual(restarted.getSnapshot().plugins.map(({ id, builtIn, enabled }) => [id, builtIn, enabled]), [["browser", true, true], ["terminal", true, true]]);
   await restarted.dispose();
 });

@@ -1,8 +1,8 @@
-import { cp, lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
 import type { PluginCatalogSnapshot, PluginDescriptor, PluginManifest } from "../../../shared/contracts/plugins.ts";
-import { bundledPluginRoot, listPluginDirectories, parseStoredPluginSettings, pluginDescriptor, readPluginManifest, resolvePluginRelativePath } from "./pluginManifest.ts";
+import { BUILT_IN_PLUGIN_IDS, bundledPluginRoot, listPluginDirectories, parseStoredPluginSettings, pluginDescriptor, readPluginManifest, resolvePluginRelativePath } from "./pluginManifest.ts";
 import type { PluginRuntimeService } from "./PluginRuntimeService";
 
 export class PluginCatalogService {
@@ -39,7 +39,6 @@ export class PluginCatalogService {
     if (!pluginRootInfo.isDirectory() || pluginRootInfo.isSymbolicLink()) throw new Error("The MicroLink plugin development directory must be a regular directory.");
     this.settings = parseStoredPluginSettings(await readFile(this.settingsFile, "utf8").then((text) => JSON.parse(text)).catch(() => null));
     this.stopRuntimeSubscription = this.runtime?.subscribe((event) => { if (event.type === "changed") this.publish(); }) ?? null;
-    await this.installBundledDefaultsOnce();
     await this.refresh(true);
     this.watcher = watch(this.directory, {
       ignoreInitial: true,
@@ -68,6 +67,7 @@ export class PluginCatalogService {
 
   async setEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || !this.manifests.has(pluginId)) throw new Error("Plugin not found.");
+    if (this.manifests.get(pluginId)?.builtIn) throw new Error("Built-in plugins cannot be disabled.");
     this.settings.enabled[pluginId] = enabled;
     await this.persistSettings();
     await this.syncRuntime(new Set([pluginId]));
@@ -132,6 +132,7 @@ export class PluginCatalogService {
 
   async removePlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId)) throw new Error("Plugin not found.");
+    if (this.manifests.get(pluginId)?.builtIn) throw new Error("Built-in plugins cannot be removed.");
     const folder = this.pluginRoots.get(pluginId);
     if (!folder || !this.manifests.has(pluginId) && !this.errors.has(pluginId)) throw new Error("User plugin not found.");
     const info = await lstat(folder).catch(() => null);
@@ -147,24 +148,6 @@ export class PluginCatalogService {
     this.pluginRoots.delete(pluginId);
     this.errors.delete(pluginId);
     this.runtimeErrors.delete(pluginId);
-    this.publish();
-    return this.snapshot;
-  }
-
-  async installBundledPlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
-    if (pluginId !== "browser" && pluginId !== "terminal") throw new Error("Unknown bundled plugin.");
-    if (this.manifests.has(pluginId) || this.errors.has(pluginId)) throw new Error("Plugin is already installed.");
-    const source = path.join(this.builtInDirectory, pluginId);
-    await readPluginManifest(source, pluginId, true);
-    const destination = path.join(this.directory, pluginId);
-    const destinationInfo = await lstat(destination).catch(() => null);
-    if (destinationInfo) throw new Error("Plugin destination already exists.");
-    await cp(source, destination, { recursive: true, errorOnExist: true, force: false, dereference: false });
-    this.pluginRoots.set(pluginId, destination);
-    this.manifests.set(pluginId, await readPluginManifest(destination, pluginId));
-    delete this.settings.enabled[pluginId];
-    await this.persistSettings();
-    await this.syncRuntime(new Set([pluginId]));
     this.publish();
     return this.snapshot;
   }
@@ -196,8 +179,21 @@ export class PluginCatalogService {
     this.dirtyPluginIds.clear();
     const folders = await listPluginDirectories(this.directory);
     const seen = new Set<string>();
+    for (const folder of await listPluginDirectories(this.builtInDirectory, new Set())) {
+      const pluginId = path.basename(folder);
+      if (!BUILT_IN_PLUGIN_IDS.has(pluginId)) continue;
+      seen.add(pluginId);
+      this.pluginRoots.set(pluginId, folder);
+      try {
+        this.manifests.set(pluginId, await readPluginManifest(folder, pluginId, true));
+        this.errors.delete(pluginId);
+      } catch (error) {
+        this.errors.set(pluginId, error instanceof Error ? error.message : String(error));
+      }
+    }
     for (const folder of folders) {
       const pluginId = path.basename(folder);
+      if (BUILT_IN_PLUGIN_IDS.has(pluginId)) continue;
       seen.add(pluginId);
       this.pluginRoots.set(pluginId, folder);
       try {
@@ -216,25 +212,10 @@ export class PluginCatalogService {
     this.publish();
   }
 
-  private async installBundledDefaultsOnce(): Promise<void> {
-    if (this.settings.bundledDefaultsInstalled) return;
-    const folders = await listPluginDirectories(this.builtInDirectory, new Set());
-    for (const folder of folders) {
-      const pluginId = path.basename(folder);
-      if (pluginId !== "browser" && pluginId !== "terminal") continue;
-      await readPluginManifest(folder, pluginId, true);
-      const destination = path.join(this.directory, pluginId);
-      if (await lstat(destination).then(() => true).catch(() => false)) continue;
-      await cp(folder, destination, { recursive: true, errorOnExist: true, force: false, dereference: false });
-    }
-    this.settings.bundledDefaultsInstalled = true;
-    await this.persistSettings();
-  }
-
   private async syncRuntime(changed: Set<string>): Promise<void> {
     if (!this.runtime) return;
     const available = new Map(this.manifests);
-    const enabled = new Set([...available.keys()].filter((id) => this.settings.enabled[id] !== false && !this.errors.has(id)));
+    const enabled = new Set([...available.keys()].filter((id) => (available.get(id)?.builtIn || this.settings.enabled[id] !== false) && !this.errors.has(id)));
     const restart = new Set(changed);
     for (const id of changed) this.runtimeErrors.delete(id);
     let added: boolean;
@@ -284,7 +265,7 @@ export class PluginCatalogService {
       const runtimeError = this.runtimeErrors.get(id);
       const runtimeStatus = this.runtime?.getStatus(id);
       const status = error ? "invalid" : runtimeError ? "error" : runtimeStatus ?? "stopped";
-      if (manifest) plugins.push({ ...pluginDescriptor(manifest, this.settings.enabled[id] ?? true, status, runtimeError ?? error), mcpTools: this.runtime?.listTools().filter((tool) => tool.pluginId === id) ?? [] });
+      if (manifest) plugins.push({ ...pluginDescriptor(manifest, manifest.builtIn ? true : this.settings.enabled[id] ?? true, status, runtimeError ?? error), mcpTools: this.runtime?.listTools().filter((tool) => tool.pluginId === id) ?? [] });
       else plugins.push({ apiVersion: 1, id, name: id, version: "?", description: "", icon: "puzzle", main: "", panels: [], enabled: false, status: "invalid", error });
     }
     plugins.sort((a, b) => a.name.localeCompare(b.name));

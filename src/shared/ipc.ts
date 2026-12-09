@@ -9,7 +9,6 @@ export const IPC = {
   agentSkills: "runtime:agent-skills",
   pluginEnabled: "plugins:set-enabled",
   pluginRemove: "plugins:remove",
-  pluginInstallBundled: "plugins:install-bundled",
   pluginDirectoryOpen: "plugins:open-directory",
   pluginAction: "plugins:invoke-action",
   prompt: "runtime:prompt",
@@ -102,7 +101,6 @@ export interface IpcContract {
   [IPC.remoteDirectoryBrowse]: { args: [connectionId: string, remotePath: string]; result: RemoteDirectoryListing };
   [IPC.pluginEnabled]: { args: [pluginId: string, enabled: boolean]; result: import("./contracts/plugins").PluginCatalogSnapshot };
   [IPC.pluginRemove]: { args: [pluginId: string]; result: import("./contracts/plugins").PluginCatalogSnapshot };
-  [IPC.pluginInstallBundled]: { args: [pluginId: string]; result: import("./contracts/plugins").PluginCatalogSnapshot };
   [IPC.pluginDirectoryOpen]: { args: [pluginId?: string]; result: void };
   [IPC.pluginAction]: { args: [pluginId: string, actionId: string, input: unknown]; result: unknown };
   [IPC.terminalCreate]: { args: [sessionId: string, cwd?: string]; result: TerminalSessionInfo };

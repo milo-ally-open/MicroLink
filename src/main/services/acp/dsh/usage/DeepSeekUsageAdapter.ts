@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { DeepSeekBalanceInfo, HarnessUsageSnapshot } from "../../../../shared/contracts/harness";
+import type { DeepSeekBalanceInfo, HarnessUsageSnapshot } from "../../../../../shared/contracts/harness";
 
 const BALANCE_ENDPOINT = "https://api.deepseek.com/user/balance";
 const REQUEST_TIMEOUT_MS = 10_000;

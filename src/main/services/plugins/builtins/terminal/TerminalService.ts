@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import type { WebContents } from "electron";
 import * as nodePty from "node-pty";
-import { IPC } from "../../../shared/ipc";
-import type { TerminalSessionInfo } from "../../../shared/contracts/terminal";
+import { IPC } from "../../../../../shared/ipc";
+import type { TerminalSessionInfo } from "../../../../../shared/contracts/terminal";
 
 interface TerminalProcess {
   ownerId: number;

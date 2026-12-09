@@ -1,7 +1,7 @@
-import type { HarnessConfiguration, HarnessUsageSnapshot } from "../../../shared/contracts/harness";
-import type { NodeRuntime } from "../../utils/nodeRuntime";
-import { CodexUsageAdapter } from "./codex/CodexUsageAdapter";
-import { DeepSeekUsageAdapter } from "./dsh/DeepSeekUsageAdapter";
+import type { HarnessConfiguration, HarnessUsageSnapshot } from "../../../../../shared/contracts/harness";
+import type { NodeRuntime } from "../../../../utils/nodeRuntime";
+import { CodexUsageAdapter } from "../../codex/usage/CodexUsageAdapter.ts";
+import { DeepSeekUsageAdapter } from "../../dsh/usage/DeepSeekUsageAdapter.ts";
 
 export class HarnessUsageService {
   private readonly codex: CodexUsageAdapter;

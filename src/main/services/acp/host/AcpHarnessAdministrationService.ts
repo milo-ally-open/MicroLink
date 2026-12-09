@@ -11,7 +11,7 @@ import type { AcpConversationSessionService } from "./AcpConversationSessionServ
 import type { HarnessLaunchService } from "./HarnessLaunchService.ts";
 import type { HarnessConfigurationProbeService } from "./HarnessConfigurationProbeService.ts";
 import type { HarnessAuthenticationService } from "./HarnessAuthenticationService.ts";
-import type { HarnessUsageService } from "../../usage/HarnessUsageService.ts";
+import type { HarnessUsageService } from "./usage/HarnessUsageService.ts";
 import { AcpConnection } from "./protocol/common/AcpConnection.ts";
 import { normalizeHarnessConfiguration } from "../../../../core/domain/harness/HarnessConfiguration.ts";
 import { configuredAgent } from "./HarnessLaunchService.ts";

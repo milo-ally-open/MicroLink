@@ -3,8 +3,8 @@ import { ClipboardPaste, Copy, Plus, SquareTerminal, X } from "lucide-react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
-import { useI18n } from "../i18n";
-import { terminalClipboardAction } from "../terminalClipboard";
+import { useI18n } from "../../i18n";
+import { terminalClipboardAction } from "./terminalClipboard";
 
 interface Props {
   dock?: "bottom" | "right";

@@ -1,9 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createInterface } from "node:readline";
-import type { HarnessConfiguration, HarnessUsageSnapshot, HarnessUsageWindow } from "../../../../shared/contracts/harness";
-import type { NodeRuntime } from "../../../utils/nodeRuntime";
-import { terminateProcessTree } from "../../../utils/terminateProcessTree";
-import { buildLaunchCommand, type LaunchCommand } from "../../../utils/launchCommand";
+import type { HarnessConfiguration, HarnessUsageSnapshot, HarnessUsageWindow } from "../../../../../shared/contracts/harness";
+import type { NodeRuntime } from "../../../../utils/nodeRuntime";
+import { terminateProcessTree } from "../../../../utils/terminateProcessTree";
+import { buildLaunchCommand, type LaunchCommand } from "../../../../utils/launchCommand";
 
 type JsonRpcResponse = { id?: number; result?: unknown; error?: { message?: string } };
 

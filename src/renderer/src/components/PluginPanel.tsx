@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileCode2, FolderOpen, Globe, Puzzle, Sparkles, SquareTerminal } from "lucide-react";
 import type { PluginDescriptor, PluginPanelDefinition } from "@shared/contracts/plugins";
-import { BrowserPanel } from "./BrowserPanel";
-import { TerminalPanel } from "./TerminalPanel";
+import { BrowserPanel } from "../plugins/browser/BrowserPanel";
+import { TerminalPanel } from "../plugins/terminal/TerminalPanel";
 
 const icons = { puzzle: Puzzle, globe: Globe, folder: FolderOpen, terminal: SquareTerminal, sparkles: Sparkles, file: FileCode2 } as const;
 
