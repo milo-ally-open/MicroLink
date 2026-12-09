@@ -13,6 +13,7 @@ export interface MicroLinkPluginSkillRoot { path: string; id: string; name: stri
 
 export function parsePluginManifest(value: unknown, packageFields?: { name?: unknown; version?: unknown; main?: unknown }, trustedBuiltIn = false): PluginManifest {
   if (!isRecord(value) || value.apiVersion !== 1 || typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
+      (value.packageContractVersion !== undefined && value.packageContractVersion !== 1) ||
       !isBoundedText(packageFields?.name, 1, 214) ||
       !isBoundedText(value.name, 1, 80) || !isBoundedText(packageFields?.version, 1, 40) || !isBoundedText(value.description, 0, 400) ||
       !isIcon(value.icon) || !Array.isArray(value.panels) || value.panels.length > 12 ||
@@ -20,6 +21,7 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
     throw new Error("Plugin package is invalid. Check package.json name, version, main and microlink metadata.");
   }
   const panels = value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn));
+  if (value.packageContractVersion === 1 && panels.length === 0) throw new Error("A package-contract-v1 plugin must declare at least one Renderer panel.");
   if (new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Plugin panel IDs must be unique within the plugin.");
   const mcpGroups = value.mcpGroups === undefined ? [] : parseMcpGroups(value.mcpGroups);
   if (value.skillsDirectory !== undefined && (typeof value.skillsDirectory !== "string" || !isRelativePath(value.skillsDirectory))) {
@@ -27,6 +29,7 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
   }
   return {
     apiVersion: 1,
+    ...(value.packageContractVersion === 1 ? { packageContractVersion: 1 as const } : {}),
     id: value.id,
     name: value.name,
     version: packageFields!.version as string,
@@ -59,6 +62,8 @@ function parseMcpGroups(value: unknown): PluginMcpGroup[] {
     return { id: group.id, name: group.name, description: group.description, toolIds: [...new Set(group.toolIds as PluginMcpGroup["toolIds"])] };
   });
   if (new Set(groups.map((group) => group.id)).size !== groups.length) throw new Error("Plugin MCP group IDs must be unique within the plugin.");
+  const allToolIds = groups.flatMap((group) => group.toolIds);
+  if (new Set(allToolIds).size !== allToolIds.length) throw new Error("Each plugin MCP tool ID must belong to exactly one MCP group.");
   return groups;
 }
 

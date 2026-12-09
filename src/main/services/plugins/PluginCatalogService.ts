@@ -77,21 +77,128 @@ export class PluginCatalogService {
 
   async createPlugin(input: { id: string; name: string; description: string }): Promise<PluginCatalogSnapshot> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(input.id)) throw new Error("Plugin ID must use lowercase letters, numbers, and hyphens.");
-    if (input.name.trim().length < 1 || input.name.trim().length > 80 || input.description.length > 400) throw new Error("Plugin name or description is outside the allowed length.");
+    if (input.name.trim().length < 1 || input.name.trim().length > 80 || /[\r\n\u0000-\u001f]/.test(input.name) || input.description.length > 400) throw new Error("Plugin name or description is outside the allowed length.");
     if (this.manifests.has(input.id) || this.errors.has(input.id)) throw new Error("Plugin ID is already installed.");
     const destination = path.join(this.directory, input.id);
     await mkdir(destination, { recursive: false });
     try {
+      const pluginName = input.name.trim();
+      const pluginDescription = input.description.trim();
+      const htmlText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       const packageJson = {
         name: `@microlink/${input.id}`,
         version: "0.1.0",
         type: "module",
         main: "index.mjs",
-        microlink: { apiVersion: 1, id: input.id, name: input.name.trim(), description: input.description.trim(), icon: "puzzle", panels: [] }
+        microlink: {
+          apiVersion: 1,
+          packageContractVersion: 1,
+          id: input.id,
+          name: pluginName,
+          description: pluginDescription,
+          icon: "puzzle",
+          panels: [{ id: "main", title: pluginName, description: pluginDescription, icon: "puzzle", entry: "renderer/index.html" }],
+          skillsDirectory: "skills",
+          mcpGroups: [{ id: "core", name: `${pluginName} Core`, description: `Agent operations provided by ${pluginName}.`, toolIds: ["get-status"] }],
+          dependencies: []
+        }
       };
       await writeFile(path.join(destination, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "index.mjs"), "export function activate() {\n  // Register plugin panels, tools, services, and events here.\n}\n", { encoding: "utf8", flag: "wx" });
-      this.settings.enabled[input.id] = false;
+      await mkdir(path.join(destination, "renderer"));
+      await mkdir(path.join(destination, "skills", input.id), { recursive: true });
+      await writeFile(path.join(destination, "index.mjs"), `export function activate(api) {
+  api.registerAction("get-status", async () => ({ pluginId: api.pluginId, status: "ready" }));
+
+  api.registerTool({
+    id: "get-status",
+    name: "Get plugin status",
+    description: ${JSON.stringify(`Check that the ${pluginName} plugin backend is running.`)},
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  }, async () => ({ pluginId: api.pluginId, status: "ready" }));
+}
+`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "renderer", "index.html"), `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>${htmlText(pluginName)}</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">MICROLINK PLUGIN</p>
+      <h1>${htmlText(pluginName)}</h1>
+      <p class="description">${htmlText(pluginDescription)}</p>
+      <section class="status-card" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="status">Checking plugin backend…</span>
+      </section>
+    </main>
+    <script type="module" src="./index.js"></script>
+  </body>
+</html>
+`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "renderer", "index.js"), `const status = document.querySelector("#status");
+const requestId = crypto.randomUUID();
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (message?.channel !== "microlink-plugin" || message.id !== requestId) return;
+  status.textContent = message.ok ? "Backend connected · " + message.result.status : "Backend unavailable · " + message.error;
+});
+
+window.parent.postMessage({
+  channel: "microlink-plugin",
+  type: "invoke-action",
+  id: requestId,
+  actionId: "get-status",
+  input: {}
+}, "*");
+`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "renderer", "style.css"), `:root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; color: #ededf0; background: #111113; }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px; }
+main { max-width: 720px; margin: 0 auto; }
+.eyebrow { color: #92929b; font-size: 11px; letter-spacing: .16em; }
+h1 { margin: 8px 0; font-size: 28px; }
+.description { color: #a4a4ad; }
+.status-card { display: flex; align-items: center; gap: 10px; margin-top: 28px; padding: 16px; border: 1px solid #303036; border-radius: 12px; background: #19191d; }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: #92929b; }
+`, { encoding: "utf8", flag: "wx" });
+      const skillName = pluginName.replaceAll(":", "-");
+      await writeFile(path.join(destination, "skills", input.id, "SKILL.md"), `---
+name: ${skillName}
+description: Use the ${skillName} plugin's MCP tools to operate its renderer-backed feature.
+microlink-mcp-group: ${input.id}/core
+---
+
+# ${skillName}
+
+Use this Skill when a task requires the ${pluginName} plugin. First inspect the available tools in the ${input.id}/core group and read each tool description and input schema. Use only those tools for this plugin's backend operations. The plugin renderer is a human-facing view of the same feature; do not assume that displaying data in the panel performs an Agent operation.
+
+## Workflow
+
+1. Check the current plugin state and relevant data with the plugin's read/status tools.
+2. Validate required identifiers and values before changing state.
+3. Call the narrowest matching MCP tool and inspect its complete result.
+4. Report what changed, including any operation that failed. Do not claim success without a successful tool result.
+
+## Tool group
+
+The ${input.id}/core group is declared in package.json under microlink.mcpGroups. Its initial tool is get-status. Keep this Skill aligned with that group's registered tool IDs and schemas when the package changes.
+`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "README.md"), `# ${pluginName}
+
+${pluginDescription}
+
+This MicroLink plugin is a complete Node.js package with a backend entry point (index.mjs), a sandboxed Renderer panel (renderer/), and an Agent Skill linked to its MCP tool group (skills/${input.id}/SKILL.md).
+
+The starter status action and MCP tool demonstrate the Renderer-to-backend boundary. Add feature logic to the backend and call it from the panel only through registered actions. Add Agent operations as MCP tools, then update the matching MCP group and Skill together. Never use Node, Electron, or direct IPC from the Renderer.
+`, { encoding: "utf8", flag: "wx" });
+      this.settings.enabled[input.id] = true;
       await this.persistSettings();
       this.dirtyPluginIds.add(input.id);
       await this.refresh();

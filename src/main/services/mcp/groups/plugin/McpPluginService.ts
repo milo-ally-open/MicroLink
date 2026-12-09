@@ -13,7 +13,7 @@ export interface PluginCatalogMcpPort {
 
 const pluginId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
 const name = z.string().trim().min(1).max(80);
-const description = z.string().trim().max(1000);
+const description = z.string().trim().max(400);
 
 /** Agent-facing catalog and lifecycle operations for user-level MicroLink packages. */
 export class McpPluginService {
@@ -27,12 +27,12 @@ export class McpPluginService {
         catch (error) { return { isError: true, content: [{ type: "text" as const, text: error instanceof Error ? error.message : String(error) }] }; }
       }));
     };
-    register("microlink_plugin_list", "List installed MicroLink plugins and their enabled/runtime status.", z.object({}), () => this.catalog.list());
-    register("microlink_plugin_get", "Get the manifest and status of one installed MicroLink plugin.", z.object({ plugin_id: pluginId }), ({ plugin_id }) => this.catalog.get(plugin_id));
-    register("microlink_plugin_create", "Create a disabled starter Node.js package in the user plugin directory. Edit its files with the available workspace tools, then enable it explicitly.", z.object({ plugin_id: pluginId, name, description }), ({ plugin_id, name: pluginName, description: pluginDescription }) => this.catalog.create({ id: plugin_id, name: pluginName, description: pluginDescription }));
-    register("microlink_plugin_update", "Update the name or description in an installed plugin manifest. Plugin source files remain managed with workspace file tools.", z.object({ plugin_id: pluginId, name: name.optional(), description: description.optional() }).refine((value) => value.name !== undefined || value.description !== undefined, "Provide a name or description to update."), ({ plugin_id, ...updates }) => this.catalog.update({ id: plugin_id, ...updates }));
-    register("microlink_plugin_set_enabled", "Enable or disable an installed MicroLink plugin. Enabling starts its Node.js package.", z.object({ plugin_id: pluginId, enabled: z.boolean() }), ({ plugin_id, enabled }) => this.catalog.setEnabled(plugin_id, enabled));
-    register("microlink_plugin_remove", "Stop and permanently remove a user-installed MicroLink plugin package.", z.object({ plugin_id: pluginId }), ({ plugin_id }) => this.catalog.remove(plugin_id));
+    register("microlink_plugin_list", "List user-installed and built-in MicroLink packages with their renderer panels, MCP tools, Skills, and enabled/runtime status. Built-in Browser and Terminal are project-owned and immutable.", z.object({}), () => this.catalog.list());
+    register("microlink_plugin_get", "Inspect one MicroLink package manifest and runtime state, including its renderer panel entries and registered backend MCP tools.", z.object({ plugin_id: pluginId }), ({ plugin_id }) => this.catalog.get(plugin_id));
+    register("microlink_plugin_create", "Scaffold a complete MicroLink Node.js package: package.json, backend entry (index.mjs), sandboxed Renderer panel (renderer/index.html, index.js, style.css), Agent Skill, and matching MCP group. The working scaffold is enabled immediately and hot reloads as its files change. Implement the requested feature in both layers, route Renderer-to-backend calls through registered actions, and keep the Skill tool list aligned with package.json#microlink.mcpGroups.", z.object({ plugin_id: pluginId, name, description }), ({ plugin_id, name: pluginName, description: pluginDescription }) => this.catalog.create({ id: plugin_id, name: pluginName, description: pluginDescription }));
+    register("microlink_plugin_update", "Update only the display name or description in a user-installed package manifest. To change backend behavior, renderer UI, MCP tools, Skills, or MCP group membership, edit the corresponding files in that package and keep the manifest, Skill, and registered tool IDs consistent.", z.object({ plugin_id: pluginId, name: name.optional(), description: description.optional() }).refine((value) => value.name !== undefined || value.description !== undefined, "Provide a name or description to update."), ({ plugin_id, ...updates }) => this.catalog.update({ id: plugin_id, ...updates }));
+    register("microlink_plugin_set_enabled", "Enable or disable a user-installed MicroLink package. Enabling starts its Node.js backend; its declared Renderer panels and MCP tools become available. Built-in Browser and Terminal cannot be disabled.", z.object({ plugin_id: pluginId, enabled: z.boolean() }), ({ plugin_id, enabled }) => this.catalog.setEnabled(plugin_id, enabled));
+    register("microlink_plugin_remove", "Stop and permanently remove a user-installed MicroLink package, including its backend, renderer, Skills, and MCP tools. Built-in Browser and Terminal cannot be removed.", z.object({ plugin_id: pluginId }), ({ plugin_id }) => this.catalog.remove(plugin_id));
     return tools;
   }
 }

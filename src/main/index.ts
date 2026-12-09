@@ -7,7 +7,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { AcpManager, HarnessAdapterRegistry } from "./services/acp/AcpHost";
-import { DownloadManager, registerDownloadHandlers } from "./ipc/downloads";
 import { registerIpcHandlers } from "./ipc/registerHandlers";
 import { registerWorkspaceTodoIpcHandlers } from "./ipc/workspaceTodoHandlers";
 import { registerRemoteWorkspaceIpcHandlers } from "./ipc/remoteWorkspaceHandlers";
@@ -43,6 +42,7 @@ import { registerCodexHarness } from "./services/acp/codex";
 import { registerDshHarness } from "./services/acp/dsh";
 import { resolveApplicationWorkingDirectory } from "./infrastructure/applicationWorkingDirectory";
 import { BuiltInTerminalPlugin } from "./services/plugins/builtins/terminal/BuiltInTerminalPlugin";
+import { BuiltInBrowserPlugin } from "./services/plugins/builtins/browser/BuiltInBrowserPlugin";
 import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
 import { resolveCodexHome } from "./services/acp/codex";
 import { DesktopNotificationService, type NotificationCategory, type NotificationSound } from "./services/desktopNotifications";
@@ -56,7 +56,7 @@ let manager: AcpManager | null = null;
 let core: CoreService | null = null;
 let pluginCatalog: PluginCatalogService | null = null;
 let desktopRuntime: ElectronDesktopRuntime | null = null;
-let downloads: DownloadManager | null = null;
+let browserPlugin: BuiltInBrowserPlugin | null = null;
 const terminalPlugin = new BuiltInTerminalPlugin();
 let workspaceFiles: WorkspaceFileApplicationService | null = null;
 let stateRepository: SqliteApplicationStateRepository | null = null;
@@ -359,7 +359,7 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      webviewTag: true,
+      webviewTag: browserPlugin !== null,
       autoplayPolicy: "no-user-gesture-required"
     }
   });
@@ -369,29 +369,7 @@ function createWindow(): void {
     event.preventDefault();
     window.hide();
   });
-  // Webview downloads need an explicit owner: Electron has no download shelf and
-  // its native writer cannot open a file under MicroLink's restricted token.
-  downloads?.attach(window.webContents.session);
-  // The in-app browser card is the only webview host. Strip anything that would
-  // give a sign-in page Node access, and only allow http(s) pages.
-  window.webContents.on("will-attach-webview", (event, webPreferences, params) => {
-    delete (webPreferences as { preload?: string }).preload;
-    webPreferences.nodeIntegration = false;
-    webPreferences.contextIsolation = true;
-    webPreferences.sandbox = true;
-    if (!/^https?:/i.test(params.src)) event.preventDefault();
-  });
-  window.webContents.on("did-attach-webview", (_event, contents) => {
-    downloads?.attach(contents.session);
-    contents.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-    // Popups (including download links with target="_blank") must not create a
-    // second blank window: load them in the same webview so the download handler
-    // sees the response and the page stays where it is.
-    contents.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) void contents.loadURL(url);
-      return { action: "deny" };
-    });
-  });
+  browserPlugin?.attachToWindow(window);
   let rendererRecoveryAttempts = 0;
   let recoveryResetTimer: NodeJS.Timeout | undefined;
   window.once("ready-to-show", () => window.show());
@@ -743,10 +721,10 @@ app.whenReady().then(async () => {
   for (const request of initialSnapshot.pendingPermissions) pendingApprovals.set(request.approvalId, request.roomId);
   for (const request of initialSnapshot.pendingQuestions) pendingQuestions.set(request.questionId, request.roomId);
   createTray();
-  downloads = new DownloadManager((items) => {
+  browserPlugin = new BuiltInBrowserPlugin((items) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
-  registerDownloadHandlers(downloads);
+  browserPlugin.register();
   registerIpcHandlers(core, electronDesktop, pluginCatalog);
   registerWorkspaceTodoIpcHandlers(core);
   terminalPlugin.register();
@@ -778,6 +756,8 @@ app.on("before-quit", (event) => {
       core?.dispose();
       await pluginCatalog?.dispose();
       pluginCatalog = null;
+      browserPlugin?.dispose();
+      browserPlugin = null;
       terminalPlugin.dispose();
       desktopRuntime?.dispose();
       desktopRuntime = null;

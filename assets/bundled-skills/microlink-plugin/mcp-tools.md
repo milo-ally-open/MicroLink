@@ -1,21 +1,27 @@
-# MicroLink Plugin MCP tool guide
+# MicroLink Plugin MCP tools
 
-The MicroLink Plugin MCP group is available independently of Harness. Its tools operate on the current user's global plugin catalog.
+Select this Skill only with the existing `@Agent` then `$MicroLink Plugin` flow. Its MCP group is `microlink-plugin`; it manages the user's global plugin catalog independently of Harness. Package MCP groups are different: each plugin backend registers its own domain tools, and package Skills reference those groups.
 
-- `microlink_plugin_list`: list installed packages and their enabled/runtime state.
-- `microlink_plugin_get`: inspect one package manifest and current state by `plugin_id`.
-- `microlink_plugin_create`: create a disabled starter package using `plugin_id`, `name`, and `description`. It creates `package.json` and `index.mjs` under the user plugin directory.
-- `microlink_plugin_update`: update the installed package's display `name` and/or `description`. Edit code and other package files with the normal file tools.
-- `microlink_plugin_set_enabled`: enable or disable a package. Enabling starts its Node.js entry point under the current user's permissions.
-- `microlink_plugin_remove`: stop and permanently delete a user-installed package and its files.
+## Catalog tools
 
-## Recommended authoring sequence
+- `microlink_plugin_list`: list built-in and user packages, including enabled/runtime status and declared panels/tools.
+- `microlink_plugin_get`: read one package descriptor and current runtime status by `plugin_id`.
+- `microlink_plugin_create`: create and immediately start a complete starter package using `plugin_id`, `name`, and `description`. The scaffold contains `package.json`, backend `index.mjs`, Renderer panel files in `renderer/`, `skills/<plugin-id>/SKILL.md`, and a `core` MCP group with a working status tool/action. Subsequent file changes hot-reload the package.
+- `microlink_plugin_update`: update only a package's display `name` and/or `description`. Edit source, Renderer, Skill, and MCP group files in the package directory exposed by the MicroLink Plugin workspace/file tools.
+- `microlink_plugin_set_enabled`: start or stop a user package. Starting executes its Node backend with the current user's OS permissions. Do not enable a new package without authorization.
+- `microlink_plugin_remove`: permanently delete a user package and its files. Confirm the exact ID and intended removal. Built-in Browser and Terminal cannot be disabled or removed.
 
-1. List the catalog and check whether the requested ID already exists.
-2. Create the package. New packages start disabled so the entry point cannot run before it has been reviewed.
-3. Author `package.json`, the entry point, UI, Skills, and MCP tools with available file tools. Keep all files inside the package directory.
-4. Read the changed files and check that the package manifest and entry point match the MicroLink Plugin Skill requirements.
-5. Enable the package only when the user asked for it to run or the user has otherwise authorized activation. Enabling executes package code with the current user's OS permissions.
-6. Confirm the resulting runtime state with `microlink_plugin_get`.
+## Standard authoring sequence
 
-`microlink_plugin_remove` deletes user package files. Confirm the exact plugin ID and intended removal from context before calling it. Bundled packages may be reinstalled by the host and should not be treated as user-authored packages.
+1. List the catalog and check for an existing package before choosing an ID.
+2. Create the scaffold with `microlink_plugin_create`. It starts immediately and already has separate backend and Renderer entry points; extend those files instead of replacing the architecture with a single static mock page.
+3. Implement domain rules and data access in the backend. Expose Renderer operations through `api.registerAction`. Expose Agent operations through `api.registerTool` with a precise JSON Schema.
+4. Keep every panel's `entry` in the package and update the panel UI to use the action bridge. Never add Node/Electron APIs or direct IPC to Renderer code.
+5. For each Agent-facing group, keep `mcpGroups[].toolIds`, backend registration IDs, and one focused Skill's `microlink-mcp-group` association exactly aligned. Document tool inputs, order, safety, error handling, and result interpretation in the Skill.
+6. Use the package directory surfaced by the MicroLink Plugin workspace/file tools. Do not guess installation paths or create a second copy under the project.
+7. Validate package JSON, panel entry, backend syntax, Skill front matter, tool/group parity, and reload behavior. Exercise one Renderer action and each changed MCP tool.
+8. Confirm the scaffold starts and hot-reloads with `microlink_plugin_get`. Review backend source and dependencies before reporting the package ready.
+
+## Lifecycle safety
+
+Enabling executes package code as the current user. Before enablement, review the complete backend and its dependencies. When removing a package, check the target ID because deletion is permanent. Never treat a successful create/update result as proof that the package starts; confirm the catalog runtime status after activation.

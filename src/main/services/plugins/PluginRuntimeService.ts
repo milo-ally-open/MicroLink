@@ -58,7 +58,10 @@ export class PluginRuntimeService {
     child.once("exit", (code) => this.handleExit(record, code));
     const timer = setTimeout(() => readyReject(new Error(`Plugin '${manifest.id}' did not start within ${START_TIMEOUT_MS / 1000} seconds.`)), START_TIMEOUT_MS);
     timer.unref();
-    try { await ready; }
+    try {
+      await ready;
+      assertDeclaredMcpTools(record);
+    }
     catch (error) { await this.deactivate(manifest.id); throw error; }
     finally { clearTimeout(timer); }
     this.publishChanged();
@@ -186,3 +189,18 @@ export class PluginRuntimeService {
 
 function validIdentifier(value: string): boolean { return /^[a-z0-9][a-z0-9-]{0,63}$/.test(value); }
 function isJsonSchema(value: unknown): value is Record<string, unknown> { return Boolean(value && typeof value === "object" && !Array.isArray(value) && JSON.stringify(value).length <= 32_000); }
+function assertDeclaredMcpTools(record: PluginProcess): void {
+  // Preserve existing packages; the strict contract applies to scaffolds that opt into it.
+  if (record.manifest.packageContractVersion !== 1) return;
+  const declared = new Set(record.manifest.mcpGroups?.flatMap(({ toolIds }) => toolIds) ?? []);
+  const registered = new Set(record.tools.keys());
+  const missing = [...declared].filter((toolId) => !registered.has(toolId));
+  const undeclared = [...registered].filter((toolId) => !declared.has(toolId));
+  if (missing.length || undeclared.length) {
+    const details = [
+      ...(missing.length ? [`declared but not registered: ${missing.join(", ")}`] : []),
+      ...(undeclared.length ? [`registered but not assigned to an MCP group: ${undeclared.join(", ")}`] : [])
+    ].join("; ");
+    throw new Error(`Plugin '${record.manifest.id}' MCP group contract is invalid (${details}).`);
+  }
+}

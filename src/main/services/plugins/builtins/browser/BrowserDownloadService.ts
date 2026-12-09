@@ -2,9 +2,9 @@ import { app, ipcMain, shell, type Session } from "electron";
 import { randomUUID } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, writeFileSync, type WriteStream } from "node:fs";
 import path from "node:path";
-import type { DownloadItem } from "../../shared/contracts/downloads";
-import { IPC } from "../../shared/ipc";
-import { requireText } from "./validate";
+import type { DownloadItem } from "../../../../../shared/contracts/downloads";
+import { IPC } from "../../../../../shared/ipc";
+import { requireText } from "../../../../ipc/validate";
 
 /** How often the renderer hears about an active transfer. */
 const PROGRESS_INTERVAL_MS = 150;
@@ -70,6 +70,15 @@ export class DownloadManager {
   clear(): void {
     for (const [id, transfer] of this.transfers) {
       if (transfer.state !== "progressing") this.transfers.delete(id);
+    }
+    this.publish();
+  }
+
+  dispose(): void {
+    for (const transfer of this.transfers.values()) {
+      if (transfer.state !== "progressing") continue;
+      transfer.state = "cancelled";
+      transfer.controller.abort();
     }
     this.publish();
   }

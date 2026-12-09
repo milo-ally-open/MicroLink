@@ -51,6 +51,7 @@ test("Node package plugins start, invoke actions and MCP tools, hot reload, and 
   const folder = path.join(userData, "plugins", "sample-plugin");
   await mkdir(path.join(folder, "skills", "helper"), { recursive: true });
   await mkdir(path.join(folder, "ui"), { recursive: true });
+  await mkdir(path.join(folder, "skills"), { recursive: true });
   await writeFile(path.join(folder, "package.json"), JSON.stringify(packageJson()));
   await writeFile(path.join(folder, "index.mjs"), pluginSource());
   await writeFile(path.join(folder, "ui", "index.html"), "<!doctype html><h1>Plugin</h1>");
@@ -107,19 +108,59 @@ test("removing a plugin package stops its process and withdraws its tools", asyn
   assert.deepEqual(runtime.listTools(), []);
 });
 
-test("plugin catalog MCP creation starts disabled and supports metadata updates", async (t) => {
+test("plugin startup rejects MCP tools that do not match the declared MCP group", async (t) => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-contract-"));
+  const bundled = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-contract-bundled-"));
+  t.after(async () => { await rm(userData, { recursive: true, force: true }); await rm(bundled, { recursive: true, force: true }); });
+  const folder = path.join(userData, "plugins", "sample-plugin");
+  await mkdir(path.join(folder, "ui"), { recursive: true });
+  await mkdir(path.join(folder, "skills"), { recursive: true });
+  await writeFile(path.join(folder, "package.json"), JSON.stringify(packageJson({ microlink: {
+    ...packageJson().microlink,
+    packageContractVersion: 1,
+    mcpGroups: [{ id: "planning", name: "Planning", description: "Coordinate work", toolIds: ["different-tool"] }]
+  } })));
+  await writeFile(path.join(folder, "index.mjs"), pluginSource());
+  await writeFile(path.join(folder, "ui", "index.html"), "<!doctype html><h1>Plugin</h1>");
+  const runtime = new PluginRuntimeService({ nodeRuntime: { path: process.execPath, version: process.versions.node, source: "path" }, hostEntryPath: path.resolve("src/main/services/plugins/PluginHostEntry.ts") });
+  t.after(() => runtime.dispose());
+  const manifest = await readPluginManifest(folder, "sample-plugin");
+  await assert.rejects(runtime.activate(manifest, folder), /MCP group contract is invalid.*different-tool.*sample-tool/);
+  assert.equal(runtime.hasPlugin("sample-plugin"), false);
+  assert.deepEqual(runtime.listTools(), []);
+});
+
+test("plugin catalog MCP creation scaffolds a paired Renderer/backend package and hot-starts it", async (t) => {
   const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-mcp-crud-"));
   const bundled = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-mcp-bundled-"));
   t.after(async () => { await rm(userData, { recursive: true, force: true }); await rm(bundled, { recursive: true, force: true }); });
-  const catalog = new PluginCatalogService(userData, bundled);
+  const runtime = new PluginRuntimeService({ nodeRuntime: { path: process.execPath, version: process.versions.node, source: "path" }, hostEntryPath: path.resolve("src/main/services/plugins/PluginHostEntry.ts") });
+  const catalog = new PluginCatalogService(userData, bundled, runtime);
   t.after(() => catalog.dispose());
   await catalog.initialize();
 
   const created = await catalog.createPlugin({ id: "agent-notes", name: "Agent Notes", description: "A note panel." });
   const plugin = created.plugins.find(({ id }) => id === "agent-notes");
-  assert.equal(plugin?.enabled, false, "new plugin code must not execute before explicit activation");
-  assert.equal(plugin?.status, "stopped");
-  assert.equal(await readFile(path.join(userData, "plugins", "agent-notes", "index.mjs"), "utf8").then((source) => source.includes("activate")), true);
+  assert.equal(plugin?.enabled, true, "new packages hot-start when created");
+  assert.equal(plugin?.status, "running", JSON.stringify(plugin));
+  assert.deepEqual(plugin?.panels.map(({ entry }) => entry), ["renderer/index.html"]);
+  assert.deepEqual(plugin?.mcpGroups?.map(({ id, toolIds }) => [id, toolIds]), [["core", ["get-status"]]]);
+  const packageRoot = path.join(userData, "plugins", "agent-notes");
+  const packageManifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
+  const backend = await readFile(path.join(packageRoot, "index.mjs"), "utf8");
+  const panelHtml = await readFile(path.join(packageRoot, "renderer", "index.html"), "utf8");
+  const panelScript = await readFile(path.join(packageRoot, "renderer", "index.js"), "utf8");
+  const skill = await readFile(path.join(packageRoot, "skills", "agent-notes", "SKILL.md"), "utf8");
+  assert.equal(packageManifest.microlink.panels[0].entry, "renderer/index.html");
+  assert.equal(packageManifest.microlink.packageContractVersion, 1);
+  assert.match(backend, /api\.registerAction\("get-status"/);
+  assert.match(backend, /api\.registerTool\([\s\S]*id: "get-status"/);
+  assert.match(panelHtml, /renderer|<script type="module" src="\.\/index\.js"/);
+  assert.match(panelScript, /type: "invoke-action"[\s\S]*actionId: "get-status"/);
+  assert.match(skill, /microlink-mcp-group: agent-notes\/core/);
+  assert.match(skill, /get-status/);
+  assert.deepEqual(await runtime.invokeAction("agent-notes", "get-status", {}), { pluginId: "agent-notes", status: "ready" });
+  assert.deepEqual(await runtime.invokeTool("agent-notes", "get-status", {}), { pluginId: "agent-notes", status: "ready" });
   const updated = await catalog.updatePlugin({ id: "agent-notes", description: "A refreshed note panel." });
   assert.equal(updated.plugins.find(({ id }) => id === "agent-notes")?.description, "A refreshed note panel.");
   assert.equal((await catalog.getPlugin("agent-notes")).name, "Agent Notes");
@@ -133,8 +174,10 @@ test("plugin package manifests validate executable entries, panels, and Skill MC
   assert.throws(() => parsePluginManifest(pkg.microlink, { ...pkg, main: "../outside.mjs" }), /main/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, skillsDirectory: "../outside" }, pkg), /relative path/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, panels: [{ ...pkg.microlink.panels[0], entry: "../outside.html" }] }, pkg), /Panel entry/);
+  assert.throws(() => parsePluginManifest({ ...pkg.microlink, packageContractVersion: 1, panels: [] }, pkg), /at least one Renderer panel/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, panels: [{ id: "browser", title: "Browser", description: "", icon: "globe", hostView: "browser" }] }, pkg), /hostView/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, mcpGroups: [{ id: "planning", name: "Planning", description: "", toolIds: ["not valid"] }] }, pkg), /tool IDs/);
+  assert.throws(() => parsePluginManifest({ ...pkg.microlink, mcpGroups: [pkg.microlink.mcpGroups[0], { ...pkg.microlink.mcpGroups[0], id: "another-group" }] }, pkg), /exactly one MCP group/);
   assert.throws(() => parsePluginManifest(pkg.microlink, { ...pkg, name: "" }), /package.json name/);
 });
 

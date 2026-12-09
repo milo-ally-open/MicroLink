@@ -23,6 +23,8 @@ export interface PluginMcpGroup {
 /** Metadata is stored in package.json#microlink; executable code is package.json#main. */
 export interface PluginManifest {
   apiVersion: 1;
+  /** Enables strict package-level renderer/backend/MCP contract checks for new package scaffolds. */
+  packageContractVersion?: 1;
   id: string;
   name: string;
   version: string;
