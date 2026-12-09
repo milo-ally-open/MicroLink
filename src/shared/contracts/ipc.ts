@@ -18,6 +18,7 @@ export interface DesktopApi {
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   openPluginDirectory(): Promise<void>;
   invokePluginAction(pluginId: string, actionId: string, input: unknown): Promise<unknown>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
@@ -124,6 +125,7 @@ export interface CoreClient {
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
   cancel(roomId: string): Promise<{ cancelled: true }>;

@@ -115,6 +115,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [workspaceDialogOpen, setWorkspaceDialogOpen] = useState(false);
   const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
   const [confirmDialogRequest, setConfirmDialogRequest] = useState<ConfirmDialogRequest | null>(null);
+  const [pluginComposerDraft, setPluginComposerDraft] = useState<{ id: string; text: string; agentId: AgentId; skill?: import("@shared/contracts/skills").AgentSkillDescriptor } | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("microlink.theme", "tongpin.theme") === "dark" ? "dark" : "light");
   const [terminalHeight, setTerminalHeight] = useState(() => {
     const stored = Number(localStorage.getItem("microlink.terminal-height"));
@@ -393,6 +394,38 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   function createNewConversation() {
     createConversationInWorkspace(activeWorkspaceIdRef.current || workspacesRef.current[0]?.id || DEFAULT_WORKSPACE_ID);
+  }
+
+  async function askAgentToCreatePlugin(agentId: AgentId) {
+    const workspaceId = activeWorkspaceIdRef.current || workspacesRef.current[0]?.id || DEFAULT_WORKSPACE_ID;
+    const workspace = workspacesRef.current.find((item) => item.id === workspaceId);
+    const agent = status?.agents.find((item) => item.id === agentId && item.configured && (!workspace?.memberAgentIds || workspace.memberAgentIds.includes(item.id)));
+    if (!agent) { toast(t("settingsPluginAgentUnavailable")); return; }
+    if (!workspace?.folders.length) { toast(t("settingsPluginWorkspaceRequired")); return; }
+    createConversationInWorkspace(workspaceId);
+    const draft: { id: string; text: string; agentId: AgentId; skill?: import("@shared/contracts/skills").AgentSkillDescriptor } = {
+      id: crypto.randomUUID(),
+      agentId,
+      text: t("settingsPluginCreatePrompt")
+    };
+    try { draft.skill = (await window.core.listAgentSkills(workspaceId, [agentId])).find((skill) => skill.name.toLowerCase() === "microlink plugin"); }
+    catch { /* The composer still opens with the plugin brief if Skill discovery is unavailable. */ }
+    setPluginComposerDraft(draft);
+  }
+
+  function requestPluginRemoval(pluginId: string) {
+    const plugin = pluginCatalog.plugins.find((item) => item.id === pluginId && !item.builtIn);
+    if (!plugin) return;
+    setConfirmDialogRequest({
+      title: t("settingsPluginDelete"),
+      message: t("settingsPluginDeleteConfirm", { name: plugin.name }),
+      confirmLabel: t("delete"),
+      destructive: true,
+      onConfirm: async () => {
+        try { setPluginCatalog(await window.core.removePlugin(pluginId)); }
+        catch (error) { toast(error instanceof Error ? error.message : String(error)); }
+      }
+    });
   }
 
   function createConversationInWorkspace(workspaceId: string) {
@@ -1011,7 +1044,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 
@@ -1069,7 +1102,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       </div>}
 
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} workspaceAssociations={activeWorkspace?.folderAssociations ?? (activeWorkspace?.folders ?? []).map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onOpenPluginDirectory={() => window.microlink.openPluginDirectory()} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
+      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} pluginAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onOpenPluginDirectory={() => window.microlink.openPluginDirectory()} onRequestDeletePlugin={requestPluginRemoval} onCreatePluginWithAgent={askAgentToCreatePlugin} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
       <ConfirmDialog request={confirmDialogRequest} onClose={() => setConfirmDialogRequest(null)} onConfirm={(request) => { setConfirmDialogRequest(null); void request.onConfirm(); }} />

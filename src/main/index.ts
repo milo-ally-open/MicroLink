@@ -684,6 +684,12 @@ app.whenReady().then(async () => {
   });
   pluginCatalog = new PluginCatalogService(userDataPath, app.isPackaged ? path.join(process.resourcesPath, "microlink-plugins") : path.join(applicationRoot, "assets", "bundled-plugins"), pluginRuntime);
   await pluginCatalog.initialize();
+  const pluginFrameAncestor = (() => {
+    try {
+      const origin = process.env.ELECTRON_RENDERER_URL ? new URL(process.env.ELECTRON_RENDERER_URL).origin : "file:";
+      return origin.startsWith("http://") || origin.startsWith("https://") ? origin : "file:";
+    } catch { return "file:"; }
+  })();
   protocol.handle("microlink-plugin", async (request) => {
     try {
       const url = new URL(request.url);
@@ -700,7 +706,9 @@ app.whenReady().then(async () => {
       const content = await readFile(canonicalTarget);
       const extension = path.extname(canonicalTarget).toLowerCase();
       const mime = ({ ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".woff": "font/woff", ".woff2": "font/woff2" } as Record<string, string>)[extension] ?? "application/octet-stream";
-      return new Response(new Uint8Array(content), { headers: { "Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'none'" } });
+      // The panel host is the only allowed frame ancestor; the iframe itself also uses sandbox.
+      const contentSecurityPolicy = `default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors ${pluginFrameAncestor}`;
+      return new Response(new Uint8Array(content), { headers: { "Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": contentSecurityPolicy } });
     } catch { return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } }); }
   });
   pluginCatalog.subscribe(() => {

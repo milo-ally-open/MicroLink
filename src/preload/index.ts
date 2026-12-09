@@ -68,6 +68,7 @@ const api: DesktopApi = {
   getStatus: () => ipcRenderer.invoke(IPC.status),
   listAgentSkills: (workspaceId: string, agentIds: AgentId[]) => ipcRenderer.invoke(IPC.agentSkills, workspaceId, agentIds),
   setPluginEnabled: (pluginId: string, enabled: boolean) => invokeIpc(IPC.pluginEnabled, pluginId, enabled),
+  removePlugin: (pluginId: string) => invokeIpc(IPC.pluginRemove, pluginId),
   openPluginDirectory: () => invokeIpc(IPC.pluginDirectoryOpen),
   invokePluginAction: (pluginId: string, actionId: string, input: unknown) => invokeIpc(IPC.pluginAction, pluginId, actionId, input),
   prompt: (request: PromptRequest) => ipcRenderer.invoke(IPC.prompt, request),
@@ -179,7 +180,7 @@ const api: DesktopApi = {
 
 const coreMethods: (keyof CoreClient)[] = [
   "connectCore", "disconnectCore", "loadAppData", "updateAppData", "getStatus", "listAgentSkills",
-  "setPluginEnabled",
+  "setPluginEnabled", "removePlugin",
   "prompt", "deleteConversation", "cancel", "cancelAgent", "configureAgents", "configureHarnesses",
   "refreshHarnessInstallations", "testHarnessConfiguration", "listAgentModels", "getAgentCapabilities",
   "authenticateAgent", "authenticateHarness", "startDeepSeekLogin", "getDeepSeekLoginState", "cancelDeepSeekLogin",

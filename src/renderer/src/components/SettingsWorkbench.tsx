@@ -1,7 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { Bell, Check, FolderOpen, Languages, Moon, Puzzle, Settings2, SlidersHorizontal, UserRound, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Bell, Check, FolderOpen, Languages, Moon, Puzzle, Settings2, SlidersHorizontal, Sparkles, Trash2, UserRound, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { DesktopNotificationPreferences, NotificationCategory } from "@shared/contracts/notifications";
-import type { AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
+import type { AgentConfiguration, AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness";
 import type { AppLanguage } from "@shared/contracts/application";
 import type { PluginCatalogSnapshot } from "@shared/contracts/plugins";
@@ -17,6 +17,7 @@ interface Props {
   profile: UserProfile;
   workspaces: ProjectWorkspace[];
   status: RuntimeStatus | null;
+  pluginAgents: AgentConfiguration[];
   agentSettingsHarnessId: HarnessId | null;
   theme: "light" | "dark";
   zoomLevel: number;
@@ -30,6 +31,8 @@ interface Props {
   pluginCatalog: PluginCatalogSnapshot;
   onSetPluginEnabled: (pluginId: string, enabled: boolean) => Promise<void>;
   onOpenPluginDirectory: () => Promise<void>;
+  onRequestDeletePlugin: (pluginId: string) => void;
+  onCreatePluginWithAgent: (agentId: string) => void | Promise<void>;
 }
 
 const sections: Array<{ id: Section; icon: typeof UserRound; label: string }> = [
@@ -63,6 +66,7 @@ export function SettingsWorkbench(props: Props) {
   const [preferences, setPreferences] = useState<DesktopNotificationPreferences | null>(null);
   const [notificationError, setNotificationError] = useState("");
   const [pluginError, setPluginError] = useState("");
+  const [pluginAgentId, setPluginAgentId] = useState("");
 
   useEffect(() => {
     if (!props.open) return;
@@ -135,10 +139,11 @@ export function SettingsWorkbench(props: Props) {
 
     if (section === "plugins") return <div className="settings-workbench-content">
       <SectionHeading title={t("settingsPluginsTitle")} description={t("settingsPluginsDescription")} />
-      <div className="settings-actions"><button className="secondary-button" onClick={() => void props.onOpenPluginDirectory().catch((reason: unknown) => setPluginError(errorText(reason)))}><FolderOpen size={14} />{t("settingsOpenPluginFolder")}</button><code className="plugin-directory-hint">{t("settingsPluginFolderHint")}</code></div>
+      <div className="settings-actions plugin-settings-actions"><button className="secondary-button" onClick={() => void props.onOpenPluginDirectory().catch((reason: unknown) => setPluginError(errorText(reason)))}><FolderOpen size={14} />{t("settingsOpenPluginFolder")}</button><code className="plugin-directory-hint">{t("settingsPluginFolderHint")}</code></div>
+      <div className="settings-actions plugin-create-actions"><select aria-label={t("settingsPluginAgentLabel")} value={pluginAgentId} onChange={(event) => setPluginAgentId(event.target.value)}><option value="">{t("settingsPluginChooseAgent")}</option>{props.pluginAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select><button className="secondary-button" disabled={!pluginAgentId} onClick={() => { void props.onCreatePluginWithAgent(pluginAgentId); props.onClose(); }}><Sparkles size={14} />{t("settingsPluginAskAgent")}</button></div>
       <div className="settings-card-list plugin-settings-list">{props.pluginCatalog.plugins.length ? props.pluginCatalog.plugins.map((plugin) => <div className="settings-toggle-row plugin-settings-row" key={plugin.id}>
         <span><b>{plugin.name} <small className="plugin-version">v{plugin.version}</small></b><small>{plugin.description || plugin.id}</small>{plugin.mcpGroups?.map((group) => <small className="plugin-mcp-group" key={group.id}><b>MCP · {group.name}</b>{group.description ? ` — ${group.description}` : ""}<br />{group.toolIds.join(" · ")}</small>)}{plugin.error && <small className="plugin-error">{plugin.error}</small>}</span>
-        <label className="plugin-switch"><input type="checkbox" checked={plugin.enabled} disabled={plugin.status === "invalid"} onChange={(event) => void props.onSetPluginEnabled(plugin.id, event.target.checked).catch((reason: unknown) => setPluginError(errorText(reason)))} /><span /></label>
+        <div className="plugin-settings-controls"><label className="plugin-switch"><input type="checkbox" checked={plugin.enabled} disabled={plugin.status === "invalid"} onChange={(event) => void props.onSetPluginEnabled(plugin.id, event.target.checked).catch((reason: unknown) => setPluginError(errorText(reason)))} /><span /></label>{!plugin.builtIn && <button type="button" className="icon-button plugin-remove-button" title={t("settingsPluginDelete")} aria-label={`${t("settingsPluginDelete")}: ${plugin.name}`} onClick={() => props.onRequestDeletePlugin(plugin.id)}><Trash2 size={15} /></button>}</div>
       </div>) : <div className="settings-empty-state">{t("settingsNoPlugins")}</div>}</div>
       {pluginError && <div className="form-error">{pluginError}</div>}
     </div>;

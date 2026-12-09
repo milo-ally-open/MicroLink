@@ -1,4 +1,4 @@
-import { lstat, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
 import type { PluginCatalogSnapshot, PluginDescriptor, PluginManifest } from "../../../shared/contracts/plugins.ts";
@@ -76,6 +76,27 @@ export class PluginCatalogService {
     return this.snapshot;
   }
 
+  async removePlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || this.builtins.has(pluginId)) throw new Error("User plugin not found.");
+    const folder = this.pluginRoots.get(pluginId);
+    if (!folder || !this.manifests.has(pluginId) && !this.errors.has(pluginId)) throw new Error("User plugin not found.");
+    const info = await lstat(folder).catch(() => null);
+    if (!info?.isDirectory() || info.isSymbolicLink()) throw new Error("Plugin folder is not a regular directory.");
+    const [canonicalRoot, canonicalFolder] = await Promise.all([realpath(this.directory), realpath(folder)]);
+    if (path.dirname(canonicalFolder) !== canonicalRoot) throw new Error("Plugin folder is outside the user plugin directory.");
+
+    await this.runtime?.deactivate(pluginId);
+    await rm(canonicalFolder, { recursive: true, force: false });
+    delete this.settings.enabled[pluginId];
+    await this.persistSettings();
+    this.manifests.delete(pluginId);
+    this.pluginRoots.delete(pluginId);
+    this.errors.delete(pluginId);
+    this.runtimeErrors.delete(pluginId);
+    this.publish();
+    return this.snapshot;
+  }
+
   async dispose(): Promise<void> {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
@@ -106,9 +127,9 @@ export class PluginCatalogService {
     for (const folder of folders) {
       const pluginId = path.basename(folder);
       seen.add(pluginId);
+      this.pluginRoots.set(pluginId, folder);
       try {
         this.manifests.set(pluginId, await readPluginManifest(folder, pluginId));
-        this.pluginRoots.set(pluginId, folder);
         this.errors.delete(pluginId);
       } catch (error) {
         this.errors.set(pluginId, error instanceof Error ? error.message : String(error));

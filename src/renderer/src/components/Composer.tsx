@@ -21,6 +21,8 @@ interface Props {
   selectedAgents: AgentId[];
   availableAgents: AgentConfiguration[];
   busyAgents: AgentId[];
+  draftRequest?: { id: string; text: string; agentId: AgentId; skill?: AgentSkillDescriptor } | null;
+  onDraftConsumed?: (id: string) => void;
   onSend: (text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets: AgentId[], skills: AgentSkillSelections) => void;
   onCancel: () => void;
   onToast: (text: string) => void;
@@ -95,7 +97,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -123,6 +125,8 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
   const skillCatalogRequestId = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const skillPopoverRef = useRef<HTMLDivElement>(null);
+  const onDraftConsumedRef = useRef(onDraftConsumed);
+  onDraftConsumedRef.current = onDraftConsumed;
   const fileRef = useRef<HTMLInputElement>(null);
   const fileDragDepth = useRef(0);
   const options = useMemo(
@@ -159,6 +163,18 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     skillCatalogRequestId.current += 1;
     skillTriggerRange.current = null;
   }, [roomId]);
+
+  useEffect(() => {
+    if (!draftRequest) return;
+    setText(draftRequest.text);
+    setMentionTags(availableAgents.some((agent) => agent.id === draftRequest.agentId) ? [draftRequest.agentId] : []);
+    if (draftRequest.skill?.agentId === draftRequest.agentId) {
+      setSkillSelections({ [draftRequest.agentId]: [{ id: draftRequest.skill.id, contentHash: draftRequest.skill.contentHash }] });
+      setSelectedSkillDescriptors([draftRequest.skill]);
+    }
+    requestAnimationFrame(() => inputRef.current?.focus());
+    onDraftConsumedRef.current?.(draftRequest.id);
+  }, [draftRequest?.id, roomId]);
 
   useEffect(() => {
     setSkillCatalog([]);
