@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspaceMcpInputSchemaMap, workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
-import { DEFAULT_WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS, workspaceMcpToolsForSkillGroups } from "../../../shared/workspaceMcpTools.ts";
+import { DEFAULT_WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS, workspaceMcpToolsForSkillGroups } from "../../../../shared/workspaceMcpTools.ts";
 
 test("MCP Host and Core API adapters share one schema for every registered tool", () => {
   const apiSchemas = createWorkspaceMcpInputSchemaMap();
@@ -26,11 +26,11 @@ test("shared MCP schemas normalize inputs and reject malformed commands consiste
   assert.equal(update.success, false, "Plan todo edits must not accept execution status");
 });
 
-test("each MCP tool belongs to exactly one progressive-disclosure Skill group", async () => {
+test("each MCP tool belongs to exactly one Skill group while remaining discoverable", async () => {
   const grouped = WORKSPACE_MCP_TOOL_GROUPS.flatMap(({ toolIds }) => [...toolIds]);
   assert.equal(new Set(grouped).size, grouped.length);
   assert.deepEqual(new Set(grouped), new Set(WORKSPACE_MCP_TOOLS));
-  assert.deepEqual(WORKSPACE_MCP_TOOL_GROUPS.map(({ id }) => id), ["microlink-plan", "microlink-execute", "microlink-remote"]);
+  assert.deepEqual(WORKSPACE_MCP_TOOL_GROUPS.map(({ id }) => id), ["microlink-plan", "microlink-execute", "microlink-remote", "microlink-plugin"]);
 });
 
 test("Skill selection never hides enabled Workspace MCP tools from Agents", () => {
@@ -40,7 +40,8 @@ test("Skill selection never hides enabled Workspace MCP tools from Agents", () =
     ["microlink-plan"],
     ["microlink-execute"],
     ["microlink-remote"],
-    ["microlink-plan", "microlink-execute", "microlink-remote"]
+    ["microlink-plugin"],
+    ["microlink-plan", "microlink-execute", "microlink-remote", "microlink-plugin"]
   ];
 
   for (const selectedSkillGroups of selections) {

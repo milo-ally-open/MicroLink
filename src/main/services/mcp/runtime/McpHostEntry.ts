@@ -1,12 +1,13 @@
 import { createInterface } from "node:readline";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import type { AgentId } from "../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../../shared/contracts/application";
+import type { AgentId } from "../../../../shared/contracts/agent";
 import { McpApplicationApiClient } from "./McpApplicationApiClient";
-import { McpQuestionService } from "./McpQuestionService";
+import { McpQuestionService } from "../groups/plan/McpQuestionService";
 import { McpServerService } from "./McpServerService";
 import { McpWorkspaceService } from "./McpWorkspaceService";
-import type { AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
-import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
+import type { WorkspaceMcpContext } from "./McpWorkspaceService";
+import type { AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
+import type { PluginMcpToolDefinition } from "../../../../shared/contracts/plugins";
 
 interface ControlMessage {
   id: string;
@@ -36,7 +37,17 @@ const workspaceTools = new McpWorkspaceService((context) => api.workspaceTodos(c
 const communication = new McpServerService({
   listAgents: (roomId, sourceAgentId, registrationToken) => api.listAgents(registrationToken ?? "", roomId, sourceAgentId),
   sendMessage: (roomId, sourceAgentId, targetAgentId, message, registrationToken) => api.sendMessage(registrationToken ?? "", roomId, sourceAgentId, targetAgentId, message)
-}, questions, workspaceTools, (context, pluginId, toolId, input) => api.invokePluginTool(context.registrationToken ?? "", pluginId, toolId, input));
+}, questions, workspaceTools, (context, pluginId, toolId, input) => api.invokePluginTool(context.registrationToken ?? "", pluginId, toolId, input), (context: WorkspaceMcpContext) => {
+  const token = context.registrationToken ?? "";
+  return {
+    list: () => api.invokePluginCatalogTool(token, "microlink_plugin_list", {}),
+    get: (pluginId) => api.invokePluginCatalogTool(token, "microlink_plugin_get", { plugin_id: pluginId }),
+    create: (input) => api.invokePluginCatalogTool(token, "microlink_plugin_create", { plugin_id: input.id, name: input.name, description: input.description }),
+    update: (input) => api.invokePluginCatalogTool(token, "microlink_plugin_update", { plugin_id: input.id, name: input.name, description: input.description }),
+    setEnabled: (pluginId, enabled) => api.invokePluginCatalogTool(token, "microlink_plugin_set_enabled", { plugin_id: pluginId, enabled }),
+    remove: (pluginId) => api.invokePluginCatalogTool(token, "microlink_plugin_remove", { plugin_id: pluginId })
+  };
+});
 
 const endpoint = await communication.start();
 writeMessage({ type: "ready", protocolVersion: 1, endpoint });

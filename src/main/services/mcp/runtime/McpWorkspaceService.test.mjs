@@ -5,14 +5,14 @@ import path from "node:path";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
-import { SqliteDatabase } from "../../infrastructure/SqliteDatabase.ts";
-import { ApplicationEventBus } from "../../../core/application/events/ApplicationEventBus.ts";
-import { WorkspaceTodoApplicationService } from "../../../core/application/workspace/WorkspaceTodoApplicationService.ts";
-import { SqliteWorkspaceTodoRepository } from "../../infrastructure/SqliteWorkspaceTodoRepository.ts";
-import { applyWorkspaceMcpOperation } from "../../../renderer/src/model.ts";
-import { McpCommunicationService } from "./McpCommunicationService.ts";
-import { McpQuestionService } from "./McpQuestionService.ts";
-import { UserQuestionApplicationService } from "../../../core/application/communication/UserQuestionApplicationService.ts";
+import { SqliteDatabase } from "../../../infrastructure/SqliteDatabase.ts";
+import { ApplicationEventBus } from "../../../../core/application/events/ApplicationEventBus.ts";
+import { WorkspaceTodoApplicationService } from "../../../../core/application/workspace/WorkspaceTodoApplicationService.ts";
+import { SqliteWorkspaceTodoRepository } from "../../../infrastructure/SqliteWorkspaceTodoRepository.ts";
+import { applyWorkspaceMcpOperation } from "../../../../renderer/src/model.ts";
+import { McpCommunicationService } from "../groups/plan/McpCommunicationService.ts";
+import { McpQuestionService } from "../groups/plan/McpQuestionService.ts";
+import { UserQuestionApplicationService } from "../../../../core/application/communication/UserQuestionApplicationService.ts";
 import { McpWorkspaceService, WORKSPACE_MCP_TOOLS } from "./McpWorkspaceService.ts";
 
 async function fixture() {
@@ -183,7 +183,7 @@ test("all workspace MCP tools share one registration while user questions keep t
   assert.ok(listed.tools.some((tool) => tool.name === "workspace_todo_create"));
   assert.ok(listed.tools.some((tool) => tool.name === "send_message"));
   assert.ok(listed.tools.some((tool) => tool.name === "ask_user_question"));
-  assert.deepEqual(new Set(listed.tools.map((tool) => tool.name)), new Set(WORKSPACE_MCP_TOOLS));
+  assert.deepEqual(new Set(listed.tools.map((tool) => tool.name)), new Set(WORKSPACE_MCP_TOOLS.filter((toolId) => !toolId.startsWith("microlink_plugin_"))));
   const agents = await client.callTool({ name: "list_agents", arguments: {} });
   assert.equal(toolData(agents)[0].id, "deepseek");
   const sent = await client.callTool({ name: "send_message", arguments: { target_agent_id: "deepseek", message: "Please review" } });

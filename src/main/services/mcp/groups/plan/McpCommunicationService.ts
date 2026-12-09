@@ -1,11 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { AgentId } from "../../../shared/contracts/agent";
-import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { McpAgentHandlers } from "./types";
-import type { McpWorkspaceService, WorkspaceMcpContext } from "./McpWorkspaceService.ts";
-import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
-import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
-import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
+import type { AgentId } from "../../../../../shared/contracts/agent";
+import { formatAgentPrompt, getAgentPromptMessages } from "../../../../../shared/agentPromptI18n.ts";
+import type { McpAgentHandlers } from "../../runtime/types";
+import type { McpWorkspaceService, WorkspaceMcpContext } from "../../runtime/McpWorkspaceService.ts";
+import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../../../shared/workspaceMcpTools.ts";
+import { workspaceMcpInputSchemas } from "../../runtime/McpToolSchemas.ts";
+import type { RegisteredMcpTool } from "../../runtime/RegisteredMcpTool.ts";
 
 /** Tools exposed by MicroLink's own MCP server. */
 export const DEFAULT_MCP_TOOLS = DEFAULT_WORKSPACE_MCP_TOOLS;

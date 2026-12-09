@@ -1,11 +1,16 @@
 ---
 name: MicroLink Plugin
 description: Build, extend, and maintain hot-reloaded MicroLink Node.js package plugins with panels, Skills, MCP tools, services, and events.
+microlink-mcp-group: microlink-plugin
 ---
 
 # MicroLink Plugin
 
 Use this Skill when the user asks to create, modify, debug, or remove a MicroLink plugin. A plugin is an ordinary Node.js package with MicroLink metadata in `package.json`. It may contribute a human-facing right-side panel, Agent Skills, MCP tools, services, and events. MicroLink discovers plugins in the global user plugin directory and reloads a changed package while the app is running.
+
+Read the [MicroLink Plugin MCP tool guide](./mcp-tools.md) for the catalog and lifecycle tool schemas.
+
+Use the matching MicroLink Plugin MCP group to inspect and manage the installed plugin catalog. Create packages disabled, edit their files with the available file tools, review the package before enabling it, and use the MCP lifecycle tools to enable, disable, update descriptive metadata, or remove packages. The MCP tools do not replace this Skill's package-authoring guidance.
 
 ## Runtime and lifecycle model
 

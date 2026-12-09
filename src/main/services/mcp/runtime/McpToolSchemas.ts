@@ -45,7 +45,13 @@ export const workspaceMcpInputSchemas = {
     connection_id: remoteConnectionIdSchema,
     cwd: remotePathSchema,
     command: z.string().trim().min(1).max(12_000)
-  })
+  }),
+  microlink_plugin_list: z.object({}),
+  microlink_plugin_get: z.object({ plugin_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/) }),
+  microlink_plugin_create: z.object({ plugin_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), name: z.string().trim().min(1).max(80), description: z.string().trim().max(400) }),
+  microlink_plugin_update: z.object({ plugin_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), name: z.string().trim().min(1).max(80).optional(), description: z.string().trim().max(400).optional() }).refine((value) => value.name !== undefined || value.description !== undefined, "Provide a name or description to update."),
+  microlink_plugin_set_enabled: z.object({ plugin_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/), enabled: z.boolean() }),
+  microlink_plugin_remove: z.object({ plugin_id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/) })
 } as const;
 
 /** Complete schema map used at the authenticated Core API boundary. */
@@ -66,6 +72,12 @@ export function createWorkspaceMcpInputSchemaMap(todoUpdateMessage?: string) {
     workspace_remote_list_directory: workspaceMcpInputSchemas.workspace_remote_list_directory,
     workspace_remote_read_file: workspaceMcpInputSchemas.workspace_remote_read_file,
     workspace_remote_write_file: workspaceMcpInputSchemas.workspace_remote_write_file,
-    workspace_remote_exec: workspaceMcpInputSchemas.workspace_remote_exec
+    workspace_remote_exec: workspaceMcpInputSchemas.workspace_remote_exec,
+    microlink_plugin_list: workspaceMcpInputSchemas.microlink_plugin_list,
+    microlink_plugin_get: workspaceMcpInputSchemas.microlink_plugin_get,
+    microlink_plugin_create: workspaceMcpInputSchemas.microlink_plugin_create,
+    microlink_plugin_update: workspaceMcpInputSchemas.microlink_plugin_update,
+    microlink_plugin_set_enabled: workspaceMcpInputSchemas.microlink_plugin_set_enabled,
+    microlink_plugin_remove: workspaceMcpInputSchemas.microlink_plugin_remove
   };
 }

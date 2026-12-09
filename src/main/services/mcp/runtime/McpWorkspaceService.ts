@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { CoreEvent } from "../../../shared/contracts/events";
-import type { AgentId } from "../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import { WORKSPACE_MCP_TOOLS } from "../../../shared/workspaceMcpTools.ts";
-import { formatAgentPrompt, getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
+import type { CoreEvent } from "../../../../shared/contracts/events";
+import type { AgentId } from "../../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../../shared/contracts/application";
+import { WORKSPACE_MCP_TOOLS } from "../../../../shared/workspaceMcpTools.ts";
+import { formatAgentPrompt, getAgentPromptMessages } from "../../../../shared/agentPromptI18n.ts";
+import type { WorkspaceTodoToolPort } from "../../../../core/application/ports/WorkspaceTodoToolPort";
 import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
 
@@ -65,7 +65,7 @@ export class McpWorkspaceService {
     }
   }
 
-  registerTools(server: McpServer, context: WorkspaceMcpContext, _enabledTools: readonly string[]): Map<string, RegisteredMcpTool> {
+  registerTools(server: McpServer, context: WorkspaceMcpContext, _enabledTools: readonly string[], toolIds: readonly string[] = WORKSPACE_MCP_TOOLS.filter((id) => !id.startsWith("microlink_plugin_"))): Map<string, RegisteredMcpTool> {
     const todos = typeof this.todos === "function" ? this.todos(context) : this.todos;
     const prompts = getAgentPromptMessages(context.language).tools;
     const tools = new Map<string, RegisteredMcpTool>();
@@ -76,6 +76,7 @@ export class McpWorkspaceService {
       action: (input: any) => Promise<T> | T,
       summarize: (result: T) => string
     ) => {
+      if (!toolIds.includes(toolId)) return;
       tools.set(toolId, server.registerTool(toolId, { description, inputSchema }, async (input) => {
         try {
           const result = await this.run(context, toolId, input, () => action(input), summarize);

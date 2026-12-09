@@ -3,15 +3,19 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import type { AgentId } from "../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import { McpCommunicationService, DEFAULT_MCP_TOOLS } from "./McpCommunicationService";
+import type { AgentId } from "../../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../../shared/contracts/application";
+import { McpCommunicationService, DEFAULT_MCP_TOOLS } from "../groups/plan/McpCommunicationService";
 import { McpWorkspaceService, WORKSPACE_MCP_SERVER_ID, type WorkspaceMcpContext } from "./McpWorkspaceService";
-import type { McpQuestionService } from "./McpQuestionService";
+import type { McpQuestionService } from "../groups/plan/McpQuestionService";
+import { McpPlanService } from "../groups/plan/McpPlanService.ts";
+import { McpExecuteService } from "../groups/execute/McpExecuteService.ts";
+import { McpRemoteService } from "../groups/remote/McpRemoteService.ts";
 import type { McpAgentHandlers } from "./types";
-import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
 import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
-import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
+import type { PluginMcpToolDefinition } from "../../../../shared/contracts/plugins";
+import { McpPluginService, type PluginCatalogMcpPort } from "../groups/plugin/McpPluginService.ts";
 
 interface Registration {
   server: McpServer;
@@ -24,7 +28,7 @@ interface Registration {
   context: WorkspaceMcpContext;
 }
 
-export type { AgentToolServerRegistration as McpAgentRegistration } from "../../../core/application/ports/AgentToolServerPort";
+export type { AgentToolServerRegistration as McpAgentRegistration } from "../../../../core/application/ports/AgentToolServerPort";
 
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 
@@ -38,14 +42,17 @@ export class McpServerService implements AgentToolServerPort {
   private port: number | null = null;
   private readonly registrations = new Map<string, Registration>();
   private readonly communication: McpCommunicationService;
+  private readonly pluginCatalog: (context: WorkspaceMcpContext) => PluginCatalogMcpPort;
 
   constructor(
     handlers: McpAgentHandlers,
     private readonly questions: McpQuestionService,
     private readonly workspaceTools: McpWorkspaceService,
-    private readonly invokePluginTool: (context: WorkspaceMcpContext, pluginId: string, toolId: string, input: unknown) => Promise<unknown> = async () => { throw new Error("Plugin MCP runtime is unavailable."); }
+    private readonly invokePluginTool: (context: WorkspaceMcpContext, pluginId: string, toolId: string, input: unknown) => Promise<unknown> = async () => { throw new Error("Plugin MCP runtime is unavailable."); },
+    pluginCatalog: (context: WorkspaceMcpContext) => PluginCatalogMcpPort = () => ({ list: () => { throw new Error("Plugin catalog is unavailable."); }, get: () => { throw new Error("Plugin catalog is unavailable."); }, create: () => { throw new Error("Plugin catalog is unavailable."); }, update: () => { throw new Error("Plugin catalog is unavailable."); }, setEnabled: () => { throw new Error("Plugin catalog is unavailable."); }, remove: () => { throw new Error("Plugin catalog is unavailable."); } })
   ) {
     this.communication = new McpCommunicationService(handlers);
+    this.pluginCatalog = pluginCatalog;
   }
 
   getStatus(): { running: boolean; endpoint: string | null; registrations: Array<{ roomId: string; agentId: AgentId }> } {
@@ -75,8 +82,11 @@ export class McpServerService implements AgentToolServerPort {
     const tools = new Map<string, RegisteredMcpTool>();
     const registeredPluginTools = new Map<string, { definition: PluginMcpToolDefinition; registered: RegisteredMcpTool }>();
     for (const [id, handle] of this.communication.registerTools(server, context, enabledTools, this.workspaceTools)) tools.set(id, handle);
-    for (const [id, handle] of this.workspaceTools.registerTools(server, context, enabledTools)) tools.set(id, handle);
+    for (const [id, handle] of new McpPlanService(this.workspaceTools).registerTools(server, context)) tools.set(id, handle);
+    for (const [id, handle] of new McpExecuteService(this.workspaceTools).registerTools(server, context)) tools.set(id, handle);
+    for (const [id, handle] of new McpRemoteService(this.workspaceTools).registerTools(server, context)) tools.set(id, handle);
     tools.set("ask_user_question", this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"), language, token));
+    for (const [id, handle] of new McpPluginService(this.pluginCatalog(context)).registerTools(server)) tools.set(id, handle);
     const pluginWireNames = new Set<string>();
     for (const pluginTool of pluginTools) {
       const wireName = pluginMcpWireName(pluginTool.pluginId, pluginTool.id);

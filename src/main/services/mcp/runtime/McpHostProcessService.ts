@@ -2,12 +2,12 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import type { AgentId } from "../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import type { NodeRuntime } from "../../utils/nodeRuntime";
+import type { AgentId } from "../../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../../shared/contracts/application";
+import type { NodeRuntime } from "../../../utils/nodeRuntime";
 import type { McpApplicationApiService, McpApplicationRegistration } from "./McpApplicationApiService";
-import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
-import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
+import type { PluginMcpToolDefinition } from "../../../../shared/contracts/plugins";
 
 interface ControlResponse { type: "response"; id: string; result?: any; error?: string }
 interface PendingRequest { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }

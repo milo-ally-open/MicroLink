@@ -12,7 +12,7 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve("src/main/index.ts"),
-          mcpHost: resolve("src/main/services/mcp/McpHostEntry.ts"),
+          mcpHost: resolve("src/main/services/mcp/runtime/McpHostEntry.ts"),
           pluginHost: resolve("src/main/services/plugins/PluginHostEntry.ts")
         },
         output: {

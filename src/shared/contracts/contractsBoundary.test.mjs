@@ -93,7 +93,7 @@ test("permission request lifecycle is a Core application service behind a shared
 });
 
 test("MCP HTTP adapter delegates execution to Core and owns only transport authentication and parsing", async () => {
-  const api = await readFile(path.join(root, "src/main/services/mcp/McpApplicationApiService.ts"), "utf8");
+  const api = await readFile(path.join(root, "src/main/services/mcp/runtime/McpApplicationApiService.ts"), "utf8");
   const useCase = await readFile(path.join(root, "src/core/application/mcp/McpToolApplicationService.ts"), "utf8");
   assert.match(api, /getCore\(\)\.invokeMcpTool/);
   assert.match(api, /timingSafeEqual/);

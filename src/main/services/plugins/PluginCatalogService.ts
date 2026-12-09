@@ -75,6 +75,61 @@ export class PluginCatalogService {
     return this.snapshot;
   }
 
+  async createPlugin(input: { id: string; name: string; description: string }): Promise<PluginCatalogSnapshot> {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(input.id)) throw new Error("Plugin ID must use lowercase letters, numbers, and hyphens.");
+    if (input.name.trim().length < 1 || input.name.trim().length > 80 || input.description.length > 400) throw new Error("Plugin name or description is outside the allowed length.");
+    if (this.manifests.has(input.id) || this.errors.has(input.id)) throw new Error("Plugin ID is already installed.");
+    const destination = path.join(this.directory, input.id);
+    await mkdir(destination, { recursive: false });
+    try {
+      const packageJson = {
+        name: `@microlink/${input.id}`,
+        version: "0.1.0",
+        type: "module",
+        main: "index.mjs",
+        microlink: { apiVersion: 1, id: input.id, name: input.name.trim(), description: input.description.trim(), icon: "puzzle", panels: [] }
+      };
+      await writeFile(path.join(destination, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "index.mjs"), "export function activate() {\n  // Register plugin panels, tools, services, and events here.\n}\n", { encoding: "utf8", flag: "wx" });
+      this.settings.enabled[input.id] = false;
+      await this.persistSettings();
+      this.dirtyPluginIds.add(input.id);
+      await this.refresh();
+      return this.snapshot;
+    } catch (error) {
+      await rm(destination, { recursive: true, force: true });
+      throw error;
+    }
+  }
+
+  async updatePlugin(input: { id: string; name?: string; description?: string }): Promise<PluginCatalogSnapshot> {
+    const folder = this.pluginRoots.get(input.id);
+    if (!folder || !this.manifests.has(input.id)) throw new Error("User plugin not found.");
+    const canonicalRoot = await realpath(this.directory);
+    const canonicalFolder = await realpath(folder);
+    if (path.dirname(canonicalFolder) !== canonicalRoot) throw new Error("Plugin folder is outside the user plugin directory.");
+    const packagePath = path.join(canonicalFolder, "package.json");
+    const packageInfo = await lstat(packagePath);
+    if (!packageInfo.isFile() || packageInfo.isSymbolicLink() || await realpath(path.dirname(packagePath)) !== canonicalFolder) throw new Error("Plugin package manifest must remain a regular file inside its package directory.");
+    const packageValue: unknown = JSON.parse(await readFile(packagePath, "utf8"));
+    if (!packageValue || typeof packageValue !== "object" || !("microlink" in packageValue) || !packageValue.microlink || typeof packageValue.microlink !== "object") throw new Error("Plugin package manifest is invalid.");
+    const manifest = packageValue.microlink as Record<string, unknown>;
+    if (input.name !== undefined) manifest.name = input.name.trim();
+    if (input.description !== undefined) manifest.description = input.description.trim();
+    const tempPath = `${packagePath}.${process.pid}.tmp`;
+    await writeFile(tempPath, `${JSON.stringify(packageValue, null, 2)}\n`, "utf8");
+    await rename(tempPath, packagePath);
+    this.dirtyPluginIds.add(input.id);
+    await this.refresh();
+    return this.snapshot;
+  }
+
+  async getPlugin(pluginId: string): Promise<PluginDescriptor> {
+    const descriptor = this.snapshot.plugins.find((plugin) => plugin.id === pluginId);
+    if (!descriptor) throw new Error("Plugin not found.");
+    return descriptor;
+  }
+
   async removePlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId)) throw new Error("Plugin not found.");
     const folder = this.pluginRoots.get(pluginId);

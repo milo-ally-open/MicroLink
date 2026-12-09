@@ -6,16 +6,16 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { SqliteDatabase } from "../../infrastructure/SqliteDatabase.ts";
-import { ApplicationEventBus } from "../../../core/application/events/ApplicationEventBus.ts";
-import { WorkspaceTodoApplicationService } from "../../../core/application/workspace/WorkspaceTodoApplicationService.ts";
-import { McpToolApplicationService } from "../../../core/application/mcp/McpToolApplicationService.ts";
-import { PermissionApplicationService } from "../../../core/application/permissions/PermissionApplicationService.ts";
-import { SqliteWorkspaceTodoRepository } from "../../infrastructure/SqliteWorkspaceTodoRepository.ts";
+import { SqliteDatabase } from "../../../infrastructure/SqliteDatabase.ts";
+import { ApplicationEventBus } from "../../../../core/application/events/ApplicationEventBus.ts";
+import { WorkspaceTodoApplicationService } from "../../../../core/application/workspace/WorkspaceTodoApplicationService.ts";
+import { McpToolApplicationService } from "../../../../core/application/mcp/McpToolApplicationService.ts";
+import { PermissionApplicationService } from "../../../../core/application/permissions/PermissionApplicationService.ts";
+import { SqliteWorkspaceTodoRepository } from "../../../infrastructure/SqliteWorkspaceTodoRepository.ts";
 import { McpApplicationApiService } from "./McpApplicationApiService.ts";
 import { McpHostProcessService } from "./McpHostProcessService.ts";
 
-const hostEntry = fileURLToPath(new URL("../../../../dist/main/mcpHost.mjs", import.meta.url));
+const hostEntry = fileURLToPath(new URL("../../../../../dist/main/mcpHost.mjs", import.meta.url));
 
 test("disposing during MCP Host startup prevents a child process from being spawned", async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-mcp-start-race-"));
@@ -61,7 +61,7 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   });
   const core = { invokeMcpTool: (...args) => mcpTools.invoke(...args) };
   let pluginTools = [];
-  const api = new McpApplicationApiService(() => core, undefined, async (pluginId, toolId, input) => ({ pluginId, toolId, received: input }));
+  const api = new McpApplicationApiService(() => core, undefined, async (pluginId, toolId, input) => ({ pluginId, toolId, received: input }), async (toolId, input) => ({ managedBy: "catalog", toolId, received: input }));
   const host = new McpHostProcessService({
     nodeRuntime: { path: process.execPath, version: process.version },
     entryPath: hostEntry,
@@ -95,7 +95,7 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   });
   assert.equal(unauthenticated.status, 401);
 
-  const registered = await host.registerAgent("room-one", "workspace-one", "codex", ["workspace_todo_create", "workspace_todo_list"], "en");
+  const registered = await host.registerAgent("room-one", "workspace-one", "codex", ["workspace_todo_create", "workspace_todo_list", "microlink_plugin_list"], "en");
   registrations.push(registered);
   assert.equal(host.getStatus().running, true);
   assert.equal(registered.mcpServers.length, 1);
@@ -106,12 +106,13 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   clients.push(client);
   await client.connect(new StreamableHTTPClientTransport(new URL(registered.mcpServers[0].url), { requestInit: { headers: { Authorization: authorization } } }));
   const tools = await client.listTools();
-  assert.deepEqual(new Set(tools.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list"]));
+  assert.deepEqual(new Set(tools.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list", "microlink_plugin_list"]));
 
   const created = JSON.parse((await client.callTool({ name: "workspace_todo_create", arguments: { title: "Review the architecture" } })).content[0].text);
   assert.equal(created.todo.workspaceId, "workspace-one");
   const listed = JSON.parse((await client.callTool({ name: "workspace_todo_list", arguments: {} })).content[0].text);
   assert.deepEqual(listed.todos.map(({ id }) => id), [created.todo.id]);
+  assert.deepEqual(JSON.parse((await client.callTool({ name: "microlink_plugin_list", arguments: {} })).content[0].text), { managedBy: "catalog", toolId: "microlink_plugin_list", received: {} });
   await registered.updateTools(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]);
   const executeTools = await client.listTools();
   assert.deepEqual(new Set(executeTools.tools.map(({ name }) => name)), new Set(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]));

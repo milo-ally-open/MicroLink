@@ -1,6 +1,6 @@
-import type { WorkspaceTodo } from "../../../shared/contracts/workspace";
-import type { WorkspaceTodoToolPort } from "../../../core/application/ports/WorkspaceTodoToolPort";
-import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
+import type { WorkspaceTodo } from "../../../../shared/contracts/workspace";
+import type { WorkspaceTodoToolPort } from "../../../../core/application/ports/WorkspaceTodoToolPort";
+import type { AgentChatMember } from "../../../../core/application/ports/AgentChatMember";
 
 interface ApiSuccess<T> { ok: true; result: T }
 interface ApiFailure { ok: false; error?: { code?: string; message?: string } }
@@ -36,6 +36,10 @@ export class McpApplicationApiClient {
 
   async invokePluginTool(registrationToken: string, pluginId: string, toolId: string, input: unknown): Promise<unknown> {
     return this.invoke(registrationToken, `plugin_${pluginId.replaceAll("-", "_")}__${toolId.replaceAll("-", "_")}`, input);
+  }
+
+  async invokePluginCatalogTool(registrationToken: string, toolId: string, input: unknown): Promise<unknown> {
+    return this.invoke(registrationToken, toolId, input);
   }
 
   async sendMessage(registrationToken: string, roomId: string, agentId: string, targetAgentId: string, message: string): Promise<{ messageId: string }> {

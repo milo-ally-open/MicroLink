@@ -31,9 +31,8 @@ import { SqliteRemoteConnectionRepository } from "./infrastructure/SqliteRemoteC
 import { RemoteWorkspaceService } from "./infrastructure/RemoteWorkspaceService";
 import { JsonlMcpAuditLog } from "./infrastructure/JsonlMcpAuditLog";
 import { findNodeRuntime } from "./utils/nodeRuntime";
-import { McpApplicationApiService } from "./services/mcp/McpApplicationApiService";
-import { McpHostProcessService } from "./services/mcp/McpHostProcessService";
-import { McpQuestionService } from "./services/mcp/McpQuestionService";
+import { McpApplicationApiService } from "./services/mcp/runtime/McpApplicationApiService";
+import { McpHostProcessService } from "./services/mcp/runtime/McpHostProcessService";
 import { UserQuestionApplicationService } from "../core/application/communication/UserQuestionApplicationService";
 import { PermissionApplicationService } from "../core/application/permissions/PermissionApplicationService";
 import { McpToolApplicationService } from "../core/application/mcp/McpToolApplicationService";
@@ -656,7 +655,19 @@ app.whenReady().then(async () => {
   const applicationApi = new McpApplicationApiService(() => {
     if (!core) throw new Error("MicroLink Core is not ready.");
     return core;
-  }, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")), (pluginId, toolId, input) => pluginRuntime.invokeTool(pluginId, toolId, input));
+  }, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")), (pluginId, toolId, input) => pluginRuntime.invokeTool(pluginId, toolId, input), async (toolId, input) => {
+    if (!pluginCatalog) throw new Error("Plugin catalog is unavailable.");
+    const pluginId = input.plugin_id as string;
+    switch (toolId) {
+      case "microlink_plugin_list": return pluginCatalog.getSnapshot();
+      case "microlink_plugin_get": return pluginCatalog.getPlugin(pluginId);
+      case "microlink_plugin_create": return pluginCatalog.createPlugin({ id: pluginId, name: input.name as string, description: input.description as string });
+      case "microlink_plugin_update": return pluginCatalog.updatePlugin({ id: pluginId, name: input.name as string | undefined, description: input.description as string | undefined });
+      case "microlink_plugin_set_enabled": return pluginCatalog.setEnabled(pluginId, input.enabled as boolean);
+      case "microlink_plugin_remove": return pluginCatalog.removePlugin(pluginId);
+      default: throw new Error(`Unknown plugin catalog tool '${toolId}'.`);
+    }
+  });
   const communication = new McpHostProcessService({
     nodeRuntime: runtime,
     entryPath: path.join(adapterRoot, "dist", "main", "mcpHost.mjs"),

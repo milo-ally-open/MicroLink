@@ -54,13 +54,20 @@ const WORKSPACE_MCP_TOOL_LABELS: Record<WorkspaceMcpToolId, string> = {
   workspace_remote_list_directory: "workspaceMcpToolRemoteList",
   workspace_remote_read_file: "workspaceMcpToolRemoteRead",
   workspace_remote_write_file: "workspaceMcpToolRemoteWrite",
-  workspace_remote_exec: "workspaceMcpToolRemoteExec"
+  workspace_remote_exec: "workspaceMcpToolRemoteExec",
+  microlink_plugin_list: "workspaceMcpToolPluginList",
+  microlink_plugin_get: "workspaceMcpToolPluginGet",
+  microlink_plugin_create: "workspaceMcpToolPluginCreate",
+  microlink_plugin_update: "workspaceMcpToolPluginUpdate",
+  microlink_plugin_set_enabled: "workspaceMcpToolPluginEnable",
+  microlink_plugin_remove: "workspaceMcpToolPluginRemove"
 };
 
 const WORKSPACE_MCP_GROUP_LABELS: Record<string, string> = {
   "microlink-plan": "workspaceMcpGroupPlan",
   "microlink-execute": "workspaceMcpGroupExecute",
-  "microlink-remote": "workspaceMcpGroupRemoteControl"
+  "microlink-remote": "workspaceMcpGroupRemoteControl",
+  "microlink-plugin": "workspaceMcpGroupPlugin"
 } as const;
 
 interface PendingAttachment extends AttachmentReference {

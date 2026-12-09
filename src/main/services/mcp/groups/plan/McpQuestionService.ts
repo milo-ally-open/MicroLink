@@ -1,10 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { AgentId } from "../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import { getAgentPromptMessages } from "../../../shared/agentPromptI18n.ts";
-import type { UserQuestionRequest } from "../../../core/application/ports/UserQuestionPort";
-import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
-import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
+import type { AgentId } from "../../../../../shared/contracts/agent";
+import type { AppLanguage } from "../../../../../shared/contracts/application";
+import { getAgentPromptMessages } from "../../../../../shared/agentPromptI18n.ts";
+import type { UserQuestionRequest } from "../../../../../core/application/ports/UserQuestionPort";
+import { workspaceMcpInputSchemas } from "../../runtime/McpToolSchemas.ts";
+import type { RegisteredMcpTool } from "../../runtime/RegisteredMcpTool.ts";
 
 export type QuestionToolHandler = (input: UserQuestionRequest, registrationToken: string) => Promise<string | null>;
 

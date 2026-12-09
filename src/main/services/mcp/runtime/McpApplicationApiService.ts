@@ -1,13 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { CorePort } from "../../../core/application/ports/CorePort";
-import type { McpToolRegistration } from "../../../core/application/mcp/McpToolApplicationService";
-import { McpToolApplicationError } from "../../../core/application/mcp/McpToolApplicationService.ts";
-import { WORKSPACE_MCP_TOOLS, type WorkspaceMcpToolId } from "../../../shared/workspaceMcpTools.ts";
-import type { McpAuditPort } from "../../../core/application/ports/McpAuditPort";
+import type { CorePort } from "../../../../core/application/ports/CorePort";
+import type { McpToolRegistration } from "../../../../core/application/mcp/McpToolApplicationService";
+import { McpToolApplicationError } from "../../../../core/application/mcp/McpToolApplicationService.ts";
+import { WORKSPACE_MCP_TOOLS, type WorkspaceMcpToolId } from "../../../../shared/workspaceMcpTools.ts";
+import type { McpAuditPort } from "../../../../core/application/ports/McpAuditPort";
 import { createWorkspaceMcpInputSchemaMap } from "./McpToolSchemas.ts";
-import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
+import type { PluginMcpToolDefinition } from "../../../../shared/contracts/plugins";
+import { MICROLINK_MCP_TOOL_GROUPS } from "../../../../shared/mcpToolGroups.ts";
 
 export type McpApplicationRegistration = McpToolRegistration;
 type ApiRegistration = McpApplicationRegistration & { pluginTools: PluginMcpToolDefinition[] };
@@ -35,11 +36,13 @@ export class McpApplicationApiService {
   private readonly getCore: () => CorePort;
   private readonly audit: McpAuditPort;
   private readonly invokePlugin: (pluginId: string, toolId: string, input: unknown) => Promise<unknown>;
+  private readonly invokePluginCatalog: (toolId: string, input: Record<string, unknown>) => Promise<unknown>;
 
-  constructor(getCore: () => CorePort, audit?: McpAuditPort, invokePlugin?: (pluginId: string, toolId: string, input: unknown) => Promise<unknown>) {
+  constructor(getCore: () => CorePort, audit?: McpAuditPort, invokePlugin?: (pluginId: string, toolId: string, input: unknown) => Promise<unknown>, invokePluginCatalog?: (toolId: string, input: Record<string, unknown>) => Promise<unknown>) {
     this.getCore = getCore;
     this.audit = audit ?? { write: async () => undefined };
     this.invokePlugin = invokePlugin ?? (async () => { throw new Error("Plugin MCP runtime is unavailable."); });
+    this.invokePluginCatalog = invokePluginCatalog ?? (async () => { throw new Error("Plugin catalog is unavailable."); });
     this.server = createServer((request, response) => { void this.handleRequest(request, response); });
     this.server.requestTimeout = 0;
     this.server.headersTimeout = 30_000;
@@ -136,6 +139,17 @@ export class McpApplicationApiService {
       if (pluginTool) {
         if (!context.enabledTools.includes(body.toolId)) throw new ApiError("TOOL_DISABLED", "Plugin MCP tool is not enabled for this Agent session.");
         const result = await this.invokePlugin(pluginTool.pluginId, pluginTool.id, body.input ?? {});
+        auditOutcome = "succeeded";
+        sendJson(response, 200, { ok: true, result });
+        return;
+      }
+      const pluginManagementTools = MICROLINK_MCP_TOOL_GROUPS.find((group) => group.id === "microlink-plugin")!.tools;
+      if ((pluginManagementTools as readonly string[]).includes(body.toolId)) {
+        if (!context.enabledTools.includes(body.toolId)) throw new ApiError("TOOL_DISABLED", "Plugin management MCP tool is not enabled for this Agent session.");
+        const schema = toolSchemas[body.toolId as keyof typeof toolSchemas];
+        const parsed = schema.safeParse(body.input ?? {});
+        if (!parsed.success) throw new ApiError("INVALID_INPUT", parsed.error.issues[0]?.message ?? "Invalid plugin management input.");
+        const result = await this.invokePluginCatalog(body.toolId, parsed.data as Record<string, unknown>);
         auditOutcome = "succeeded";
         sendJson(response, 200, { ok: true, result });
         return;

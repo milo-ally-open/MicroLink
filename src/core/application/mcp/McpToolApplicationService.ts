@@ -122,6 +122,13 @@ export class McpToolApplicationService {
         });
         return { text: answer ?? prompts.questionSkipped };
       }
+      case "microlink_plugin_list":
+      case "microlink_plugin_get":
+      case "microlink_plugin_create":
+      case "microlink_plugin_update":
+      case "microlink_plugin_set_enabled":
+      case "microlink_plugin_remove":
+        throw new McpToolApplicationError("INVALID_MCP_ROUTE", "Plugin catalog tools must be handled by the plugin management group.");
     }
   }
 

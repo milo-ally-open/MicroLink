@@ -107,6 +107,25 @@ test("removing a plugin package stops its process and withdraws its tools", asyn
   assert.deepEqual(runtime.listTools(), []);
 });
 
+test("plugin catalog MCP creation starts disabled and supports metadata updates", async (t) => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-mcp-crud-"));
+  const bundled = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-mcp-bundled-"));
+  t.after(async () => { await rm(userData, { recursive: true, force: true }); await rm(bundled, { recursive: true, force: true }); });
+  const catalog = new PluginCatalogService(userData, bundled);
+  t.after(() => catalog.dispose());
+  await catalog.initialize();
+
+  const created = await catalog.createPlugin({ id: "agent-notes", name: "Agent Notes", description: "A note panel." });
+  const plugin = created.plugins.find(({ id }) => id === "agent-notes");
+  assert.equal(plugin?.enabled, false, "new plugin code must not execute before explicit activation");
+  assert.equal(plugin?.status, "stopped");
+  assert.equal(await readFile(path.join(userData, "plugins", "agent-notes", "index.mjs"), "utf8").then((source) => source.includes("activate")), true);
+  const updated = await catalog.updatePlugin({ id: "agent-notes", description: "A refreshed note panel." });
+  assert.equal(updated.plugins.find(({ id }) => id === "agent-notes")?.description, "A refreshed note panel.");
+  assert.equal((await catalog.getPlugin("agent-notes")).name, "Agent Notes");
+  await assert.rejects(catalog.createPlugin({ id: "agent-notes", name: "Duplicate", description: "" }), /already installed/i);
+});
+
 test("plugin package manifests validate executable entries, panels, and Skill MCP associations", () => {
   const pkg = packageJson();
   assert.equal(parsePluginManifest(pkg.microlink, pkg).main, "index.mjs");
