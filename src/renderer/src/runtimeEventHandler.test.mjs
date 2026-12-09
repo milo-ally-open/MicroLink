@@ -24,7 +24,7 @@ function createHarness() {
     toast: noopSetter,
     t: (key) => key
   });
-  return { handle, get conversation() { return conversation; }, get status() { return status; }, todoRefreshes };
+  return { handle, get conversation() { return conversation; }, addMessage(message) { conversation = { ...conversation, messages: [...conversation.messages, message] }; }, get status() { return status; }, todoRefreshes };
 }
 
 test("runtime event adapter streams messages and suppresses workspace tool traces", () => {
@@ -60,4 +60,41 @@ test("runtime event adapter clears a pending user question when another client a
 
   harness({ type: "question_result", questionId: "question-a", roomId: "room-a", agentId: "codex", outcome: "answered", at: 1 });
   assert.deepEqual(questions, []);
+});
+
+test("runtime event adapter updates one connection-check row from checking to success", () => {
+  const harness = createHarness();
+  const base = { type: "agent_connection_check", checkId: "check-a", roomId: "room-a", agentId: "codex", at: 10 };
+  harness.handle({ ...base, status: "checking" });
+  harness.handle({ ...base, status: "succeeded", at: 11 });
+  const rows = harness.conversation.messages.filter((message) => message.kind === "connection_check");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].state, "succeeded");
+  assert.equal(rows[0].text, "agentConnectionSucceeded");
+});
+
+test("runtime event adapter leaves the connection error and detail visible after failure", () => {
+  const harness = createHarness();
+  harness.handle({ type: "agent_connection_check", checkId: "check-fail", roomId: "room-a", agentId: "codex", status: "checking", at: 10 });
+  harness.handle({ type: "agent_connection_check", checkId: "check-fail", roomId: "room-a", agentId: "codex", status: "failed", detail: "ACP initialize timed out", at: 20 });
+  const row = harness.conversation.messages.find((message) => message.kind === "connection_check");
+  assert.equal(row.state, "failed");
+  assert.equal(row.detail, "ACP initialize timed out");
+});
+
+test("runtime event adapter fades the thinking placeholder when the first tool activity arrives", async () => {
+  const harness = createHarness();
+  harness.addMessage({ id: "thinking:room-a:codex:turn-a", kind: "thinking", agentId: "codex", text: "", state: "working", createdAt: 2 });
+  harness.handle({ type: "session_update", roomId: "room-a", agentId: "codex", sessionId: "session-a", update: { kind: "tool_activity", phase: "started", activity: { toolCallId: "tool-a", name: "read_file", rawInput: { path: "README.md" }, status: "in_progress" } } });
+  assert.equal(harness.conversation.messages.find((message) => message.kind === "thinking")?.state, "settling");
+  await new Promise((resolve) => setTimeout(resolve, 260));
+  assert.equal(harness.conversation.messages.some((message) => message.kind === "thinking"), false);
+  assert.equal(harness.conversation.messages.some((message) => message.title === "read_file"), true);
+});
+
+test("ACP connection status does not replace the first-reply loading placeholder", () => {
+  const harness = createHarness();
+  harness.addMessage({ id: "thinking:room-a:codex:turn-b", kind: "thinking", agentId: "codex", text: "", state: "working", createdAt: 2 });
+  harness.handle({ type: "agent_status", roomId: "room-a", agentId: "codex", status: "online" });
+  assert.equal(harness.conversation.messages.find((message) => message.kind === "thinking")?.state, "working");
 });

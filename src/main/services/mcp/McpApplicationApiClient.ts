@@ -34,6 +34,10 @@ export class McpApplicationApiClient {
     return (await this.invoke<{ agents: AgentChatMember[] }>(registrationToken, "list_agents", {})).agents;
   }
 
+  async invokePluginTool(registrationToken: string, pluginId: string, toolId: string, input: unknown): Promise<unknown> {
+    return this.invoke(registrationToken, `plugin_${pluginId.replaceAll("-", "_")}__${toolId.replaceAll("-", "_")}`, input);
+  }
+
   async sendMessage(registrationToken: string, roomId: string, agentId: string, targetAgentId: string, message: string): Promise<{ messageId: string }> {
     const result = await this.invoke<{ messageId: string }>(registrationToken, "send_message", { target_agent_id: targetAgentId, message });
     return { messageId: result.messageId };

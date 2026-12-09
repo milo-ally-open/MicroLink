@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import path from "node:path";
 import type { CoreEvent } from "../../../shared/contracts/events";
 import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
 import type { AttachmentReference, PromptRequest } from "../../../shared/contracts/acp";
@@ -47,6 +48,7 @@ export class AcpConversationSessionService implements AgentSessionPort {
 
   get sessions(): AcpConnection[] { return this.runtime.all; }
   getStatus(): RuntimeStatus { return this.dependencies.getStatus(); }
+  invalidateSkillCatalog(): void { this.skillCatalogCache.clear(); }
   async listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]> {
     const associations = this.dependencies.workspaceFolders.getWorkspaceFolderAssociations(workspaceId);
     if (associations === null) throw new Error("Workspace not found.");
@@ -94,7 +96,22 @@ export class AcpConversationSessionService implements AgentSessionPort {
       ensureSession: async (turn, agentId, initialMcpGroupIds) => {
         const agent = this.dependencies.getAgents().find((candidate) => candidate.id === agentId);
         if (!agent) throw new Error("The selected Agent is no longer configured.");
-        return this.runtime.ensureSession(turn.roomId, agentId, agent, undefined, initialMcpGroupIds);
+        const existing = this.runtime.sessionsForAgent(agentId).find((session) => session.roomId === turn.roomId);
+        const needsConnectionCheck = !existing || existing.status !== "online" || existing.language !== turn.language;
+        const checkId = needsConnectionCheck ? randomUUID() : "";
+        const publishCheck = (status: "checking" | "succeeded" | "failed", detail?: string) => {
+          if (!checkId) return;
+          this.dependencies.emit({ type: "agent_connection_check", checkId, roomId: turn.roomId, agentId, status, ...(detail ? { detail } : {}), at: Date.now() });
+        };
+        if (needsConnectionCheck) publishCheck("checking");
+        try {
+          const session = await this.runtime.ensureSession(turn.roomId, agentId, agent, undefined, initialMcpGroupIds);
+          if (needsConnectionCheck) publishCheck("succeeded");
+          return session;
+        } catch (error) {
+          if (needsConnectionCheck) publishCheck("failed", error instanceof Error ? error.message : String(error));
+          throw error;
+        }
       },
       flushCollaboration: (roomId, agentId) => this.dependencies.collaboration.flush(roomId, agentId),
       resolveSkills: async (turn, agentId, selections: AgentSkillSelection[]) => {
@@ -123,8 +140,16 @@ export class AcpConversationSessionService implements AgentSessionPort {
       ? workspaceAssociations.filter((folder) => folder.kind === "local").map((folder) => folder.path)
       : workspaceFolders;
     if (!workspaceAssociations.length) throw new Error("Add a local or remote folder to this workspace before messaging an Agent.");
-    const sessionWorkspace = new WorkspaceService(localFolders);
-    if (localFolders.length) await sessionWorkspace.setPaths(localFolders);
+    // The user-level MicroLink plugin folder is a dedicated ACP workspace root.
+    // This lets an Agent author plugins without granting access to the rest of userData.
+    const pluginDevelopmentRoot = path.join(this.dependencies.userDataPath, "plugins");
+    const scopedLocalFolders = [...new Set([...localFolders, pluginDevelopmentRoot])];
+    const scopedAssociations: WorkspaceFolderAssociation[] = [
+      ...workspaceAssociations,
+      { id: "microlink-plugin-development", kind: "local", path: pluginDevelopmentRoot }
+    ];
+    const sessionWorkspace = new WorkspaceService(scopedLocalFolders);
+    await sessionWorkspace.setPaths(scopedLocalFolders);
     for (const attachment of attachments) {
       if (!attachment || typeof attachment.name !== "string" || attachment.name.length > 180 || typeof attachment.mimeType !== "string" ||
         typeof attachment.path !== "string" || attachment.path.length > 4096 || (attachment.kind !== "image" && attachment.kind !== "file")) {
@@ -132,9 +157,9 @@ export class AcpConversationSessionService implements AgentSessionPort {
       }
       await sessionWorkspace.validateFilePath(attachment.path);
     }
-    const workspaceKey = JSON.stringify({ workspaceId, localPaths: sessionWorkspace.paths, workspaceAssociations });
+    const workspaceKey = JSON.stringify({ workspaceId, localPaths: sessionWorkspace.paths, workspaceAssociations: scopedAssociations });
     const previousWorkspaceKey = this.runtime.getRoomContext(roomId)?.workspaceKey;
-    this.runtime.setRoomContext(roomId, { workspaceKey, workspaceId, language, workspace: sessionWorkspace, workspaceAssociations });
+    this.runtime.setRoomContext(roomId, { workspaceKey, workspaceId, language, workspace: sessionWorkspace, workspaceAssociations: scopedAssociations });
     if (previousWorkspaceKey && previousWorkspaceKey !== workspaceKey) this.dependencies.collaboration.clearRoom(roomId);
   }
 

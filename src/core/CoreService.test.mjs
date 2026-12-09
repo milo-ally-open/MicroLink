@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { CoreService } from "./CoreService.ts";
 import { PermissionApplicationService } from "./application/permissions/PermissionApplicationService.ts";
@@ -169,7 +172,10 @@ test("Core routes sessions, Harness administration, attachments, and communicati
   assert.deepEqual(core.getStatus(), { status: "online" });
 });
 
-test("Core prompt crosses the conversation service and ACP session adapter for both Harness profiles", async () => {
+test("Core prompt crosses the conversation service and ACP session adapter for both Harness profiles", async (t) => {
+  const userDataPath = await mkdtemp(path.join(os.tmpdir(), "microlink-core-prompt-"));
+  await mkdir(path.join(userDataPath, "plugins"));
+  t.after(() => rm(userDataPath, { recursive: true, force: true }));
   for (const harnessId of ["codex", "deepseek"]) {
     const events = [];
     const agent = {
@@ -195,6 +201,7 @@ test("Core prompt crosses the conversation service and ACP session adapter for b
       conversations: new ConversationApplicationService(),
       collaboration,
       emit: (event) => events.push(event),
+      userDataPath,
       getStatus: () => ({ agents: [agent], live: {}, workspace: "/", protocol: "ACP", nodeVersion: null, harnesses: [], agentTemplates: [], communicationMcp: { enabled: false } }),
       getAgents: () => [agent],
       createConnection: (selectedAgent, roomId, context) => {

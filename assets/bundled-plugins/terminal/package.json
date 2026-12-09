@@ -1,0 +1,15 @@
+{
+  "name": "@microlink/terminal-plugin",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "microlink": {
+    "apiVersion": 1,
+    "id": "terminal",
+    "name": "终端",
+    "description": "在会话工作区运行命令。",
+    "icon": "terminal",
+    "panels": [{ "id": "terminal", "title": "终端", "description": "在会话工作区运行命令", "icon": "terminal", "hostView": "terminal" }],
+    "dependencies": []
+  }
+}

@@ -70,6 +70,7 @@ export default {
   extraResources: [
     { from: "build/codex-acp-runtime/node_modules", to: "codex-acp-runtime/node_modules" },
     { from: "assets/bundled-skills", to: "microlink-skills" },
+    { from: "assets/bundled-plugins", to: "microlink-plugins" },
     { from: "src/renderer/src/assets/notification-chime.wav", to: "notification-chime.wav" },
     ...(process.platform === "win32" ? [{ from: "src/renderer/src/assets/app-icon.ico", to: "app-icon.ico" }] : []),
     { from: "src/main/services/acp/dsh/dsh-acp.patch.yml", to: "dsh-acp.patch.yml" },

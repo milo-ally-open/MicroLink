@@ -15,6 +15,8 @@ import type { WorkspaceFilePort } from "./application/ports/WorkspaceFilePort";
 import type { PermissionRequestPort } from "./application/ports/PermissionRequestPort";
 import type { McpToolApplicationService, McpToolRegistration } from "./application/mcp/McpToolApplicationService";
 import type { WorkspaceMcpToolId } from "../shared/workspaceMcpTools";
+import type { PluginCatalogSnapshot } from "../shared/contracts/plugins";
+import type { PluginCatalogPort } from "./application/ports/PluginCatalogPort";
 
 export interface CoreApplicationServices {
   workspaceTodos: WorkspaceTodoPort;
@@ -22,6 +24,7 @@ export interface CoreApplicationServices {
   workspaceFiles: WorkspaceFilePort;
   permissions: PermissionRequestPort;
   mcpTools: McpToolApplicationService;
+  plugins?: PluginCatalogPort;
 }
 
 export interface CoreRuntimePorts {
@@ -46,6 +49,8 @@ export class CoreService implements CorePort {
   private readonly workspaceFiles: WorkspaceFilePort;
   private readonly permissions: PermissionRequestPort;
   private readonly mcpTools: McpToolApplicationService;
+  private readonly plugins?: PluginCatalogPort;
+  private readonly stopPluginSubscription?: () => void;
 
   constructor(
     runtimePorts: CoreRuntimePorts,
@@ -64,6 +69,8 @@ export class CoreService implements CorePort {
     this.workspaceFiles = applicationServices.workspaceFiles;
     this.permissions = applicationServices.permissions;
     this.mcpTools = applicationServices.mcpTools;
+    this.plugins = applicationServices.plugins;
+    this.stopPluginSubscription = this.plugins?.subscribe((catalog) => this.publish({ type: "plugin_catalog_changed", catalog }));
   }
 
   publish(event: CoreEvent): void {
@@ -116,6 +123,12 @@ export class CoreService implements CorePort {
   openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void> { return this.workspaceFiles.openFile(workspaceId, folderIndex, relativePath); }
 
   getStatus(): ReturnType<AgentSessionPort["getStatus"]> { return this.sessions.getStatus(); }
+  getPluginCatalog(): PluginCatalogSnapshot { return this.plugins?.getSnapshot() ?? { revision: 0, plugins: [] }; }
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot> {
+    if (!this.plugins) return Promise.reject(new Error("Plugin catalog is unavailable."));
+    return this.plugins.setEnabled(pluginId, enabled);
+  }
+  getPluginDirectory(): string { return this.plugins?.getDirectory() ?? ""; }
   getPendingPermissions(): ReturnType<PermissionRequestPort["getPendingRequests"]> { return this.permissions.getPendingRequests(); }
   listAgentSkills(...args: Parameters<AgentSessionPort["listAgentSkills"]>): ReturnType<AgentSessionPort["listAgentSkills"]> { return this.sessions.listAgentSkills(...args); }
   prompt(...args: Parameters<AgentSessionPort["prompt"]>): ReturnType<AgentSessionPort["prompt"]> { return this.sessions.prompt(...args); }
@@ -151,6 +164,7 @@ export class CoreService implements CorePort {
   answerQuestion(questionId: string, action: "accept" | "cancel", answer?: string): void { this.questions.answer(questionId, action, answer); }
 
   dispose(): void {
+    this.stopPluginSubscription?.();
     this.permissions.cancelAll();
     this.questions.dispose();
   }
@@ -162,7 +176,8 @@ export class CoreService implements CorePort {
       runtime: this.sessions.getStatus(),
       applicationData: this.applicationData.load(),
       pendingPermissions: this.permissions.getPendingRequests(),
-      pendingQuestions: this.questions.getPendingQuestions()
+      pendingQuestions: this.questions.getPendingQuestions(),
+      ...(this.plugins ? { pluginCatalog: this.plugins.getSnapshot() } : {})
     };
   }
 }

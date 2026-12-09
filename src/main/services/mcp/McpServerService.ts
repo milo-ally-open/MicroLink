@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import type { AgentId } from "../../../shared/contracts/agent";
 import type { AppLanguage } from "../../../shared/contracts/application";
 import { McpCommunicationService, DEFAULT_MCP_TOOLS } from "./McpCommunicationService";
@@ -10,6 +11,7 @@ import type { McpQuestionService } from "./McpQuestionService";
 import type { McpAgentHandlers } from "./types";
 import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
 import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
+import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
 
 interface Registration {
   server: McpServer;
@@ -18,6 +20,8 @@ interface Registration {
   agentId: AgentId;
   tools: Map<string, RegisteredMcpTool>;
   enabledTools: string[];
+  pluginTools: Map<string, { definition: PluginMcpToolDefinition; registered: RegisteredMcpTool }>;
+  context: WorkspaceMcpContext;
 }
 
 export type { AgentToolServerRegistration as McpAgentRegistration } from "../../../core/application/ports/AgentToolServerPort";
@@ -35,7 +39,12 @@ export class McpServerService implements AgentToolServerPort {
   private readonly registrations = new Map<string, Registration>();
   private readonly communication: McpCommunicationService;
 
-  constructor(handlers: McpAgentHandlers, private readonly questions: McpQuestionService, private readonly workspaceTools: McpWorkspaceService) {
+  constructor(
+    handlers: McpAgentHandlers,
+    private readonly questions: McpQuestionService,
+    private readonly workspaceTools: McpWorkspaceService,
+    private readonly invokePluginTool: (context: WorkspaceMcpContext, pluginId: string, toolId: string, input: unknown) => Promise<unknown> = async () => { throw new Error("Plugin MCP runtime is unavailable."); }
+  ) {
     this.communication = new McpCommunicationService(handlers);
   }
 
@@ -52,7 +61,7 @@ export class McpServerService implements AgentToolServerPort {
     return `http://127.0.0.1:${this.port}/mcp`;
   }
 
-  async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = DEFAULT_MCP_TOOLS, language: AppLanguage = "en"): Promise<AgentToolServerRegistration> {
+  async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = DEFAULT_MCP_TOOLS, language: AppLanguage = "en", pluginTools: readonly PluginMcpToolDefinition[] = []): Promise<AgentToolServerRegistration> {
     await this.ensureListening();
     const token = randomBytes(32).toString("hex");
     const server = new McpServer({ name: WORKSPACE_MCP_SERVER_ID, version: "1.0.0" });
@@ -64,9 +73,19 @@ export class McpServerService implements AgentToolServerPort {
 
     const context: WorkspaceMcpContext = { roomId, workspaceId, agentId, language, registrationToken: token };
     const tools = new Map<string, RegisteredMcpTool>();
+    const registeredPluginTools = new Map<string, { definition: PluginMcpToolDefinition; registered: RegisteredMcpTool }>();
     for (const [id, handle] of this.communication.registerTools(server, context, enabledTools, this.workspaceTools)) tools.set(id, handle);
     for (const [id, handle] of this.workspaceTools.registerTools(server, context, enabledTools)) tools.set(id, handle);
     tools.set("ask_user_question", this.questions.registerTool(server, roomId, agentId, enabledTools.includes("ask_user_question"), language, token));
+    const pluginWireNames = new Set<string>();
+    for (const pluginTool of pluginTools) {
+      const wireName = pluginMcpWireName(pluginTool.pluginId, pluginTool.id);
+      if (pluginWireNames.has(wireName) || tools.has(wireName)) throw new Error(`Duplicate MCP tool name '${wireName}'.`);
+      pluginWireNames.add(wireName);
+      const registration = this.registerPluginTool(server, context, pluginTool, wireName);
+      tools.set(wireName, registration);
+      registeredPluginTools.set(wireName, { definition: pluginTool, registered: registration });
+    }
     for (const [id, handle] of tools) if (!enabledTools.includes(id)) handle.disable();
 
     try {
@@ -75,7 +94,7 @@ export class McpServerService implements AgentToolServerPort {
       await server.close();
       throw error;
     }
-    this.registrations.set(token, { server, transport, roomId, agentId, tools, enabledTools: [...enabledTools] });
+    this.registrations.set(token, { server, transport, roomId, agentId, tools, enabledTools: [...enabledTools], pluginTools: registeredPluginTools, context });
 
     let disposed = false;
     return {
@@ -86,6 +105,7 @@ export class McpServerService implements AgentToolServerPort {
         headers: [{ name: "Authorization", value: `Bearer ${token}` }]
       }],
       updateTools: async (nextTools) => { this.updateTools(token, nextTools); },
+      updatePluginTools: async (nextPluginTools) => { this.updatePluginTools(token, nextPluginTools); },
       dispose: () => {
         if (disposed) return;
         disposed = true;
@@ -103,6 +123,36 @@ export class McpServerService implements AgentToolServerPort {
       else handle.disable();
     }
     registration.enabledTools = [...enabled];
+  }
+
+  updatePluginTools(token: string, pluginTools: readonly PluginMcpToolDefinition[]): void {
+    const registration = this.registrations.get(token);
+    if (!registration) throw new Error("MCP session registration has expired.");
+    const next = new Map(pluginTools.map((tool) => [pluginMcpWireName(tool.pluginId, tool.id), tool]));
+    for (const [name, current] of registration.pluginTools) if (!next.has(name)) {
+      current.registered.remove();
+      registration.pluginTools.delete(name);
+      registration.tools.delete(name);
+    }
+    for (const [name, definition] of next) {
+      const current = registration.pluginTools.get(name);
+      if (current && current.definition.name === definition.name && current.definition.description === definition.description && JSON.stringify(current.definition.inputSchema) === JSON.stringify(definition.inputSchema)) continue;
+      current?.registered.remove();
+      const registered = this.registerPluginTool(registration.server, registration.context, definition, name);
+      registered.enable();
+      registration.pluginTools.set(name, { definition, registered });
+      registration.tools.set(name, registered);
+    }
+    const pluginNames = new Set(next.keys());
+    registration.enabledTools = [...new Set([...registration.enabledTools.filter((name) => !name.startsWith("plugin_") || pluginNames.has(name)), ...pluginNames])];
+    registration.server.sendToolListChanged();
+  }
+
+  private registerPluginTool(server: McpServer, context: WorkspaceMcpContext, tool: PluginMcpToolDefinition, wireName = pluginMcpWireName(tool.pluginId, tool.id)): RegisteredMcpTool {
+    return server.registerTool(wireName, { description: `[${tool.pluginId}] ${tool.description}`, inputSchema: jsonSchemaToZod(tool.inputSchema) }, async (input) => {
+      const result = await this.invokePluginTool(context, tool.pluginId, tool.id, input);
+      return { content: [{ type: "text", text: JSON.stringify(result ?? null) }], structuredContent: isRecord(result) ? result : { result } };
+    });
   }
 
   dispose(): void {
@@ -232,3 +282,40 @@ export class McpServerService implements AgentToolServerPort {
     void registration.server.close();
   }
 }
+
+export function pluginMcpWireName(pluginId: string, toolId: string): string {
+  return `plugin_${pluginId.replaceAll("-", "_")}__${toolId.replaceAll("-", "_")}`;
+}
+
+export function jsonSchemaToZod(schema: Record<string, unknown>): z.ZodType {
+  const type = schema.type;
+  if (type === "object") {
+    const properties = isRecord(schema.properties) ? schema.properties : {};
+    const required = new Set(Array.isArray(schema.required) ? schema.required.filter((item): item is string => typeof item === "string") : []);
+    const shape: Record<string, z.ZodType> = {};
+    for (const [key, value] of Object.entries(properties)) {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(key)) throw new Error(`Invalid MCP tool schema property '${key}'.`);
+      const parsed = jsonSchemaToZod(isRecord(value) ? value : {});
+      shape[key] = required.has(key) ? parsed : parsed.optional();
+    }
+    return z.object(shape).strict();
+  }
+  if (Array.isArray(schema.enum) && schema.enum.length > 0 && schema.enum.length <= 100 && schema.enum.every((item) => typeof item === "string")) return z.enum(schema.enum as [string, ...string[]]);
+  if (type === "string") {
+    let value = z.string();
+    if (typeof schema.minLength === "number") value = value.min(schema.minLength);
+    if (typeof schema.maxLength === "number") value = value.max(schema.maxLength);
+    return value;
+  }
+  if (type === "integer" || type === "number") {
+    let value = type === "integer" ? z.number().int() : z.number();
+    if (typeof schema.minimum === "number") value = value.min(schema.minimum);
+    if (typeof schema.maximum === "number") value = value.max(schema.maximum);
+    return value;
+  }
+  if (type === "boolean") return z.boolean();
+  if (type === "array") return z.array(jsonSchemaToZod(isRecord(schema.items) ? schema.items : {})).max(typeof schema.maxItems === "number" ? Math.max(0, Math.min(schema.maxItems, 10_000)) : 10_000);
+  return z.unknown();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }

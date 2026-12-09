@@ -2,6 +2,7 @@ import { dialog, ipcMain, shell } from "electron";
 import { IPC } from "../../shared/ipc";
 import type { DesktopRuntimePort } from "../desktop/DesktopRuntimePort";
 import type { CorePort } from "../../core/application/ports/CorePort";
+import type { PluginCatalogService } from "../services/plugins/PluginCatalogService";
 import { requireAgentId, requireApplicationDataCommand, requireAttachmentUploadRequest, requireConversationId, requireFilePath, requireHarnessId, requireText, requireUploadChunk, requireUploadChunkIndex, requireUploadId, requireWorkspaceFolderIndex, requireWorkspaceId, requireWorkspaceWatchTargets } from "./validate";
 
 const workspaceWatchStops = new Map<string, () => void>();
@@ -25,7 +26,7 @@ function stopWorkspaceWatchesFor(webContentsId: number): void {
  */
 const coreConnections = new Map<number, { id: string; stop: () => void }>();
 
-export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort): void {
+export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort, plugins?: PluginCatalogService): void {
   ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
     if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
     coreConnections.get(event.sender.id)?.stop();
@@ -54,6 +55,16 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort)
   ipcMain.handle(IPC.agentSkills, (_event, workspaceId, agentIds) => {
     if (typeof workspaceId !== "string" || !/^[a-zA-Z0-9_-]{1,180}$/.test(workspaceId) || !Array.isArray(agentIds) || agentIds.length > 20 || agentIds.some((id) => typeof id !== "string" || id.length > 180)) throw new Error("Invalid Agent Skill catalog request.");
     return core.listAgentSkills(workspaceId, agentIds);
+  });
+  ipcMain.handle(IPC.pluginEnabled, (_event, pluginId, enabled) => {
+    if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || typeof enabled !== "boolean") throw new Error("Invalid plugin setting.");
+    return core.setPluginEnabled(pluginId, enabled);
+  });
+  ipcMain.handle(IPC.pluginDirectoryOpen, async () => {
+    const directory = core.getPluginDirectory();
+    if (!directory) throw new Error("Plugin directory is unavailable.");
+    const error = await shell.openPath(directory);
+    if (error) throw new Error(error);
   });
   ipcMain.handle(IPC.prompt, (_event, request) => core.prompt(request));
   ipcMain.handle(IPC.deleteConversation, (_event, roomId) => core.deleteConversation(requireConversationId(roomId, "无效的对话删除请求。")));
@@ -207,6 +218,10 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort)
   ));
   ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath) => desktop.copyGeneratedImageToClipboard(requireFilePath(imagePath, "Invalid image copy request.")));
   ipcMain.handle(IPC.startCommunication, () => core.startCommunication());
+  ipcMain.handle(IPC.pluginAction, (_event, pluginId, actionId, input) => {
+    if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || typeof actionId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(actionId)) throw new Error("Invalid plugin action request.");
+    return plugins?.invokeAction(pluginId, actionId, input) ?? Promise.reject(new Error("Plugin service is unavailable."));
+  });
   ipcMain.handle(IPC.respondPermission, (_event, approvalId, optionId) => {
     core.answerPermission(requireText(approvalId, "权限回复格式无效。"), requireText(optionId, "权限回复格式无效。"));
   });

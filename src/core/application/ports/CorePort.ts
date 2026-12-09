@@ -8,6 +8,7 @@ import type { HarnessAdministrationPort } from "./HarnessAdministrationPort";
 import type { RemoteWorkspacePort } from "./RemoteWorkspacePort";
 import type { WorkspaceFilePort } from "./WorkspaceFilePort";
 import type { WorkspaceTodoPort } from "./WorkspaceTodoPort";
+import type { PluginCatalogSnapshot } from "../../../shared/contracts/plugins";
 import type { McpToolRegistration } from "../mcp/McpToolApplicationService";
 import type { WorkspaceMcpToolId } from "../../../shared/workspaceMcpTools";
 
@@ -20,6 +21,9 @@ export interface CorePort extends AgentSessionPort, HarnessAdministrationPort, A
   publish(event: CoreEvent): void;
   subscribe(listener: (envelope: CoreEventEnvelope) => void): () => void;
   getSnapshot(): CoreSnapshot;
+  getPluginCatalog(): PluginCatalogSnapshot;
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  getPluginDirectory(): string;
   invokeMcpTool(registration: McpToolRegistration, toolId: WorkspaceMcpToolId, input: Record<string, unknown>): Promise<Record<string, unknown>>;
   loadApplicationData(): PersistedAppData | null;
   updateApplicationData(command: ApplicationDataCommand): PersistedAppData;

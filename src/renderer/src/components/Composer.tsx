@@ -73,7 +73,7 @@ export type SlashCommandResult =
   | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
   | { command: "permission"; agents: Array<{ id: AgentId; name: string; profile: HarnessCapabilityProfile; mode: "read-only" | "workspace-write" | "danger-full-access" | "codex-ask" | "codex-auto" | "codex-full"; readOnlyFolders: string[] }> }
-  | { command: "mcp"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
+  | { command: "mcp"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[]; pluginGroups: Array<{ pluginId: string; pluginName: string; id: string; name: string; description: string; toolIds: string[] }> };
 interface SlashCommandPanelState {
   command: SlashCommandName;
   loading: boolean;
@@ -763,7 +763,14 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
               {WORKSPACE_MCP_TOOL_GROUPS.map(({ id, toolIds }) => <section className="slash-mcp-tool-group" key={id}>
                 <header><b>{t(WORKSPACE_MCP_GROUP_LABELS[id])}</b><small>{toolIds.length}</small></header>
                 <div>{toolIds.map((toolId) => <span className="slash-mcp-tool" key={toolId}>
-                  <b>{t(WORKSPACE_MCP_TOOL_LABELS[toolId])}</b><code>{toolId}</code>
+                  <b>{toolId in WORKSPACE_MCP_TOOL_LABELS ? t(WORKSPACE_MCP_TOOL_LABELS[toolId as WorkspaceMcpToolId]) : toolId}</b><code>{toolId}</code>
+                </span>)}</div>
+              </section>)}
+              {result.pluginGroups.map(({ pluginId, pluginName, id, name, description, toolIds }) => <section className="slash-mcp-tool-group slash-mcp-plugin-tool-group" key={`${pluginId}/${id}`}>
+                <header><b>{pluginName} · {name}</b><small>{toolIds.length}</small></header>
+                {description && <p>{description}</p>}
+                <div>{toolIds.map((toolId) => <span className="slash-mcp-tool" key={toolId}>
+                  <b>{toolId in WORKSPACE_MCP_TOOL_LABELS ? t(WORKSPACE_MCP_TOOL_LABELS[toolId as WorkspaceMcpToolId]) : toolId}</b><code>{toolId}</code>
                 </span>)}</div>
               </section>)}
             </div>

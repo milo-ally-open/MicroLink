@@ -7,10 +7,11 @@ import type { AppLanguage } from "../../../shared/contracts/application";
 import type { NodeRuntime } from "../../utils/nodeRuntime";
 import type { McpApplicationApiService, McpApplicationRegistration } from "./McpApplicationApiService";
 import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
+import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
 
 interface ControlResponse { type: "response"; id: string; result?: any; error?: string }
 interface PendingRequest { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }
-interface RegistrationRecord { token: string; context: McpApplicationRegistration }
+interface RegistrationRecord { token: string; context: McpApplicationRegistration; pluginTools: PluginMcpToolDefinition[] }
 
 const CONTROL_TIMEOUT_MS = 15_000;
 
@@ -19,6 +20,7 @@ export class McpHostProcessService implements AgentToolServerPort {
   private readonly nodeRuntime: NodeRuntime | null;
   private readonly entryPath: string;
   private readonly applicationApi: McpApplicationApiService;
+  private readonly getPluginTools: () => PluginMcpToolDefinition[];
   private readonly onUnexpectedExit: (registrations: McpApplicationRegistration[], exitCode: number | null) => void;
   private child: ChildProcessWithoutNullStreams | null = null;
   private endpoint: string | null = null;
@@ -33,11 +35,13 @@ export class McpHostProcessService implements AgentToolServerPort {
     nodeRuntime: NodeRuntime | null;
     entryPath: string;
     applicationApi: McpApplicationApiService;
+    getPluginTools?: () => PluginMcpToolDefinition[];
     onUnexpectedExit?: (registrations: McpApplicationRegistration[], exitCode: number | null) => void;
   }) {
     this.nodeRuntime = options.nodeRuntime;
     this.entryPath = options.entryPath;
     this.applicationApi = options.applicationApi;
+    this.getPluginTools = options.getPluginTools ?? (() => []);
     this.onUnexpectedExit = options.onUnexpectedExit ?? (() => undefined);
   }
 
@@ -51,28 +55,37 @@ export class McpHostProcessService implements AgentToolServerPort {
 
   async start(): Promise<string> { return this.ensureStarted(); }
 
-  async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = [], language: AppLanguage = "en"): Promise<AgentToolServerRegistration> {
+  async registerAgent(roomId: string, workspaceId: string, agentId: AgentId, enabledTools: readonly string[] = [], language: AppLanguage = "en", suppliedPluginTools?: readonly PluginMcpToolDefinition[]): Promise<AgentToolServerRegistration> {
     const endpoint = await this.ensureStarted();
     const registrationId = randomUUID();
-    const context: McpApplicationRegistration = { roomId, workspaceId, agentId, language, enabledTools: [...enabledTools] };
-    const result = await this.request("register", { registrationId, roomId, workspaceId, agentId, enabledTools: [...enabledTools], language }) as { mcpServers?: AgentToolServerRegistration["mcpServers"] };
+    const pluginTools = [...(suppliedPluginTools ?? this.getPluginTools())];
+    const combinedEnabledTools = [...new Set([...enabledTools, ...pluginTools.map(({ pluginId, id }) => `plugin_${pluginId.replaceAll("-", "_")}__${id.replaceAll("-", "_")}`)])];
+    const context: McpApplicationRegistration = { roomId, workspaceId, agentId, language, enabledTools: combinedEnabledTools };
+    const result = await this.request("register", { registrationId, roomId, workspaceId, agentId, enabledTools: combinedEnabledTools, language, pluginTools }) as { mcpServers?: AgentToolServerRegistration["mcpServers"] };
     const mcpServers = result.mcpServers ?? [];
     const token = mcpServers[0]?.headers.find(({ name }) => name.toLowerCase() === "authorization")?.value.replace(/^Bearer\s+/i, "");
     if (!token) {
       void this.request("unregister", { registrationId }).catch(() => undefined);
       throw new Error("The MCP Host returned a registration without an authorization token.");
     }
-    this.applicationApi.register(token, context);
-    this.registrations.set(registrationId, { token, context });
+    this.applicationApi.register(token, context, pluginTools);
+    this.registrations.set(registrationId, { token, context, pluginTools });
     let disposed = false;
     return {
       mcpServers: mcpServers.map((server) => ({ ...server, url: endpoint })),
       updateTools: async (nextTools) => {
         if (disposed) throw new Error("MCP session registration has expired.");
-        const normalized = [...new Set(nextTools)];
+        const normalized = [...new Set([...nextTools, ...pluginTools.map(({ pluginId, id }) => `plugin_${pluginId.replaceAll("-", "_")}__${id.replaceAll("-", "_")}`)])];
         await this.request("update-tools", { registrationId, enabledTools: normalized });
         this.applicationApi.updateTools(token, normalized);
         context.enabledTools = normalized;
+      },
+      updatePluginTools: async (nextPluginTools) => {
+        if (disposed) throw new Error("MCP session registration has expired.");
+        await this.request("update-plugin-tools", { registrationId, pluginTools: [...nextPluginTools] });
+        this.applicationApi.updatePluginTools(token, nextPluginTools);
+        const current = this.registrations.get(registrationId);
+        if (current) current.pluginTools = [...nextPluginTools];
       },
       dispose: () => {
         if (disposed) return;
@@ -82,6 +95,16 @@ export class McpHostProcessService implements AgentToolServerPort {
         void this.request("unregister", { registrationId }).catch(() => undefined);
       }
     };
+  }
+
+  async updatePluginTools(pluginTools: readonly PluginMcpToolDefinition[]): Promise<void> {
+    await Promise.all([...this.registrations.entries()].map(async ([registrationId, record]) => {
+      try {
+        await this.request("update-plugin-tools", { registrationId, pluginTools: [...pluginTools] });
+        this.applicationApi.updatePluginTools(record.token, pluginTools);
+        record.pluginTools = [...pluginTools];
+      } catch (error) { console.warn("Could not refresh active session plugin MCP tools:", error instanceof Error ? error.message : String(error)); }
+    }));
   }
 
   dispose(): Promise<void> {

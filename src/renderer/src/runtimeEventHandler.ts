@@ -28,16 +28,35 @@ interface RuntimeEventHandlerDependencies {
 export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies): (event: CoreEvent) => void {
   return (event) => {
     if (event.type === "application_data_changed") return;
+    if (event.type === "agent_connection_check") {
+      const id = `connection-check:${event.checkId}`;
+      const message = event.status === "checking" ? deps.t("checkingAgentConnection", { name: agentName(event.agentId, deps.agents()) })
+        : event.status === "succeeded" ? deps.t("agentConnectionSucceeded", { name: agentName(event.agentId, deps.agents()) })
+          : deps.t("agentConnectionFailed", { name: agentName(event.agentId, deps.agents()) });
+      deps.updateConversation(event.roomId, (room) => {
+        const existing = room.messages.findIndex((item) => item.id === id);
+        const update: ChatMessage = { id, kind: "connection_check", agentId: event.agentId, text: message, detail: event.detail, createdAt: existing >= 0 ? room.messages[existing].createdAt : event.at, state: event.status };
+        if (existing < 0) return { ...room, messages: [...room.messages, update], updatedAt: Date.now() };
+        const messages = [...room.messages];
+        messages[existing] = update;
+        return { ...room, messages, updatedAt: Date.now() };
+      });
+      if (event.status === "failed") settleThinking(deps, event.roomId, event.agentId);
+      return;
+    }
     const workspaceAction = routeWorkspaceRuntimeEvent(event);
     if (workspaceAction) {
       if (workspaceAction.type === "refresh_todos") deps.workspaceTodoChanged(workspaceAction.workspaceId);
-      else if (workspaceAction.type === "apply_chat_operation") deps.conversations((current) => applyWorkspaceMcpOperation(current, workspaceAction.event));
+      else if (workspaceAction.type === "apply_chat_operation") {
+        settleThinking(deps, workspaceAction.event.roomId, workspaceAction.event.agentId);
+        deps.conversations((current) => applyWorkspaceMcpOperation(current, workspaceAction.event));
+      }
       return;
     }
     if (event.type === "auth_url") return;
-    if (event.type === "question_request") { deps.questions((current) => [...current, event]); return; }
+    if (event.type === "question_request") { settleThinking(deps, event.roomId, event.agentId); deps.questions((current) => [...current, event]); return; }
     if (event.type === "question_result") { deps.questions((current) => current.filter((question) => question.questionId !== event.questionId)); return; }
-    if (event.type === "permission_request") { deps.permissions((current) => [...current, event]); return; }
+    if (event.type === "permission_request") { settleThinking(deps, event.roomId, event.agentId); deps.permissions((current) => [...current, event]); return; }
     if (event.type === "permission_result") {
       const decisionLabel = event.decision === "session" ? deps.t("permissionAllowedSession")
         : event.decision === "allow" ? deps.t("permissionAllowedOnce")
@@ -62,11 +81,12 @@ export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies)
         return { ...current, live: { ...current.live, [event.agentId]: { ...previous, state, sessions } } };
       });
       if (event.status === "online") deps.settleAgentActivityMessages(event.roomId, event.agentId, "completed");
-      else if (["offline", "error", "connecting"].includes(event.status)) deps.settleAgentActivityMessages(event.roomId, event.agentId, "failed");
+      else if (["offline", "error"].includes(event.status)) deps.settleAgentActivityMessages(event.roomId, event.agentId, "failed");
       return;
     }
     if (event.type === "session_update") { handleSessionUpdate(deps, event.roomId, event.agentId, event.update); return; }
     if (event.type === "turn_complete") {
+      settleThinking(deps, event.roomId, event.agentId);
       deps.status((current) => {
         if (!current) return current;
         const previous = current.live[event.agentId];
@@ -85,6 +105,7 @@ export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies)
       return;
     }
     if (event.type === "agent_error") {
+      settleThinking(deps, event.roomId, event.agentId);
       deps.appendMessage(event.roomId, { id: crypto.randomUUID(), kind: "system", agentId: event.agentId, text: event.message, createdAt: Date.now(), state: "error" });
       deps.updateConversation(event.roomId, (room) => ({
         ...room, messages: room.messages.map((message) => {
@@ -106,6 +127,7 @@ export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies)
 
 function handleSessionUpdate(deps: RuntimeEventHandlerDependencies, roomId: string, agentId: AgentId, update: AcpSessionUpdate): void {
   if (update.kind === "message") {
+    settleThinking(deps, roomId, agentId);
     const streamKey = `${roomId}:${agentId}:${update.messageId || "stream"}`;
     const chunk = readableContent(update.content);
     deps.updateConversation(roomId, (room) => {
@@ -122,6 +144,7 @@ function handleSessionUpdate(deps: RuntimeEventHandlerDependencies, roomId: stri
     return;
   }
   if (update.kind === "tool_activity") {
+    settleThinking(deps, roomId, agentId);
     const toolUpdate = update.activity;
     const toolCallId = typeof toolUpdate.toolCallId === "string" ? toolUpdate.toolCallId : undefined;
     if (isWorkspaceMcpPresentationTool(toolUpdate)) {
@@ -186,6 +209,24 @@ function handleSessionUpdate(deps: RuntimeEventHandlerDependencies, roomId: stri
     }).filter((item): item is PlanItem => Boolean(item.text));
     deps.plans((current) => ({ ...current, [agentId]: items }));
   }
+}
+
+function settleThinking(deps: RuntimeEventHandlerDependencies, roomId: string, agentId: AgentId): void {
+  let settlingIds: string[] = [];
+  deps.updateConversation(roomId, (room) => {
+    const messages = room.messages.map((message) => {
+      if (message.kind !== "thinking" || message.agentId !== agentId || message.state !== "working") return message;
+      settlingIds.push(message.id);
+      return { ...message, state: "settling" };
+    });
+    return settlingIds.length ? { ...room, messages, updatedAt: Date.now() } : room;
+  });
+  if (!settlingIds.length) return;
+  const removeIds = new Set(settlingIds);
+  setTimeout(() => deps.updateConversation(roomId, (room) => {
+    const messages = room.messages.filter((message) => !removeIds.has(message.id));
+    return messages.length === room.messages.length ? room : { ...room, messages, updatedAt: Date.now() };
+  }), 240);
 }
 
 export function isActivityInProgress(message: ChatMessage): boolean {

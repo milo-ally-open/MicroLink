@@ -11,6 +11,7 @@ import { resolveCodexHome, resolveDshAccountHome } from "./harnessAccountHome.ts
 import { resolveHarnessDshHome } from "../dsh/dshHome.ts";
 import { readDeepSeekFilesystemSkillConfig } from "../dsh/dshInventory.ts";
 import { readEnabledCodexPluginSkillRoots } from "../codex/codexInventory.ts";
+import { discoverMicroLinkPluginSkillRoots } from "../../plugins/pluginManifest.ts";
 
 interface FoundSkill extends AgentSkillDescriptor { directory: string; content: string }
 interface SkillRoot {
@@ -59,7 +60,7 @@ async function scanRoot(agent: AgentConfiguration, root: SkillRoot): Promise<Fou
       found.push({
         id: stableId(agent.harnessId, root, directory), agentId: agent.id, harnessId: agent.harnessId,
         name, description, contentHash, source: root.source, sourceName: root.sourceName,
-        sourceId: root.source === "plugin" || root.source === "provider" ? root.identity : undefined,
+        sourceId: root.source === "plugin" || root.source === "provider" || root.source === "microlink-plugin" ? root.identity : undefined,
         sourceVersion: root.sourceVersion, directory, content
       });
       return;
@@ -88,6 +89,11 @@ async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration
     { path: bundledMicroLinkSkills, source: "provider", identity: "microlink-bundled", sourceName: "MicroLink" },
     { path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }
   ];
+  const microLinkPluginRoots = await discoverMicroLinkPluginSkillRoots(userDataPath);
+  roots.push(...microLinkPluginRoots.map((plugin) => ({
+    path: plugin.path, source: "microlink-plugin" as const, identity: `microlink-plugin:${plugin.id}@${plugin.version}`,
+    sourceName: plugin.name, sourceVersion: plugin.version
+  })));
   if (profile === "codex") {
     const pluginCapability = !agent.capabilities || agent.capabilities.mode !== "custom" || agent.capabilities.plugins.includes("installed");
     const codeConfig = envValue(harness, "CODEX_CONFIG") || process.env.CODEX_CONFIG;
@@ -114,8 +120,9 @@ async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration
     cwd: dshCwd,
     environment: harness?.env
   });
-  if (!configuredSkills.enabled) return uniqueRoots(roots.filter((root) => root.identity === "microlink-bundled"));
-  if (!configuredSkills.includeDefaultRoots) roots.splice(0, roots.length, ...roots.filter((root) => root.identity === "microlink-bundled"));
+  const microlinkRoots = (root: SkillRoot) => root.identity === "microlink-bundled" || root.source === "microlink-plugin";
+  if (!configuredSkills.enabled) return uniqueRoots(roots.filter(microlinkRoots));
+  if (!configuredSkills.includeDefaultRoots) roots.splice(0, roots.length, ...roots.filter(microlinkRoots));
   if (configuredSkills.includeDefaultRoots) {
     const agentsHome = envValue(harness, "DSH_AGENTS_HOME") || process.env.DSH_AGENTS_HOME?.trim() || path.join(homedir(), ".agents");
     roots.push({ path: path.join(agentsHome, "skills"), source: "user", identity: `agents:${path.resolve(agentsHome)}` });
@@ -164,13 +171,13 @@ export async function discoverAgentSkills(input: {
       return scan.then((found) => found.map((skill) => skill.agentId === agent.id ? skill : { ...skill, agentId: agent.id }));
     }))).flat();
   }))).flat();
-  const seenBuiltInGroups = new Set<string>();
+  const seenSkillGroupNames = new Set<string>();
   const uniqueSkills = skills.filter((skill) => {
     const groupId = frontMatter(skill.content, "microlink-mcp-group");
     if (!groupId) return true;
-    const key = `${skill.agentId}\0${groupId}`;
-    if (seenBuiltInGroups.has(key)) return false;
-    seenBuiltInGroups.add(key);
+    const key = `${skill.agentId}\0${groupId}\0${skill.name.toLocaleLowerCase()}`;
+    if (seenSkillGroupNames.has(key)) return false;
+    seenSkillGroupNames.add(key);
     return true;
   });
   return uniqueSkills.map(({ directory: _directory, content: _content, ...descriptor }) => descriptor)
@@ -228,7 +235,7 @@ export async function resolveAgentSkillDetails(input: {
     const skillLabel = input.language === "zh-CN" ? "技能" : input.language === "ja" ? "Skill" : "Skill";
     const groupId = frontMatter(skill.content, "microlink-mcp-group");
     return {
-      instruction: `## ${skillLabel}: ${skill.name}\n\n${skill.content}${references.join("")}`,
+      instruction: `## ${skillLabel}: ${skill.name}\n\n${skill.content.replaceAll("{{microlink_plugin_directory}}", path.join(input.userDataPath, "plugins"))}${references.join("")}`,
       ...(groupId ? { groupId } : {})
     };
   }));

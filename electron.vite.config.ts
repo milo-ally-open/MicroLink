@@ -10,9 +10,13 @@ export default defineConfig({
     build: {
       outDir: resolve("dist/main"),
       rollupOptions: {
-        input: { index: resolve("src/main/index.ts"), mcpHost: resolve("src/main/services/mcp/McpHostEntry.ts") },
+        input: {
+          index: resolve("src/main/index.ts"),
+          mcpHost: resolve("src/main/services/mcp/McpHostEntry.ts"),
+          pluginHost: resolve("src/main/services/plugins/PluginHostEntry.ts")
+        },
         output: {
-          entryFileNames: (chunk) => chunk.name === "mcpHost" ? "mcpHost.mjs" : "[name].js",
+          entryFileNames: (chunk) => ["mcpHost", "pluginHost"].includes(chunk.name) ? `${chunk.name}.mjs` : "[name].js",
           chunkFileNames: "[name]-[hash].mjs"
         }
       }

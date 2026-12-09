@@ -60,11 +60,13 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
     events: applicationEvents
   });
   const core = { invokeMcpTool: (...args) => mcpTools.invoke(...args) };
-  const api = new McpApplicationApiService(() => core);
+  let pluginTools = [];
+  const api = new McpApplicationApiService(() => core, undefined, async (pluginId, toolId, input) => ({ pluginId, toolId, received: input }));
   const host = new McpHostProcessService({
     nodeRuntime: { path: process.execPath, version: process.version },
     entryPath: hostEntry,
     applicationApi: api,
+    getPluginTools: () => pluginTools,
     onUnexpectedExit: (contexts, exitCode) => {
       unexpectedExitContext = { contexts, exitCode };
       unexpectedExitResolver?.(unexpectedExitContext);
@@ -164,6 +166,25 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   });
   assert.equal(recoveredCall.status, 200);
   assert.equal((await recoveredCall.json()).ok, true, "A newly registered session should work after Host recovery.");
+
+  pluginTools = [{
+    id: "echo-tool",
+    pluginId: "sample-plugin",
+    name: "Echo plugin input",
+    description: "Return the input through the plugin runtime adapter.",
+    inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"], additionalProperties: false }
+  }];
+  await host.updatePluginTools(pluginTools);
+  const recoveredClient = new Client({ name: "microlink-plugin-mcp-test", version: "1.0.0" });
+  clients.push(recoveredClient);
+  await recoveredClient.connect(new StreamableHTTPClientTransport(new URL(recovered.mcpServers[0].url), { requestInit: { headers: { Authorization: recoveredAuthorization } } }));
+  const pluginToolName = "plugin_sample_plugin__echo_tool";
+  assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), true, "Enabled plugin MCP tools should be registered in the active session.");
+  const pluginResult = JSON.parse((await recoveredClient.callTool({ name: pluginToolName, arguments: { message: "hello" } })).content[0].text);
+  assert.deepEqual(pluginResult, { pluginId: "sample-plugin", toolId: "echo-tool", received: { message: "hello" } });
+  pluginTools = [];
+  await host.updatePluginTools(pluginTools);
+  assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), false, "Disabling/removing a plugin should remove its tool from active sessions.");
 
   const isolated = await host.registerAgent("room-two", "workspace-two", "reviewer", ["workspace_todo_list"], "en");
   registrations.push(isolated);

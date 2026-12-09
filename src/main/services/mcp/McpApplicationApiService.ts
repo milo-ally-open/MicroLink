@@ -7,8 +7,10 @@ import { McpToolApplicationError } from "../../../core/application/mcp/McpToolAp
 import { WORKSPACE_MCP_TOOLS, type WorkspaceMcpToolId } from "../../../shared/workspaceMcpTools.ts";
 import type { McpAuditPort } from "../../../core/application/ports/McpAuditPort";
 import { createWorkspaceMcpInputSchemaMap } from "./McpToolSchemas.ts";
+import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
 
 export type McpApplicationRegistration = McpToolRegistration;
+type ApiRegistration = McpApplicationRegistration & { pluginTools: PluginMcpToolDefinition[] };
 
 interface Invocation {
   registrationToken: string;
@@ -24,7 +26,7 @@ const toolSchemas = createWorkspaceMcpInputSchemaMap();
 export class McpApplicationApiService {
   private readonly server: Server;
   private readonly token = randomBytes(32).toString("hex");
-  private readonly registrations = new Map<string, McpApplicationRegistration>();
+  private readonly registrations = new Map<string, ApiRegistration>();
   private port: number | null = null;
   private listening: Promise<void> | null = null;
   private disposed = false;
@@ -32,10 +34,12 @@ export class McpApplicationApiService {
 
   private readonly getCore: () => CorePort;
   private readonly audit: McpAuditPort;
+  private readonly invokePlugin: (pluginId: string, toolId: string, input: unknown) => Promise<unknown>;
 
-  constructor(getCore: () => CorePort, audit?: McpAuditPort) {
+  constructor(getCore: () => CorePort, audit?: McpAuditPort, invokePlugin?: (pluginId: string, toolId: string, input: unknown) => Promise<unknown>) {
     this.getCore = getCore;
     this.audit = audit ?? { write: async () => undefined };
+    this.invokePlugin = invokePlugin ?? (async () => { throw new Error("Plugin MCP runtime is unavailable."); });
     this.server = createServer((request, response) => { void this.handleRequest(request, response); });
     this.server.requestTimeout = 0;
     this.server.headersTimeout = 30_000;
@@ -70,15 +74,24 @@ export class McpApplicationApiService {
     return { endpoint: `http://127.0.0.1:${this.port}${API_PATH}`, token: this.token };
   }
 
-  register(token: string, context: McpApplicationRegistration): void {
+  register(token: string, context: McpApplicationRegistration, pluginTools: readonly PluginMcpToolDefinition[] = []): void {
     if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("Invalid MCP registration token.");
-    this.registrations.set(token, { ...context, enabledTools: [...context.enabledTools] });
+    this.registrations.set(token, { ...context, enabledTools: [...context.enabledTools], pluginTools: [...pluginTools] });
   }
 
   updateTools(token: string, enabledTools: readonly string[]): void {
     const registration = this.registrations.get(token);
     if (!registration) throw new Error("MCP session registration has expired.");
     registration.enabledTools = [...enabledTools];
+  }
+
+  updatePluginTools(token: string, pluginTools: readonly PluginMcpToolDefinition[]): void {
+    const registration = this.registrations.get(token);
+    if (!registration) throw new Error("MCP session registration has expired.");
+    const previousNames = new Set(registration.pluginTools.map((tool) => pluginToolId(tool.pluginId, tool.id)));
+    const nextNames = new Set(pluginTools.map((tool) => pluginToolId(tool.pluginId, tool.id)));
+    registration.enabledTools = [...registration.enabledTools.filter((name) => !previousNames.has(name)), ...nextNames];
+    registration.pluginTools = [...pluginTools];
   }
 
   unregister(token: string): void { this.registrations.delete(token); }
@@ -119,6 +132,14 @@ export class McpApplicationApiService {
       }
       auditContext = context;
       auditToolId = typeof body.toolId === "string" ? body.toolId : "invalid_tool_id";
+      const pluginTool = context.pluginTools?.find((tool) => pluginToolId(tool.pluginId, tool.id) === body.toolId);
+      if (pluginTool) {
+        if (!context.enabledTools.includes(body.toolId)) throw new ApiError("TOOL_DISABLED", "Plugin MCP tool is not enabled for this Agent session.");
+        const result = await this.invokePlugin(pluginTool.pluginId, pluginTool.id, body.input ?? {});
+        auditOutcome = "succeeded";
+        sendJson(response, 200, { ok: true, result });
+        return;
+      }
       if (!WORKSPACE_MCP_TOOLS.includes(body.toolId as (typeof WORKSPACE_MCP_TOOLS)[number])) throw new ApiError("UNKNOWN_TOOL", "Unknown MicroLink MCP tool.");
       const toolId = body.toolId as WorkspaceMcpToolId;
       const schema = toolSchemas[toolId];
@@ -155,6 +176,8 @@ export class McpApplicationApiService {
     return supplied.length === expected.length && timingSafeEqual(supplied, expected);
   }
 }
+
+function pluginToolId(pluginId: string, toolId: string): string { return `plugin_${pluginId.replaceAll("-", "_")}__${toolId.replaceAll("-", "_")}`; }
 
 class ApiError extends Error {
   readonly code: string;

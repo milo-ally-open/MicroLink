@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, safeStorage, shell, Tray } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { createReadStream } from "node:fs";
-import { copyFile, cp, lstat, mkdir, readFile, readdir, readlink, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readFile, readdir, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,11 +46,15 @@ import { TerminalService } from "./services/terminal/TerminalService";
 import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
 import { resolveCodexHome } from "./services/acp/common/harnessAccountHome";
 import { DesktopNotificationService, type NotificationCategory, type NotificationSound } from "./services/desktopNotifications";
+import { PluginCatalogService } from "./services/plugins/PluginCatalogService";
+import { resolvePluginRelativePath } from "./services/plugins/pluginManifest";
+import { PluginRuntimeService } from "./services/plugins/PluginRuntimeService";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let manager: AcpManager | null = null;
 let core: CoreService | null = null;
+let pluginCatalog: PluginCatalogService | null = null;
 let desktopRuntime: ElectronDesktopRuntime | null = null;
 let downloads: DownloadManager | null = null;
 const terminalService = new TerminalService();
@@ -164,6 +168,9 @@ protocol.registerSchemesAsPrivileged([{
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }, {
   scheme: "microlink-file",
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+}, {
+  scheme: "microlink-plugin",
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }]);
 
@@ -623,6 +630,10 @@ app.whenReady().then(async () => {
     deliverMessage: (input) => manager?.deliverCollaborationMessage(input) ?? Promise.resolve(false)
   });
   const adapterRoot = app.isPackaged ? path.join(process.resourcesPath, "app.asar.unpacked") : applicationRoot;
+  const pluginRuntime = new PluginRuntimeService({
+    nodeRuntime: runtime ?? { path: process.execPath, version: process.versions.node, source: "electron" },
+    hostEntryPath: path.join(adapterRoot, "dist", "main", "pluginHost.mjs")
+  });
   const remoteToolPort: RemoteControlToolPort = {
     listConnections: () => remoteWorkspace.listConnections(),
     listDirectory: (workspaceId, connectionId, remotePath) => remoteWorkspace.listWorkspaceDirectory(workspaceId, connectionId, remotePath),
@@ -645,11 +656,12 @@ app.whenReady().then(async () => {
   const applicationApi = new McpApplicationApiService(() => {
     if (!core) throw new Error("MicroLink Core is not ready.");
     return core;
-  }, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")));
+  }, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")), (pluginId, toolId, input) => pluginRuntime.invokeTool(pluginId, toolId, input));
   const communication = new McpHostProcessService({
     nodeRuntime: runtime,
     entryPath: path.join(adapterRoot, "dist", "main", "mcpHost.mjs"),
     applicationApi,
+    getPluginTools: () => pluginRuntime.listTools(),
     onUnexpectedExit: (registrations, exitCode) => manager?.handleMcpHostExit(registrations, exitCode)
   });
   const userDataPath = app.getPath("userData");
@@ -670,11 +682,36 @@ app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
     collaboration, conversations, communication, questions, permissions, runtime, installations: harnessInstallations
   });
+  pluginCatalog = new PluginCatalogService(userDataPath, app.isPackaged ? path.join(process.resourcesPath, "microlink-plugins") : path.join(applicationRoot, "assets", "bundled-plugins"), pluginRuntime);
+  await pluginCatalog.initialize();
+  protocol.handle("microlink-plugin", async (request) => {
+    try {
+      const url = new URL(request.url);
+      const pluginId = url.hostname;
+      const descriptor = pluginCatalog?.getSnapshot().plugins.find((plugin) => plugin.id === pluginId && plugin.enabled && plugin.status === "running");
+      const root = pluginCatalog?.getPluginDirectory(pluginId);
+      if (url.protocol !== "microlink-plugin:" || !descriptor || !root) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
+      const target = resolvePluginRelativePath(root, relativePath);
+      const info = await lstat(target);
+      const canonicalRoot = await realpath(root);
+      const canonicalTarget = await realpath(target);
+      if (!info.isFile() || info.isSymbolicLink() || !canonicalTarget.startsWith(`${canonicalRoot}${path.sep}`)) return new Response(null, { status: 404 });
+      const content = await readFile(canonicalTarget);
+      const extension = path.extname(canonicalTarget).toLowerCase();
+      const mime = ({ ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".woff": "font/woff", ".woff2": "font/woff2" } as Record<string, string>)[extension] ?? "application/octet-stream";
+      return new Response(new Uint8Array(content), { headers: { "Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors 'none'" } });
+    } catch { return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } }); }
+  });
+  pluginCatalog.subscribe(() => {
+    manager?.sessions.invalidateSkillCatalog();
+    void communication.updatePluginTools(pluginRuntime.listTools());
+  });
   core = new CoreService(
     { sessions: manager.sessions, harnessAdministration: manager.harnessAdministration, attachments: manager.attachments, communication: manager.communicationRuntime },
     applicationData,
     questions,
-    { workspaceTodos, remoteWorkspace, workspaceFiles, permissions, mcpTools }
+    { workspaceTodos, remoteWorkspace, workspaceFiles, permissions, mcpTools, plugins: pluginCatalog }
   );
   await manager.initialize();
   console.info("MicroLink Agent services ready.");
@@ -686,7 +723,7 @@ app.whenReady().then(async () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
   registerDownloadHandlers(downloads);
-  registerIpcHandlers(core, electronDesktop);
+  registerIpcHandlers(core, electronDesktop, pluginCatalog);
   registerWorkspaceTodoIpcHandlers(core);
   registerTerminalIpcHandlers(terminalService);
   registerRemoteWorkspaceIpcHandlers(core);
@@ -715,6 +752,8 @@ app.on("before-quit", (event) => {
     catch (error) { console.error("Could not shut down Agent services cleanly:", diagnosticError(error)); }
     finally {
       core?.dispose();
+      await pluginCatalog?.dispose();
+      pluginCatalog = null;
       terminalService.dispose();
       desktopRuntime?.dispose();
       desktopRuntime = null;

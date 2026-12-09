@@ -1,4 +1,4 @@
-import { Children, isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { ArrowDown, Check, ChevronDown, ChevronRight, CircleCheck, Copy, FileImage, LoaderCircle, Wrench, WrapText } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -116,14 +116,40 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
 
 function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string) => void }) {
   const { t } = useI18n();
+  const markdownActions = useRef({ onToast, onOpenWorkspaceFile });
+  useLayoutEffect(() => {
+    markdownActions.current = { onToast, onOpenWorkspaceFile };
+  }, [onToast, onOpenWorkspaceFile]);
+  const stableToast = useCallback((text: string) => markdownActions.current.onToast(text), []);
+  const stableOpenWorkspaceFile = useCallback((path: string) => markdownActions.current.onOpenWorkspaceFile(path), []);
   const markdownComponents = useMemo<Components>(() => ({
-    pre: (props) => <CodeBlock {...props} onToast={onToast} />,
-    a: (props) => <MarkdownLink {...props} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />,
-    img: (props) => <MarkdownImage {...props} onToast={onToast} />
-  }), [onToast, onOpenWorkspaceFile]);
+    pre: (props) => <CodeBlock {...props} onToast={stableToast} />,
+    a: (props) => <MarkdownLink {...props} onToast={stableToast} onOpenWorkspaceFile={stableOpenWorkspaceFile} />,
+    img: (props) => <MarkdownImage {...props} onToast={stableToast} />
+  }), [stableOpenWorkspaceFile, stableToast]);
   if (message.kind === "system") {
     const agent = message.agentId ? agents.find((item) => item.id === message.agentId) : undefined;
     return <div className="system-message"><span className="system-line" />{agent && <AgentAvatar agent={agent} className="system-avatar" />}<span className="system-message-text">{message.text}</span><span className="system-line" /></div>;
+  }
+
+  if (message.kind === "connection_check") {
+    const agentId = message.agentId ?? "codex";
+    const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
+    const checking = message.state === "checking";
+    const succeeded = message.state === "succeeded";
+    return <div className={`connection-check is-${message.state ?? "checking"}`} role={message.state === "failed" ? "alert" : "status"} aria-live="polite">
+      <AgentAvatar agent={agent} className="connection-check-avatar" />
+      <div className="connection-check-copy"><b>{message.text}</b>{message.detail && <span>{message.detail}</span>}</div>
+      {checking ? <LoaderCircle className="connection-check-icon is-spinning" size={16} /> : succeeded ? <Check className="connection-check-icon" size={16} /> : <span className="connection-check-error-mark">!</span>}
+    </div>;
+  }
+  if (message.kind === "thinking") {
+    const agentId = message.agentId ?? "codex";
+    const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
+    return <div className={`thinking-message${message.state === "settling" ? " is-settling" : ""}`} aria-live="polite">
+      <AgentAvatar agent={agent} className="thinking-avatar" />
+      <span className="thinking-agent-name">{agent.name}</span><LoaderCircle className="is-spinning" size={14} /><span>{t("agentThinking")}</span>
+    </div>;
   }
 
   if (message.kind === "activity") {

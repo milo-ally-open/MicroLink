@@ -6,16 +6,18 @@ import { McpQuestionService } from "./McpQuestionService";
 import { McpServerService } from "./McpServerService";
 import { McpWorkspaceService } from "./McpWorkspaceService";
 import type { AgentToolServerRegistration } from "../../../core/application/ports/AgentToolServerPort";
+import type { PluginMcpToolDefinition } from "../../../shared/contracts/plugins";
 
 interface ControlMessage {
   id: string;
-  command: "register" | "update-tools" | "unregister" | "status" | "shutdown";
+  command: "register" | "update-tools" | "update-plugin-tools" | "unregister" | "status" | "shutdown";
   registrationId?: string;
   roomId?: string;
   workspaceId?: string;
   agentId?: string;
   enabledTools?: string[];
   language?: AppLanguage;
+  pluginTools?: PluginMcpToolDefinition[];
 }
 
 const apiEndpoint = process.env.MICROLINK_MCP_APPLICATION_API_ENDPOINT;
@@ -34,7 +36,7 @@ const workspaceTools = new McpWorkspaceService((context) => api.workspaceTodos(c
 const communication = new McpServerService({
   listAgents: (roomId, sourceAgentId, registrationToken) => api.listAgents(registrationToken ?? "", roomId, sourceAgentId),
   sendMessage: (roomId, sourceAgentId, targetAgentId, message, registrationToken) => api.sendMessage(registrationToken ?? "", roomId, sourceAgentId, targetAgentId, message)
-}, questions, workspaceTools);
+}, questions, workspaceTools, (context, pluginId, toolId, input) => api.invokePluginTool(context.registrationToken ?? "", pluginId, toolId, input));
 
 const endpoint = await communication.start();
 writeMessage({ type: "ready", protocolVersion: 1, endpoint });
@@ -53,7 +55,7 @@ async function handleLine(line: string): Promise<void> {
       case "register": {
         const { registrationId, roomId, workspaceId, agentId } = message;
         if (!registrationId || !validId(roomId) || !validId(workspaceId) || !validId(agentId)) throw new Error("Invalid MCP registration context.");
-        const registered = await communication.registerAgent(roomId, workspaceId, agentId as AgentId, message.enabledTools ?? [], message.language ?? "en");
+        const registered = await communication.registerAgent(roomId, workspaceId, agentId as AgentId, message.enabledTools ?? [], message.language ?? "en", message.pluginTools ?? []);
         const record = { ...registered, roomId, workspaceId, agentId };
         registrations.set(registrationId, record);
         reply(message.id, { registrationId, mcpServers: registered.mcpServers });
@@ -64,6 +66,13 @@ async function handleLine(line: string): Promise<void> {
         if (!registration) throw new Error("MCP session registration has expired.");
         const enabledTools = Array.isArray(message.enabledTools) ? message.enabledTools : [];
         await registration.updateTools?.(enabledTools);
+        reply(message.id, { registrationId: message.registrationId, updated: true });
+        return;
+      }
+      case "update-plugin-tools": {
+        const registration = message.registrationId ? registrations.get(message.registrationId) : undefined;
+        if (!registration) throw new Error("MCP session registration has expired.");
+        await registration.updatePluginTools?.(message.pluginTools ?? []);
         reply(message.id, { registrationId: message.registrationId, updated: true });
         return;
       }

@@ -9,6 +9,7 @@ import type { TerminalExitEvent, TerminalOutputEvent, TerminalSessionInfo } from
 import type { CoreEvent } from "./events";
 import type { AgentSkillDescriptor } from "./skills";
 import type { DesktopNotificationPreferences, NotificationCategory, NotificationSound } from "./notifications";
+import type { PluginCatalogSnapshot } from "./plugins";
 export interface DesktopApi {
   connectCore(listener: (event: CoreEventEnvelope) => void): Promise<CoreSnapshot>;
   disconnectCore(): Promise<void>;
@@ -16,6 +17,9 @@ export interface DesktopApi {
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  openPluginDirectory(): Promise<void>;
+  invokePluginAction(pluginId: string, actionId: string, input: unknown): Promise<unknown>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
   cancel(roomId: string): Promise<{ cancelled: true }>;
@@ -119,6 +123,7 @@ export interface CoreClient {
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
   cancel(roomId: string): Promise<{ cancelled: true }>;
@@ -174,6 +179,8 @@ export type DesktopCapabilities = Pick<DesktopApi,
   | "chooseHarnessExecutable"
   | "chooseHarnessDirectory"
   | "openExternal"
+  | "openPluginDirectory"
+  | "invokePluginAction"
   | "generatedImagePreview"
   | "previewWorkspaceImage"
   | "openWorkspacePath"

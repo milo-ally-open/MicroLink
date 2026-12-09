@@ -1,15 +1,16 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { Bell, Check, FolderOpen, Languages, Moon, Settings2, SlidersHorizontal, UserRound, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Bell, Check, FolderOpen, Languages, Moon, Puzzle, Settings2, SlidersHorizontal, UserRound, Volume2, VolumeX, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { DesktopNotificationPreferences, NotificationCategory } from "@shared/contracts/notifications";
 import type { AgentUpdate, RuntimeStatus } from "@shared/contracts/agent";
 import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness";
 import type { AppLanguage } from "@shared/contracts/application";
+import type { PluginCatalogSnapshot } from "@shared/contracts/plugins";
 import type { ProjectWorkspace, UserProfile } from "../model";
 import { useI18n } from "../i18n";
 import { ChoicePicker } from "./ChoicePicker";
 import { SettingsDialog } from "./SettingsDialog";
 
-type Section = "profile" | "appearance" | "notifications" | "workspaces" | "agents";
+type Section = "profile" | "appearance" | "notifications" | "workspaces" | "agents" | "plugins";
 interface Props {
   open: boolean;
   initialSection: "profile" | "agents";
@@ -26,6 +27,9 @@ interface Props {
   onSaveAgentSettings: (updates: AgentUpdate[], harnesses: HarnessConfiguration[]) => Promise<void>;
   onOpenBrowser: (url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) => void;
   onEditWorkspace: (workspaceId: string) => void;
+  pluginCatalog: PluginCatalogSnapshot;
+  onSetPluginEnabled: (pluginId: string, enabled: boolean) => Promise<void>;
+  onOpenPluginDirectory: () => Promise<void>;
 }
 
 const sections: Array<{ id: Section; icon: typeof UserRound; label: string }> = [
@@ -33,7 +37,8 @@ const sections: Array<{ id: Section; icon: typeof UserRound; label: string }> = 
   { id: "appearance", icon: SlidersHorizontal, label: "settingsNavAppearance" },
   { id: "notifications", icon: Bell, label: "settingsNavNotifications" },
   { id: "workspaces", icon: FolderOpen, label: "settingsNavWorkspaces" },
-  { id: "agents", icon: Settings2, label: "settingsNavAgents" }
+  { id: "agents", icon: Settings2, label: "settingsNavAgents" },
+  { id: "plugins", icon: Puzzle, label: "settingsNavPlugins" }
 ];
 
 const categoryLabels: Record<NotificationCategory, string> = {
@@ -57,6 +62,7 @@ export function SettingsWorkbench(props: Props) {
   const [error, setError] = useState("");
   const [preferences, setPreferences] = useState<DesktopNotificationPreferences | null>(null);
   const [notificationError, setNotificationError] = useState("");
+  const [pluginError, setPluginError] = useState("");
 
   useEffect(() => {
     if (!props.open) return;
@@ -125,6 +131,16 @@ export function SettingsWorkbench(props: Props) {
     if (section === "workspaces") return <div className="settings-workbench-content">
       <SectionHeading title={t("settingsWorkspacesTitle")} description={t("settingsWorkspacesDescription")} />
       <div className="settings-card-list">{props.workspaces.map((workspace) => <div className="settings-workspace-row" key={workspace.id}><FolderOpen size={17} /><span><b>{workspace.name}</b><small>{workspace.folders.length ? workspace.folders.join(" · ") : t("settingsNoLocalFolders")}</small></span><button className="secondary-button" onClick={() => { props.onEditWorkspace(workspace.id); props.onClose(); }}>{t("settingsManage")}</button></div>)}</div>
+    </div>;
+
+    if (section === "plugins") return <div className="settings-workbench-content">
+      <SectionHeading title={t("settingsPluginsTitle")} description={t("settingsPluginsDescription")} />
+      <div className="settings-actions"><button className="secondary-button" onClick={() => void props.onOpenPluginDirectory().catch((reason: unknown) => setPluginError(errorText(reason)))}><FolderOpen size={14} />{t("settingsOpenPluginFolder")}</button><code className="plugin-directory-hint">{t("settingsPluginFolderHint")}</code></div>
+      <div className="settings-card-list plugin-settings-list">{props.pluginCatalog.plugins.length ? props.pluginCatalog.plugins.map((plugin) => <div className="settings-toggle-row plugin-settings-row" key={plugin.id}>
+        <span><b>{plugin.name} <small className="plugin-version">v{plugin.version}</small></b><small>{plugin.description || plugin.id}</small>{plugin.mcpGroups?.map((group) => <small className="plugin-mcp-group" key={group.id}><b>MCP · {group.name}</b>{group.description ? ` — ${group.description}` : ""}<br />{group.toolIds.join(" · ")}</small>)}{plugin.error && <small className="plugin-error">{plugin.error}</small>}</span>
+        <label className="plugin-switch"><input type="checkbox" checked={plugin.enabled} disabled={plugin.status === "invalid"} onChange={(event) => void props.onSetPluginEnabled(plugin.id, event.target.checked).catch((reason: unknown) => setPluginError(errorText(reason)))} /><span /></label>
+      </div>) : <div className="settings-empty-state">{t("settingsNoPlugins")}</div>}</div>
+      {pluginError && <div className="form-error">{pluginError}</div>}
     </div>;
 
     return <div className="settings-workbench-content">

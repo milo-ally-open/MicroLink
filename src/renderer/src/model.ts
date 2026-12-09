@@ -7,7 +7,7 @@ import type { WorkspaceFolderAssociation } from "../../shared/contracts/workspac
 import { formatAgentPrompt, getAgentPromptMessages } from "../../shared/agentPromptI18n.ts";
 import { matchesWorkspaceMcpResultOutput } from "./agentToolOutput.ts";
 
-export type MessageKind = "user" | "assistant" | "system" | "activity" | "workspace_mcp";
+export type MessageKind = "user" | "assistant" | "system" | "activity" | "workspace_mcp" | "connection_check" | "thinking";
 
 export interface ChatMessage {
   id: string;

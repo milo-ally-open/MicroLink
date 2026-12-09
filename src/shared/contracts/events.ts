@@ -3,6 +3,7 @@ import type { HarnessId } from "./harness";
 import type { SessionUpdateEvent } from "./acpSessionEvents";
 import type { ApplicationDataCommand } from "./application";
 import type { WorkspaceFileChange } from "./workspace";
+import type { PluginCatalogSnapshot } from "./plugins";
 
 export interface PermissionOption {
   optionId: string;
@@ -35,6 +36,16 @@ export interface AgentStatusEvent {
   detail?: string;
 }
 
+export interface AgentConnectionCheckEvent {
+  type: "agent_connection_check";
+  checkId: string;
+  roomId: string;
+  agentId: AgentId;
+  status: "checking" | "succeeded" | "failed";
+  detail?: string;
+  at: number;
+}
+
 export type WorkspaceMcpOperationStatus = "running" | "succeeded" | "failed";
 
 export interface WorkspaceMcpOperationEvent {
@@ -54,6 +65,8 @@ export interface WorkspaceMcpOperationEvent {
 }
 
 export type CoreEvent =
+  | { type: "plugin_catalog_changed"; catalog: PluginCatalogSnapshot }
+  | AgentConnectionCheckEvent
   | { type: "application_data_changed"; command: Exclude<ApplicationDataCommand, { type: "initialize" }> }
   | WorkspaceMcpOperationEvent
   | { type: "workspace_todo_changed"; workspaceId: string; todoId: string; operation: "created" | "updated" | "deleted" }

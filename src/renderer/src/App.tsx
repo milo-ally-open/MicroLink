@@ -6,11 +6,13 @@ import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness"
 import type { AppLanguage } from "@shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import type { AttachmentReference } from "@shared/contracts/acp";
+import type { PluginCatalogSnapshot, PluginIconId } from "@shared/contracts/plugins";
 import { AgentRail } from "./components/AgentRail";
 import { BrowserPanel } from "./components/BrowserPanel";
 import { FileWorkbench } from "./components/workspace/FileWorkbench";
 import { InspectorTabs } from "./components/InspectorTabs";
 import { InspectorStart } from "./components/InspectorStart";
+import { PluginPanel } from "./components/PluginPanel";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
@@ -37,13 +39,16 @@ const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
 const CONNECTION_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
 
-type InspectorTabKind = "start" | "agents" | "browser" | "files" | "terminal";
+type InspectorTabKind = "start" | "agents" | "browser" | "files" | "terminal" | "plugin";
 interface InspectorTabState {
   id: string;
   kind: InspectorTabKind;
   url?: string;
   code?: string;
   login?: { kind: "codex" | "deepseek"; harnessId: HarnessId };
+  pluginId?: string;
+  panelId?: string;
+  icon?: PluginIconId;
 }
 
 interface WorkspaceFileOpenRequest {
@@ -92,6 +97,7 @@ export function App() {
 function AppContent({ language }: { language: AppLanguage }) {
   const { t, setLanguage } = useI18n();
   const [status, setStatus] = useState<RuntimeStatus | null>(null);
+  const [pluginCatalog, setPluginCatalog] = useState<PluginCatalogSnapshot>({ revision: 0, plugins: [] });
   const statusRef = useRef<RuntimeStatus | null>(null);
   const runtimeEventHandlerRef = useRef<(event: CoreEvent) => void>(() => undefined);
   const agentCreationWorkspaceRef = useRef<string | null>(null);
@@ -110,7 +116,6 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
   const [confirmDialogRequest, setConfirmDialogRequest] = useState<ConfirmDialogRequest | null>(null);
   const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("microlink.theme", "tongpin.theme") === "dark" ? "dark" : "light");
-  const [terminalOpen, setTerminalOpen] = useState(() => localStorage.getItem("microlink.terminal-open") === "true");
   const [terminalHeight, setTerminalHeight] = useState(() => {
     const stored = Number(localStorage.getItem("microlink.terminal-height"));
     return Number.isFinite(stored) && stored >= 180 ? Math.min(900, stored) : 280;
@@ -205,9 +210,28 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
   }
 
+  function settleThinkingMessages(roomId: string, agentId: AgentId) {
+    let settlingIds: string[] = [];
+    updateConversation(roomId, (room) => {
+      const messages = room.messages.map((message) => {
+        if (message.kind !== "thinking" || message.agentId !== agentId || message.state !== "working") return message;
+        settlingIds.push(message.id);
+        return { ...message, state: "settling" };
+      });
+      return settlingIds.length ? { ...room, messages, updatedAt: Date.now() } : room;
+    });
+    if (settlingIds.length) {
+      const removeIds = new Set(settlingIds);
+      window.setTimeout(() => updateConversation(roomId, (room) => {
+        const messages = room.messages.filter((message) => !removeIds.has(message.id));
+        return messages.length === room.messages.length ? room : { ...room, messages, updatedAt: Date.now() };
+      }), 240);
+    }
+  }
+
   // Keep the IPC subscription stable while refreshing its state adapter after
   // each render so events always use the current language and workspace.
-  runtimeEventHandlerRef.current = createRuntimeEventHandler({
+  const runtimeEventHandler = createRuntimeEventHandler({
     agents: () => status?.agents,
     status: setStatus,
     conversations: setConversations,
@@ -221,6 +245,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     toast,
     t
   });
+  runtimeEventHandlerRef.current = (event) => {
+    if (event.type === "plugin_catalog_changed") setPluginCatalog(event.catalog);
+    runtimeEventHandler(event);
+  };
 
   useEffect(() => {
     localStorage.setItem("microlink.theme", theme);
@@ -244,7 +272,6 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   useEffect(() => { localStorage.setItem("microlink.sidebar-width", String(sidebarWidth)); }, [sidebarWidth]);
   useEffect(() => { localStorage.setItem("microlink.inspector-width", String(inspectorWidth)); }, [inspectorWidth]);
-  useEffect(() => { localStorage.setItem("microlink.terminal-open", String(terminalOpen)); }, [terminalOpen]);
   useEffect(() => { localStorage.setItem("microlink.terminal-height", String(terminalHeight)); }, [terminalHeight]);
 
   useEffect(() => {
@@ -282,6 +309,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     window.core.connectCore((envelope) => runtimeEventHandlerRef.current(envelope.event)).then((snapshot) => {
       if (disposed) return;
       const value = snapshot.runtime;
+      setPluginCatalog(snapshot.pluginCatalog ?? { revision: 0, plugins: [] });
       statusRef.current = value;
       setStatus(value);
       for (const pending of snapshot.pendingPermissions) runtimeEventHandlerRef.current(pending);
@@ -585,10 +613,11 @@ function AppContent({ language }: { language: AppLanguage }) {
       createdAt: Date.now(),
       attachments
     };
+    const thinkingMessages: ChatMessage[] = recipients.map((agentId) => ({ id: `thinking:${activeConversation.id}:${agentId}:${crypto.randomUUID()}`, kind: "thinking", agentId, text: "", createdAt: Date.now(), state: "working" }));
     updateConversation(activeConversation.id, (room) => ({
       ...room,
       title: room.messages.length === 0 && text && !room.titleManuallySet ? text.replace(/\s+/g, " ").slice(0, 32) : room.title,
-      messages: [...room.messages, userMessage],
+      messages: [...room.messages, userMessage, ...thinkingMessages],
       updatedAt: Date.now()
     }));
     setRuntimeError("");
@@ -596,6 +625,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       await window.core.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences, skillSelections });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      for (const agentId of recipients) { settleAgentActivityMessages(activeConversation.id, agentId, "failed"); settleThinkingMessages(activeConversation.id, agentId); }
       appendMessage(activeConversation.id, { id: crypto.randomUUID(), kind: "system", text: message, createdAt: Date.now() });
       toast(message);
     }
@@ -654,7 +684,8 @@ function AppContent({ language }: { language: AppLanguage }) {
       running: mcp.running,
       endpoint: mcp.endpoint,
       registeredSessions: mcp.registrations.length,
-      currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId)
+      currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId),
+      pluginGroups: pluginCatalog.plugins.filter((plugin) => plugin.enabled && plugin.status === "running").flatMap((plugin) => (plugin.mcpGroups ?? []).map((group) => ({ pluginId: plugin.id, pluginName: plugin.name, ...group })))
     };
   }
 
@@ -670,7 +701,8 @@ function AppContent({ language }: { language: AppLanguage }) {
       running: mcp.running,
       endpoint: mcp.endpoint,
       registeredSessions: mcp.registrations.length,
-      currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId)
+      currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId),
+      pluginGroups: pluginCatalog.plugins.filter((plugin) => plugin.enabled && plugin.status === "running").flatMap((plugin) => (plugin.mcpGroups ?? []).map((group) => ({ pluginId: plugin.id, pluginName: plugin.name, ...group })))
     };
   }
 
@@ -788,16 +820,6 @@ function AppContent({ language }: { language: AppLanguage }) {
     addInspectorTab("agents");
   }
 
-  function openBrowserTab() {
-    const blank = inspectorTabs.find((tab) => tab.kind === "browser" && !tab.url && !tab.login);
-    if (blank) {
-      setActiveInspectorTab(blank.id);
-      setInspectorOpen(true);
-      return;
-    }
-    addInspectorTab("browser", { url: "" });
-  }
-
   function openFilesTab() {
     const existing = inspectorTabs.find((tab) => tab.kind === "files");
     let tabId: string;
@@ -812,20 +834,18 @@ function AppContent({ language }: { language: AppLanguage }) {
     return tabId;
   }
 
-  function openTerminalTab() {
-    const existing = inspectorTabs.find((tab) => tab.kind === "terminal");
-    const tabId = existing?.id ?? addInspectorTab("terminal").id;
-    setActiveInspectorTab(tabId);
+  function openPluginTab(pluginId: string, panelId: string) {
+    const plugin = pluginCatalog.plugins.find((item) => item.id === pluginId && item.enabled && item.status === "running");
+    const panel = plugin?.panels.find((item) => item.id === panelId);
+    if (!plugin || !panel) return;
+    const id = `plugin:${pluginId}/${panelId}`;
+    setInspectorTabs((current) => current.some((tab) => tab.id === id) ? current : [...current, { id, kind: "plugin", pluginId, panelId, icon: panel.icon }]);
+    setActiveInspectorTab(id);
     setInspectorOpen(true);
-    setInspectorWidth((width) => Math.max(width, Math.min(760, Math.round(window.innerWidth * 0.4))));
-    return tabId;
   }
 
   function selectInspectorTab(id: string) {
     setActiveInspectorTab(id);
-    if (inspectorTabs.some((tab) => tab.id === id && tab.kind === "terminal")) {
-      setInspectorWidth((width) => Math.max(width, Math.min(760, Math.round(window.innerWidth * 0.4))));
-    }
   }
 
   function openWorkspaceReference(path: string) {
@@ -973,12 +993,12 @@ function AppContent({ language }: { language: AppLanguage }) {
     <AppSidebar workspaces={workspaces} conversations={conversations} runningConversationIds={runningConversationIds} activeId={activeConversation.id} activeWorkspaceId={activeWorkspace?.id ?? activeWorkspaceIdRef.current} isOpen={sidebarOpen} onNew={(workspaceId) => workspaceId ? createConversationInWorkspace(workspaceId) : createNewConversation()} onSelect={selectConversation} onDeleteConversation={(id) => void deleteConversation(id)} onRenameConversation={renameConversation} onSelectWorkspace={selectWorkspace} onRemoveWorkspace={(id) => void removeWorkspace(id)} onAddFolders={(id) => void addWorkspaceFolders(id)} onEditWorkspace={editWorkspace} onCreateWorkspace={() => { setEditingWorkspaceId(null); setWorkspaceDialogOpen(true); }} onEditProfile={() => { setSettingsInitialSection("profile"); setHarnessSettingsId(null); setProfileOpen(true); }} />
       <PanelResizer side="left" variable="--sidebar-width" value={sidebarWidth} liveRef={sidebarWidthLive} disabled={!sidebarOpen} onResize={setSidebarWidth} availableWidth={() => window.innerWidth - (inspectorOpen && window.innerWidth > 980 ? inspectorWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
 
-      <main className={`conversation-main${terminalOpen ? " terminal-open" : ""}`} style={{ "--terminal-height": `${terminalHeight}px` } as CSSProperties}>
+      <main className="conversation-main">
         <div className="window-controls-row">
           <button className="window-sidebar-toggle" onClick={() => setSidebarOpen((open) => !open)} aria-label={sidebarOpen ? t("hideSidebar") : t("showSidebar")}>{sidebarOpen ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}</button>
           {runtimeError && <span className="runtime-alert"><AlertCircle size={13} />{runtimeError}</span>}
         </div>
-        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} terminalOpen={terminalOpen} onToggleTerminal={() => setTerminalOpen((current) => !current)} inspectorOpen={inspectorOpen} pendingPermissions={pendingAttentionTotal} onToggleInspector={toggleInspector} />
+        <ChatHeader conversation={activeConversation} workspaceName={activeWorkspace?.name ?? t("workspaces")} theme={theme} onToggleTheme={() => setTheme((current) => current === "dark" ? "light" : "dark")} inspectorOpen={inspectorOpen} pendingPermissions={pendingAttentionTotal} onToggleInspector={toggleInspector} />
         <div className={`chat-stage${activeConversation.messages.length === 0 ? " is-empty" : ""}${firstSendAnimationRoomId === activeConversation.id ? " is-first-send" : ""}`}>
           <MessageList
             conversation={activeConversation}
@@ -993,7 +1013,6 @@ function AppContent({ language }: { language: AppLanguage }) {
           />
           <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
-        <TerminalPanel open={terminalOpen} theme={theme} cwd={activeWorkspace?.folders[0]} height={terminalHeight} onHeightChange={setTerminalHeight} onClosePanel={() => setTerminalOpen(false)} />
       </main>
 
       <PanelResizer side="right" variable="--inspector-width" value={inspectorWidth} liveRef={inspectorWidthLive} disabled={!inspectorOpen} onResize={setInspectorWidth} availableWidth={() => window.innerWidth - (sidebarOpen && window.innerWidth > 760 ? sidebarWidth + 6 : 0) - 6 - Math.max(360, Math.round(window.innerWidth * 0.2))} />
@@ -1007,7 +1026,8 @@ function AppContent({ language }: { language: AppLanguage }) {
             ...inspectorTabs.map((tab) => ({
               id: tab.id,
               kind: tab.kind,
-              label: tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "files" ? t("fileWorkbench") : tab.kind === "terminal" ? t("terminal") : t("browserTab"),
+              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "files" ? t("fileWorkbench") : tab.kind === "terminal" ? t("terminal") : t("browserTab"),
+              icon: tab.icon,
               onClose: () => void closeInspectorTab(tab.id)
             }))
           ]}
@@ -1015,7 +1035,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         <div className="inspector-panel-body">
           {inspectorTabs.map((tab) => <div className="inspector-pane" key={tab.id} hidden={activeInspectorTab !== tab.id}>
             {tab.kind === "start"
-              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenBrowser={openBrowserTab} onOpenFiles={openFilesTab} onOpenTerminal={openTerminalTab} />
+              ? <InspectorStart onOpenAgents={openAgentsTab} onOpenFiles={openFilesTab} plugins={pluginCatalog.plugins} onOpenPlugin={openPluginTab} />
               : tab.kind === "agents"
                 ? <AgentRail status={status} roomId={activeConversation.id} selected={activeConversation.agentIds} workspace={activeWorkspace} todoRevision={workspaceTodoRevisions[activeWorkspace?.id ?? ""] ?? 0} onToast={toast} onToggleAgent={toggleAgent} onStopAgent={(id) => void stopAgent(id)} onAddAgent={openWorkspaceAgentCreator} onEditAgent={openAgentEditor} onDeleteAgent={(id) => void deleteAgentInstance(id)} onOpenHarnessSettings={openHarnessSettings} pendingCounts={attentionCounts} onOpenPending={(agentId) => {
                   const question = questions.find((item) => item.agentId === agentId);
@@ -1027,7 +1047,14 @@ function AppContent({ language }: { language: AppLanguage }) {
                   code={tab.code}
                   onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
                 />
-                : tab.kind === "terminal" ? <TerminalPanel
+                : tab.kind === "plugin" ? (() => {
+                  const plugin = pluginCatalog.plugins.find((item) => item.id === tab.pluginId && item.enabled && item.status === "running");
+                  const panel = plugin?.panels.find((item) => item.id === tab.panelId);
+                  if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
+                  if (plugin.builtIn && panel.hostView === "browser") return <BrowserPanel url="" onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} />;
+                  if (plugin.builtIn && panel.hostView === "terminal") return <TerminalPanel dock="right" open={activeInspectorTab === tab.id} theme={theme} cwd={activeWorkspace?.folders[0]} height={terminalHeight} onHeightChange={setTerminalHeight} onClosePanel={() => void closeInspectorTab(tab.id)} />;
+                  return <PluginPanel plugin={plugin} panel={panel} onOpenLink={(url) => void window.microlink.openExternal(url)} />;
+                })() : tab.kind === "terminal" ? <TerminalPanel
                   dock="right"
                   open={activeInspectorTab === tab.id}
                   theme={theme}
@@ -1042,7 +1069,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       </div>}
 
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} workspaceAssociations={activeWorkspace?.folderAssociations ?? (activeWorkspace?.folders ?? []).map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
+      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onOpenPluginDirectory={() => window.microlink.openPluginDirectory()} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
       <ConfirmDialog request={confirmDialogRequest} onClose={() => setConfirmDialogRequest(null)} onConfirm={(request) => { setConfirmDialogRequest(null); void request.onConfirm(); }} />

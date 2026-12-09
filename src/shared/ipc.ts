@@ -7,6 +7,9 @@ export const IPC = {
   appDataCommand: "app-data:command",
   status: "runtime:status",
   agentSkills: "runtime:agent-skills",
+  pluginEnabled: "plugins:set-enabled",
+  pluginDirectoryOpen: "plugins:open-directory",
+  pluginAction: "plugins:invoke-action",
   prompt: "runtime:prompt",
   deleteConversation: "runtime:delete-conversation",
   cancel: "runtime:cancel",
@@ -95,6 +98,9 @@ export interface IpcContract {
   [IPC.remoteConnectionSave]: { args: [input: RemoteConnectionInput, trustedFingerprint: string]; result: RemoteConnectionProfile };
   [IPC.remoteConnectionDelete]: { args: [connectionId: string]; result: void };
   [IPC.remoteDirectoryBrowse]: { args: [connectionId: string, remotePath: string]; result: RemoteDirectoryListing };
+  [IPC.pluginEnabled]: { args: [pluginId: string, enabled: boolean]; result: import("./contracts/plugins").PluginCatalogSnapshot };
+  [IPC.pluginDirectoryOpen]: { args: []; result: void };
+  [IPC.pluginAction]: { args: [pluginId: string, actionId: string, input: unknown]; result: unknown };
   [IPC.terminalCreate]: { args: [sessionId: string, cwd?: string]; result: TerminalSessionInfo };
   [IPC.terminalWrite]: { args: [sessionId: string, data: string]; result: void };
   [IPC.terminalResize]: { args: [sessionId: string, columns: number, rows: number]; result: void };
