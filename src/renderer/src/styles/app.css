@@ -811,6 +811,8 @@ body.is-panel-resizing .app-shell { transition: none; }
 .modal-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 17px; color: #999995; background: #f5f5f3; border-top: 1px solid #e8e8e5; font-size: 8px; }
 /* WeChat-style pending-approval badge on the member rail avatar. */
 .member-avatar-wrap { position: relative; display: inline-flex; flex: none; }
+.member-runtime-indicator { position: absolute; right: -3px; bottom: -3px; z-index: 1; width: 9px; height: 9px; background: #21a366; border: 2px solid #fbfbfa; border-radius: 50%; animation: led-pulse 1.15s ease-in-out infinite; }
+.app-shell[data-theme="dark"] .member-runtime-indicator { filter: invert(1); }
 .member-permission-badge { position: absolute; top: -5px; right: -6px; z-index: 1; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 4px; color: #fff; background: #e5484d; border: 2px solid #fbfbfa; border-radius: 999px; font: 600 8px/1 "Cascadia Mono", Consolas, monospace; cursor: pointer; animation: permission-pop .38s cubic-bezier(.22, 1.4, .36, 1) both, permission-pulse 1.8s ease-in-out .38s infinite; }
 .member-permission-badge:hover { background: #d3363c; }
 .member-permission-badge::after { content: ""; position: absolute; inset: -3px; border: 2px solid #e5484d; border-radius: 999px; pointer-events: none; animation: permission-ring 1.8s ease-out .2s infinite; }

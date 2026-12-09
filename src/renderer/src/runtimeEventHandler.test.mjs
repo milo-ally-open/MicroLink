@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRuntimeEventHandler } from "./runtimeEventHandler.ts";
+import { isAgentRunning } from "./model.ts";
+
+test("Agent running indicator reflects busy sessions in every conversation", () => {
+  const status = {
+    live: {
+      codex: { id: "codex", state: "busy", sessions: [{ roomId: "other-room", status: "busy" }] }
+    }
+  };
+  assert.equal(isAgentRunning(status, "codex"), true);
+  assert.equal(isAgentRunning(status, "missing"), false);
+  assert.equal(isAgentRunning({ live: { codex: { id: "codex", state: "online", sessions: [{ roomId: "other-room", status: "online" }] } } }, "codex"), false);
+});
 
 function createHarness() {
   let conversation = {

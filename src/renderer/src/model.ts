@@ -363,6 +363,11 @@ export function statusForAgent(status: RuntimeStatus | null, id: AgentId) {
   return status?.live[id];
 }
 
+/** Whether any ACP conversation currently has an active turn for this Agent. */
+export function isAgentRunning(status: RuntimeStatus | null, id: AgentId): boolean {
+  return status?.live[id]?.sessions.some((session) => session.status === "busy") ?? false;
+}
+
 export function permissionFallback(event: PermissionRequestEvent): string {
   return event.options.find((option) => option.kind?.startsWith("reject"))?.optionId ?? "cancelled";
 }

@@ -7,6 +7,7 @@ import { AgentBrandLogo } from "./AgentBrandLogo";
 import { AgentAvatar } from "./AgentAvatar";
 import { useI18n } from "../i18n";
 import { WorkspaceTodoPanel } from "./workspace/WorkspaceTodoPanel";
+import { isAgentRunning } from "../model";
 
 interface Props {
   status: RuntimeStatus | null;
@@ -56,7 +57,11 @@ export function AgentRail({ status, roomId, selected, workspace, todoRevision, o
             {isOpen && <div className="member-agent-list">
               {instances.map((agent) => {
                 const expanded = expandedAgents[agent.id] ?? false;
-                const isBusy = status?.live[agent.id]?.sessions.some((session) => session.roomId === roomId && session.status === "busy") ?? false;
+                const sessions = status?.live[agent.id]?.sessions ?? [];
+                // This rail represents the Agent instance, not only the selected
+                // conversation. A busy turn in another room must still light it.
+                const isRunning = isAgentRunning(status, agent.id);
+                const isBusyInRoom = sessions.some((session) => session.roomId === roomId && session.status === "busy");
                 const pendingCount = pendingCounts[agent.id] ?? 0;
                 return <section className={`member-agent${expanded ? " is-open" : ""}${pendingCount > 0 ? " has-permission" : ""}`} key={agent.id}>
                   <div className="member-agent-row">
@@ -65,6 +70,7 @@ export function AgentRail({ status, roomId, selected, workspace, todoRevision, o
                     </button>
                     <span className="member-avatar-wrap">
                       <AgentAvatar agent={agent} />
+                      {isRunning && <span className="member-runtime-indicator" role="status" aria-label={t("agentRunning", { name: agent.name })} title={t("agentRunning", { name: agent.name })} />}
                       {pendingCount > 0 && <button key={`${agent.id}-${pendingCount}`} type="button" className="member-permission-badge" onClick={() => onOpenPending(agent.id)} aria-label={t("attentionBadge", { count: pendingCount })} title={t("attentionBadge", { count: pendingCount })}>{pendingCount > 99 ? "99+" : pendingCount}</button>}
                     </span>
                     <button type="button" className="member-agent-summary" onClick={() => setExpandedAgents((current) => ({ ...current, [agent.id]: !current[agent.id] }))}>
@@ -73,7 +79,7 @@ export function AgentRail({ status, roomId, selected, workspace, todoRevision, o
                     </button>
                     <button type="button" className="member-action" title={t("editNamedAgent", { name: agent.name })} aria-label={t("editNamedAgent", { name: agent.name })} onClick={() => onEditAgent(agent.id)}><Pencil size={12} /></button>
                     <button type="button" className="member-action member-delete" title={t("deleteNamedAgent", { name: agent.name })} aria-label={t("deleteAgentAria", { name: agent.name })} onClick={() => onDeleteAgent(agent.id)}><Trash2 size={12} /></button>
-                    {isBusy && <button type="button" className="member-stop" title={t("stopNamedAgent", { name: agent.name })} aria-label={t("stopAgentTask", { name: agent.name })} onClick={() => onStopAgent(agent.id)}><Square size={11} fill="currentColor" /></button>}
+                    {isBusyInRoom && <button type="button" className="member-stop" title={t("stopNamedAgent", { name: agent.name })} aria-label={t("stopAgentTask", { name: agent.name })} onClick={() => onStopAgent(agent.id)}><Square size={11} fill="currentColor" /></button>}
                     <button type="button" className={`member-select${selected.includes(agent.id) ? " is-selected" : ""}`} title={selected.includes(agent.id) ? t("selectedThisTurn") : t("addThisTurn")} aria-label={t(selected.includes(agent.id) ? "removeFromTurn" : "joinTurn", { name: agent.name })} aria-pressed={selected.includes(agent.id)} disabled={!agent.configured} onClick={() => onToggleAgent(agent.id)}><span>{selected.includes(agent.id) && <Check size={11} />}</span></button>
                   </div>
                   {expanded && <div className="member-agent-details">
