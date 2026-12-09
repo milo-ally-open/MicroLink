@@ -4,13 +4,14 @@ import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { HarnessCapabilityProfile, HarnessId } from "@shared/contracts/harness";
 import type { AttachmentReference } from "@shared/contracts/acp";
 import type { AgentSkillDescriptor, AgentSkillSelection, AgentSkillSelections } from "@shared/contracts/skills";
-import { WORKSPACE_MCP_TOOLS, WORKSPACE_MCP_TOOL_GROUPS, type WorkspaceMcpToolId } from "@shared/workspaceMcpTools";
+import { WORKSPACE_MCP_TOOL_GROUPS, type WorkspaceMcpToolId } from "@shared/workspaceMcpTools";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { useI18n } from "../i18n";
 import { moveSkillPickerIndex } from "../skillPickerNavigation";
 import { addAgentSkillSelection, removeAgentSkillSelection } from "../skillPickerSelection";
+import { countWorkspaceMcpTools } from "../mcpToolCount";
 
 interface Props {
   roomId: string;
@@ -781,7 +782,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
           </div>
           <div className="slash-communication-section"><small>{t("currentChat")}</small><div className="slash-agent-pills">{result.currentAgents.length ? result.currentAgents.map((agent) => <span key={agent}>{agent}</span>) : <span className="slash-no-agents">{t("noConversations")}</span>}</div></div>
           <div className="slash-communication-tools">
-            <small>{t("workspaceMcp")} · {WORKSPACE_MCP_TOOLS.length}</small>
+            <small>{t("workspaceMcp")} · {countWorkspaceMcpTools(result.pluginGroups)}</small>
             <div className="slash-mcp-tool-groups">
               {WORKSPACE_MCP_TOOL_GROUPS.map(({ id, toolIds }) => <section className="slash-mcp-tool-group" key={id}>
                 <header><b>{t(WORKSPACE_MCP_GROUP_LABELS[id])}</b><small>{toolIds.length}</small></header>
