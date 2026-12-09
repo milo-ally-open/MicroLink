@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { resolveCodexHome, resolveDshAccountHome } from "./harnessAccountHome.ts";
+import { resolveCodexHome } from "./codex/auth/codexAccountHome.ts";
+import { resolveDshAccountHome } from "./dsh/auth/dshAccountHome.ts";
 
 test("Harness account homes reuse explicit, inherited, and existing signed-in profiles without copying credentials", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "microlink-harness-home-"));

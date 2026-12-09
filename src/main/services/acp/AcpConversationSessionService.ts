@@ -1,21 +1,21 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import type { CoreEvent } from "../../../shared/contracts/events";
-import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
-import type { AttachmentReference, PromptRequest } from "../../../shared/contracts/acp";
-import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace";
-import type { WorkspaceFolderLookupPort } from "../../../core/application/ports/ApplicationStateRepository";
-import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
-import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService";
-import type { ConversationApplicationService } from "../../../core/application/communication/ConversationApplicationService";
-import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
-import type { AgentSessionPort } from "../../../core/application/ports/AgentSessionPort";
-import type { RuntimeStatus } from "../../../shared/contracts/agent";
-import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../shared/contracts/skills";
-import { discoverAgentSkills, resolveAgentSkillDetails } from "./common/agentSkills.ts";
+import type { CoreEvent } from "../../../shared/contracts/events.ts";
+import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent.ts";
+import type { AttachmentReference, PromptRequest } from "../../../shared/contracts/acp.ts";
+import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace.ts";
+import type { WorkspaceFolderLookupPort } from "../../../core/application/ports/ApplicationStateRepository.ts";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember.ts";
+import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService.ts";
+import type { ConversationApplicationService } from "../../../core/application/communication/ConversationApplicationService.ts";
+import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort.ts";
+import type { AgentSessionPort } from "../../../core/application/ports/AgentSessionPort.ts";
+import type { RuntimeStatus } from "../../../shared/contracts/agent.ts";
+import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../shared/contracts/skills.ts";
+import { discoverAgentSkills, resolveAgentSkillDetails } from "./AgentSkillService.ts";
 import { WorkspaceService } from "../workspace/WorkspaceService.ts";
 import { AcpSessionRuntime, type AcpSessionContext } from "./AcpSessionRuntime.ts";
-import type { AcpConnection } from "./common/AcpConnection";
+import type { AcpConnection } from "./common/AcpConnection.ts";
 
 /** Owns conversation dispatch, workspace scoping, and live ACP session lifecycle. */
 export class AcpConversationSessionService implements AgentSessionPort {
@@ -31,7 +31,7 @@ export class AcpConversationSessionService implements AgentSessionPort {
     emit: (event: CoreEvent) => void;
     getStatus: () => RuntimeStatus;
     getAgents: () => AgentConfiguration[];
-    getHarnesses: () => import("../../../shared/contracts/harness").HarnessConfiguration[];
+    getHarnesses: () => import("../../../shared/contracts/harness.ts").HarnessConfiguration[];
     userDataPath: string;
     createConnection: (agent: AgentConfiguration, roomId: string, context: AcpSessionContext) => AcpConnection;
   };

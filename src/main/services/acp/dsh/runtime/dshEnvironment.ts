@@ -1,5 +1,5 @@
-import type { AgentCapabilitySettings, AgentPermissionProfile } from "../../../../shared/contracts/agent";
-import type { HarnessConfiguration } from "../../../../shared/contracts/harness";
+import type { AgentCapabilitySettings, AgentPermissionProfile } from "../../../../../shared/contracts/agent.ts";
+import type { HarnessConfiguration } from "../../../../../shared/contracts/harness.ts";
 
 /** The per-Agent settings dsh turns into its own environment. */
 export interface DeepSeekEnvironmentAgent {

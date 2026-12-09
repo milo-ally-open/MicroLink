@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
-import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
-import { buildLaunchCommand } from "../../../utils/launchCommand";
-import { captureStderrTail, spawnLoginProcess, terminateLoginProcess } from "../common/loginProcess";
-import { DEEPSEEK_WEB_URL_PATTERN, accountGrantFromCredentials, deepseekWebArgs, isLoopbackWebUrl, type AccountGrantSnapshot } from "./deepseekLogin";
-import { resolveHarnessDshHome } from "./dshHome";
+import type { DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId } from "../../../../../shared/contracts/harness.ts";
+import { capabilityProfileOf } from "../../../../../shared/agentCapabilities.ts";
+import { buildLaunchCommand } from "../../../../utils/launchCommand.ts";
+import { captureStderrTail, spawnLoginProcess, terminateLoginProcess } from "../../common/loginProcess.ts";
+import { DEEPSEEK_WEB_URL_PATTERN, accountGrantFromCredentials, deepseekWebArgs, isLoopbackWebUrl, type AccountGrantSnapshot } from "./deepseekLogin.ts";
+import { resolveHarnessDshHome } from "./dshAccountHome.ts";
 
 /** A temporary dsh web profile serving the DeepSeek sign-in page on loopback. */
 interface RunningLogin {

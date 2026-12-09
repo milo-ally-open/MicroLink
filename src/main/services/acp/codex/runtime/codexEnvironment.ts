@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/contracts/agent";
+import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../../shared/contracts/agent.ts";
 
 /** The per-Agent settings Codex turns into its own environment. */
 export interface CodexEnvironmentAgent {

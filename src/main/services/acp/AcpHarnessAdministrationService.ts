@@ -1,20 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate } from "../../../shared/contracts/agent";
-import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "../../../shared/contracts/harness";
-import { capabilityProfileOf } from "../../../shared/agentCapabilities";
-import type { HarnessAdministrationPort } from "../../../core/application/ports/HarnessAdministrationPort";
-import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
-import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort";
-import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
-import type { AcpConfigurationRegistry } from "./AcpConfigurationRegistry";
-import type { AcpConversationSessionService } from "./AcpConversationSessionService";
-import type { HarnessLaunchService } from "./HarnessLaunchService";
-import type { HarnessConfigurationProbeService } from "./HarnessConfigurationProbeService";
-import type { HarnessAuthenticationService } from "./HarnessAuthenticationService";
-import type { HarnessUsageService } from "../usage/HarnessUsageService";
-import { AcpConnection } from "./common/AcpConnection";
-import { normalizeHarnessConfiguration } from "../../../core/domain/harness/HarnessConfiguration";
-import { configuredAgent } from "./HarnessLaunchService";
+import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentUpdate } from "../../../shared/contracts/agent.ts";
+import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, HarnessConfiguration, HarnessId, HarnessProbeReport, HarnessUsageSnapshot } from "../../../shared/contracts/harness.ts";
+import { capabilityProfileOf } from "../../../shared/agentCapabilities.ts";
+import type { HarnessAdministrationPort } from "../../../core/application/ports/HarnessAdministrationPort.ts";
+import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort.ts";
+import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort.ts";
+import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService.ts";
+import type { AcpConfigurationRegistry } from "./AcpConfigurationRegistry.ts";
+import type { AcpConversationSessionService } from "./AcpConversationSessionService.ts";
+import type { HarnessLaunchService } from "./HarnessLaunchService.ts";
+import type { HarnessConfigurationProbeService } from "./HarnessConfigurationProbeService.ts";
+import type { HarnessAuthenticationService } from "./HarnessAuthenticationService.ts";
+import type { HarnessUsageService } from "../usage/HarnessUsageService.ts";
+import { AcpConnection } from "./common/AcpConnection.ts";
+import { normalizeHarnessConfiguration } from "../../../core/domain/harness/HarnessConfiguration.ts";
+import { configuredAgent } from "./HarnessLaunchService.ts";
 
 /** ACP adapter for Harness setup, authentication, discovery, and account capabilities. */
 export class AcpHarnessAdministrationService implements HarnessAdministrationPort {

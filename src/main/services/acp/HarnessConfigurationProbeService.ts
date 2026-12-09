@@ -1,14 +1,14 @@
-import type { HarnessConfiguration, HarnessProbeReport, HarnessVerification } from "../../../shared/contracts/harness";
-import type { StoredAgent } from "../../../core/domain/agent/AgentConfiguration";
-import { harnessSignature, normalizeHarnessConfiguration, verificationFromReport } from "../../../core/domain/harness/HarnessConfiguration";
-import { agentTemplateForHarness } from "./common/HarnessRegistry";
-import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
-import type { ResolvedHarnessLaunch } from "../../../core/application/ports/HarnessInstallationPort";
-import type { NodeRuntime } from "../../utils/nodeRuntime";
-import type { LaunchCommand } from "../../utils/launchCommand";
-import { probeHarnessConfiguration } from "./common/HarnessProbe";
-import type { DeepSeekPatches } from "./dsh/dshPatches";
-import type { HarnessLaunchService } from "./HarnessLaunchService";
+import type { HarnessConfiguration, HarnessProbeReport, HarnessVerification } from "../../../shared/contracts/harness.ts";
+import type { StoredAgent } from "../../../core/domain/agent/AgentConfiguration.ts";
+import { harnessSignature, normalizeHarnessConfiguration, verificationFromReport } from "../../../core/domain/harness/HarnessConfiguration.ts";
+import { agentTemplateForHarness } from "./common/HarnessRegistry.ts";
+import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService.ts";
+import type { ResolvedHarnessLaunch } from "../../../core/application/ports/HarnessInstallationPort.ts";
+import type { NodeRuntime } from "../../utils/nodeRuntime.ts";
+import type { LaunchCommand } from "../../utils/launchCommand.ts";
+import { probeHarnessConfiguration } from "./common/HarnessProbe.ts";
+import type { DeepSeekPatches } from "./dsh/runtime/dshPatches.ts";
+import type { HarnessLaunchService } from "./HarnessLaunchService.ts";
 
 const PROBE_RESULT_TTL_MS = 30 * 60 * 1000;
 

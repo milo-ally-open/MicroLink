@@ -1,6 +1,6 @@
-import type { AppLanguage } from "../../../../shared/contracts/application";
-import type { HarnessCapabilityProfile } from "../../../../shared/contracts/harness";
-import { getAgentPromptMessages, isDefaultAgentPrompt } from "../../../../shared/agentPromptI18n";
+import type { AppLanguage } from "../../../../shared/contracts/application.ts";
+import type { HarnessCapabilityProfile } from "../../../../shared/contracts/harness.ts";
+import { getAgentPromptMessages, isDefaultAgentPrompt } from "../../../../shared/agentPromptI18n.ts";
 
 export const DEFAULT_AGENT_PROMPTS: Record<HarnessCapabilityProfile, string> = {
   codex: getAgentPromptMessages("en").defaultAgentPrompt,

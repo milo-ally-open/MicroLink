@@ -1,5 +1,5 @@
-import type { AcpSessionUpdate, SessionUpdateEvent } from "../../../../shared/contracts/acp";
-import type { AgentId } from "../../../../shared/contracts/agent";
+import type { AcpSessionUpdate, SessionUpdateEvent } from "../../../../shared/contracts/acp.ts";
+import type { AgentId } from "../../../../shared/contracts/agent.ts";
 
 export interface AcpNotificationContext { roomId: string; agentId: AgentId }
 

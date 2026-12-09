@@ -1,20 +1,19 @@
 import { randomUUID } from "node:crypto";
-import type { CoreEvent } from "../../../shared/contracts/events";
-import type { AgentConfiguration } from "../../../shared/contracts/agent";
-import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, HarnessCapabilityProfile, HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness";
-import { capabilityProfileOf } from "../../../shared/agentCapabilities";
-import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
-import { agentTemplateForHarness, type StoredAgent } from "./common/HarnessRegistry";
-import { AcpConnection } from "./common/AcpConnection";
-import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager";
-import { CodexLoginService } from "./codex/CodexLoginService";
-import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
-import type { DeepSeekPatches } from "./dsh/dshPatches";
-import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort";
-import type { WorkspaceService } from "../workspace";
-import type { HarnessLaunchService } from "./HarnessLaunchService";
-import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
-import type { LaunchCommand } from "../../utils/launchCommand";
+import type { CoreEvent } from "../../../shared/contracts/events.ts";
+import type { AgentConfiguration } from "../../../shared/contracts/agent.ts";
+import type { CodexLoginStartResult, CodexLoginState, DeepSeekLoginStartResult, DeepSeekLoginState, HarnessCapabilityProfile, HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness.ts";
+import { capabilityProfileOf } from "../../../shared/agentCapabilities.ts";
+import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort.ts";
+import { agentTemplateForHarness, type StoredAgent } from "./common/HarnessRegistry.ts";
+import { AcpConnection } from "./common/AcpConnection.ts";
+import { AcpMethodAuthenticationProvider, AgentAuthenticationManager } from "./common/AgentAuthenticationManager.ts";
+import { CodexLoginService } from "./codex/index.ts";
+import { DeepSeekLoginService, type DeepSeekPatches } from "./dsh/index.ts";
+import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort.ts";
+import type { WorkspaceService } from "../workspace/index.ts";
+import type { HarnessLaunchService } from "./HarnessLaunchService.ts";
+import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService.ts";
+import type { LaunchCommand } from "../../utils/launchCommand.ts";
 
 /** Owns account login and OAuth flows associated with configured Harnesses. */
 export class HarnessAuthenticationService {

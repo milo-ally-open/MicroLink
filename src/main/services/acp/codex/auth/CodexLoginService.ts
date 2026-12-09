@@ -1,12 +1,12 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { ChildProcessWithoutNullStreams } from "node:child_process";
-import type { CodexLoginStartResult, CodexLoginState, HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
-import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
-import { buildLaunchCommand } from "../../../utils/launchCommand";
-import { captureStderrTail, spawnLoginProcess, terminateLoginProcess } from "../common/loginProcess";
-import { resolveCodexHome } from "../common/harnessAccountHome";
-import { parseCodexLogin, stripAnsi } from "./codexLogin";
+import type { CodexLoginStartResult, CodexLoginState, HarnessConfiguration, HarnessId } from "../../../../../shared/contracts/harness.ts";
+import { capabilityProfileOf } from "../../../../../shared/agentCapabilities.ts";
+import { buildLaunchCommand } from "../../../../utils/launchCommand.ts";
+import { captureStderrTail, spawnLoginProcess, terminateLoginProcess } from "../../common/loginProcess.ts";
+import { resolveCodexHome } from "./codexAccountHome.ts";
+import { parseCodexLogin, stripAnsi } from "./codexLogin.ts";
 
 /** A Codex CLI device-code login waiting for the user to authorize it. */
 interface RunningLogin {

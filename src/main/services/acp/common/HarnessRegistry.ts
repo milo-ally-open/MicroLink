@@ -1,12 +1,12 @@
-import type { HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness";
+import type { HarnessConfiguration, HarnessId } from "../../../../shared/contracts/harness.ts";
 import { capabilityProfileOf, defaultCapabilitiesFor } from "../../../../shared/agentCapabilities.ts";
 import { defaultPromptFor } from "./agentPrompts.ts";
 import { capabilitiesForHarness, DEFAULT_AGENT_PERMISSION, isAgentId, isCodexReasoningEffort, isReasoningEffort, normalizeAgentPermission, type AgentTemplate, type StoredAgent } from "../../../../core/domain/agent/AgentConfiguration.ts";
 import { defaultHarnessConfigurations, defaultProfileForHarnessId, isHarnessId, normalizeHarnessList } from "../../../../core/domain/harness/HarnessConfiguration.ts";
 import { applyKnownLegacyLaunchMigrations, type HarnessLaunchMigrationBackup } from "../../../../core/domain/harness/harnessLaunchMigration.ts";
 export type { HarnessLaunchMigrationBackup } from "../../../../core/domain/harness/harnessLaunchMigration.ts";
-export type { AgentTemplate, StoredAgent } from "../../../../core/domain/agent/AgentConfiguration";
-export { defaultHarnessConfigurations, defaultProfileForHarnessId, isHarnessId, normalizeHarnessList } from "../../../../core/domain/harness/HarnessConfiguration";
+export type { AgentTemplate, StoredAgent } from "../../../../core/domain/agent/AgentConfiguration.ts";
+export { defaultHarnessConfigurations, defaultProfileForHarnessId, isHarnessId, normalizeHarnessList } from "../../../../core/domain/harness/HarnessConfiguration.ts";
 
 const MAX_ARGS = 40;
 const MAX_ARG_LENGTH = 4096;

@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { discoverAgentSkills, resolveAgentSkillDetails, resolveAgentSkillInstructions } from "./agentSkills.ts";
+import { discoverAgentSkills, resolveAgentSkillDetails, resolveAgentSkillInstructions } from "./AgentSkillService.ts";
 
 test("Skill discovery keeps Harness and source identity separate and injects only selected local instructions", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "microlink-agent-skills-"));

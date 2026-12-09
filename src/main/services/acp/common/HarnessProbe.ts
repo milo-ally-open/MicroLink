@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
-import type { HarnessConfiguration, HarnessProbeErrorCode, HarnessProbeReport } from "../../../../shared/contracts/harness";
+import type { HarnessConfiguration, HarnessProbeErrorCode, HarnessProbeReport } from "../../../../shared/contracts/harness.ts";
 import { buildLaunchCommand, type LaunchCommand } from "../../../utils/launchCommand.ts";
 import { terminateProcessTree } from "../../../utils/terminateProcessTree.ts";
 import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol.ts";

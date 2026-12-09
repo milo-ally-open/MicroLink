@@ -1,16 +1,16 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { AgentConfiguration } from "../../../shared/contracts/agent";
-import type { HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness";
-import { capabilityProfileOf } from "../../../shared/agentCapabilities";
-import type { NodeRuntime } from "../../utils/nodeRuntime";
-import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand";
-import { resolveCodexHome, resolveDshAccountHome } from "./common/harnessAccountHome";
-import type { StoredAgent } from "../../../core/domain/agent/AgentConfiguration";
-import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
-import type { DeepSeekPatches } from "./dsh/dshPatches";
-import type { WorkspaceService } from "../workspace";
-import { buildHarnessEnvironment } from "./common/harnessEnvironment";
+import type { AgentConfiguration } from "../../../shared/contracts/agent.ts";
+import type { HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness.ts";
+import { capabilityProfileOf } from "../../../shared/agentCapabilities.ts";
+import type { NodeRuntime } from "../../utils/nodeRuntime.ts";
+import { buildLaunchCommand, harnessSearchDirectories, type LaunchCommand } from "../../utils/launchCommand.ts";
+import { resolveCodexHome } from "./codex/index.ts";
+import { resolveDshAccountHome, type DeepSeekPatches } from "./dsh/index.ts";
+import type { StoredAgent } from "../../../core/domain/agent/AgentConfiguration.ts";
+import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService.ts";
+import type { WorkspaceService } from "../workspace/index.ts";
+import { buildHarnessEnvironment } from "./common/harnessEnvironment.ts";
 
 export type AgentDefinition = StoredAgent;
 

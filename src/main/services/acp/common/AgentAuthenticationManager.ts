@@ -1,5 +1,5 @@
-import type { AgentId } from "../../../../shared/contracts/agent";
-import type { AcpConnection } from "./AcpConnection";
+import type { AgentId } from "../../../../shared/contracts/agent.ts";
+import type { AcpConnection } from "./AcpConnection.ts";
 
 export interface AgentAuthenticationProvider {
   authenticate(): Promise<void>;

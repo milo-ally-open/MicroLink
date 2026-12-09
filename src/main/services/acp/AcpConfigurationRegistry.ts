@@ -1,10 +1,10 @@
-import type { AgentConfiguration, AgentId, AgentUpdate } from "../../../shared/contracts/agent";
-import type { HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness";
-import type { AgentSettingsApplicationService } from "../../../core/application/agent/AgentSettingsApplicationService";
-import { capabilitiesForHarness, type AgentTemplate, type StoredAgent } from "../../../core/domain/agent/AgentConfiguration";
-import { defaultHarnessConfigurations } from "../../../core/domain/harness/HarnessConfiguration";
-import { agentTemplateForHarness, restoreAgentDefinitions } from "./common/HarnessRegistry";
-import type { DeepSeekPatches } from "./dsh/dshPatches";
+import type { AgentConfiguration, AgentId, AgentUpdate } from "../../../shared/contracts/agent.ts";
+import type { HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness.ts";
+import type { AgentSettingsApplicationService } from "../../../core/application/agent/AgentSettingsApplicationService.ts";
+import { capabilitiesForHarness, type AgentTemplate, type StoredAgent } from "../../../core/domain/agent/AgentConfiguration.ts";
+import { defaultHarnessConfigurations } from "../../../core/domain/harness/HarnessConfiguration.ts";
+import { agentTemplateForHarness, restoreAgentDefinitions } from "./common/HarnessRegistry.ts";
+import type { DeepSeekPatches } from "./dsh/index.ts";
 
 /** Owns the in-memory Harness and Agent configuration used by the ACP runtime. */
 export class AcpConfigurationRegistry {

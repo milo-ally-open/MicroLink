@@ -1,41 +1,39 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { CoreEvent } from "../../../shared/contracts/events";
-import type { AgentConfiguration, AgentId, AgentRuntimeState, RuntimeStatus } from "../../../shared/contracts/agent";
-import type { HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness";
-import type { PromptRequest } from "../../../shared/contracts/acp";
-import { ACP_PROTOCOL_LABEL } from "../../../shared/acpProtocol";
-import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort";
-import type { NodeRuntime } from "../../utils/nodeRuntime";
-import { diagnosticError } from "../../utils/diagnosticLog";
-import { resolveApplicationWorkingDirectory } from "../../infrastructure/applicationWorkingDirectory";
-import { resolveHarnessDshHome } from "./dsh/dshHome";
-import { AcpConnection } from "./common/AcpConnection";
-import { resolveCodexHome } from "./common/harnessAccountHome";
-import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
-import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService";
-import type { ConversationApplicationService } from "../../../core/application/communication/ConversationApplicationService";
-import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort";
-import { readSavedSettings, type HarnessLaunchMigrationBackup } from "./common/HarnessRegistry";
-import { AttachmentUploads } from "./common/attachmentUploads";
-import { CodexLoginService } from "./codex/CodexLoginService";
-import { DeepSeekLoginService } from "./dsh/DeepSeekLoginService";
-import { DeepSeekPatches } from "./dsh/dshPatches";
-import type { AgentSettingsApplicationService } from "../../../core/application/agent/AgentSettingsApplicationService";
-import type { WorkspaceFolderLookupPort } from "../../../core/application/ports/ApplicationStateRepository";
-import type { UserQuestionPort } from "../../../core/application/ports/UserQuestionPort";
-import { HarnessUsageService } from "../usage/HarnessUsageService";
-import { WorkspaceService } from "../workspace";
-import { AcpConversationSessionService } from "./AcpConversationSessionService";
-import type { AgentCommunicationRuntimePort } from "../../../core/application/ports/AgentCommunicationRuntimePort";
-import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService";
-import { configuredAgent as toConfiguredAgent, HarnessLaunchService, type AgentDefinition } from "./HarnessLaunchService";
-import { HarnessConfigurationProbeService } from "./HarnessConfigurationProbeService";
-import { HarnessAuthenticationService } from "./HarnessAuthenticationService";
-import { AcpConfigurationRegistry } from "./AcpConfigurationRegistry";
-import { AcpCommunicationRuntimeService } from "./AcpCommunicationRuntimeService";
-import { AcpHarnessAdministrationService } from "./AcpHarnessAdministrationService";
+import type { CoreEvent } from "../../../shared/contracts/events.ts";
+import type { AgentConfiguration, AgentId, AgentRuntimeState, RuntimeStatus } from "../../../shared/contracts/agent.ts";
+import type { HarnessConfiguration, HarnessId } from "../../../shared/contracts/harness.ts";
+import type { PromptRequest } from "../../../shared/contracts/acp.ts";
+import { ACP_PROTOCOL_LABEL } from "../../../shared/acpProtocol.ts";
+import type { PermissionRequestPort } from "../../../core/application/ports/PermissionRequestPort.ts";
+import type { NodeRuntime } from "../../utils/nodeRuntime.ts";
+import { diagnosticError } from "../../utils/diagnosticLog.ts";
+import { resolveApplicationWorkingDirectory } from "../../infrastructure/applicationWorkingDirectory.ts";
+import { resolveHarnessDshHome } from "./dsh/index.ts";
+import { AcpConnection } from "./common/AcpConnection.ts";
+import { CodexLoginService, resolveCodexHome } from "./codex/index.ts";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember.ts";
+import type { AgentCollaborationApplicationService, AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService.ts";
+import type { ConversationApplicationService } from "../../../core/application/communication/ConversationApplicationService.ts";
+import type { AgentToolServerPort } from "../../../core/application/ports/AgentToolServerPort.ts";
+import { readSavedSettings, type HarnessLaunchMigrationBackup } from "./common/HarnessRegistry.ts";
+import { AttachmentUploads } from "./common/attachmentUploads.ts";
+import { DeepSeekLoginService, DeepSeekPatches } from "./dsh/index.ts";
+import type { AgentSettingsApplicationService } from "../../../core/application/agent/AgentSettingsApplicationService.ts";
+import type { WorkspaceFolderLookupPort } from "../../../core/application/ports/ApplicationStateRepository.ts";
+import type { UserQuestionPort } from "../../../core/application/ports/UserQuestionPort.ts";
+import { HarnessUsageService } from "../usage/HarnessUsageService.ts";
+import { WorkspaceService } from "../workspace/index.ts";
+import { AcpConversationSessionService } from "./AcpConversationSessionService.ts";
+import type { AgentCommunicationRuntimePort } from "../../../core/application/ports/AgentCommunicationRuntimePort.ts";
+import type { HarnessInstallationApplicationService } from "../../../core/application/harness/HarnessInstallationApplicationService.ts";
+import { configuredAgent as toConfiguredAgent, HarnessLaunchService, type AgentDefinition } from "./HarnessLaunchService.ts";
+import { HarnessConfigurationProbeService } from "./HarnessConfigurationProbeService.ts";
+import { HarnessAuthenticationService } from "./HarnessAuthenticationService.ts";
+import { AcpConfigurationRegistry } from "./AcpConfigurationRegistry.ts";
+import { AcpCommunicationRuntimeService } from "./AcpCommunicationRuntimeService.ts";
+import { AcpHarnessAdministrationService } from "./AcpHarnessAdministrationService.ts";
 
 const SETTINGS_VERSION = 2;
 
@@ -99,10 +97,10 @@ export class AcpManager {
       userDataPath,
       templatePath: dependencies.resourcesRoot
         ? path.join(dependencies.resourcesRoot, "dsh-acp.patch.yml")
-        : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-acp.patch.yml"),
+        : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "runtime", "dsh-acp.patch.yml"),
       capabilityPolicyPath: dependencies.resourcesRoot
         ? path.join(dependencies.resourcesRoot, "dsh-agent-capability-policy.mjs")
-        : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "dsh-agent-capability-policy.mjs")
+        : path.join(this.appRoot, "src", "main", "services", "acp", "dsh", "runtime", "dsh-agent-capability-policy.mjs")
     });
     this.configuration = new AcpConfigurationRegistry({
       settings: this.agentSettingsStore,

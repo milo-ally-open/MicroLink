@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import type { LaunchCommand } from "../../../utils/launchCommand";
-import { terminateProcessTree } from "../../../utils/terminateProcessTree";
+import type { LaunchCommand } from "../../../utils/launchCommand.ts";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree.ts";
 
 /** Spawns a Harness CLI whose stdout announces the sign-in instructions. */
 export function spawnLoginProcess(launch: LaunchCommand, options: { cwd: string; env: NodeJS.ProcessEnv }): ChildProcessWithoutNullStreams {

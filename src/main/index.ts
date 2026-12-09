@@ -40,10 +40,13 @@ import type { RemoteControlToolPort } from "../core/application/ports/RemoteCont
 import { FileWorkbenchService } from "./services/workspace/FileWorkbenchService";
 import { CompositeWorkspaceFileAccess } from "./infrastructure/CompositeWorkspaceFileAccess";
 import { HarnessInstallationApplicationService } from "../core/application/harness/HarnessInstallationApplicationService";
-import { LocalHarnessInstallationProvider } from "./infrastructure/LocalHarnessInstallationProvider";
+import { HarnessAdapterRegistry } from "./services/acp/HarnessAdapter";
+import { CodexHarnessAdapter } from "./services/acp/codex";
+import { DshHarnessAdapter } from "./services/acp/dsh";
+import { resolveApplicationWorkingDirectory } from "./infrastructure/applicationWorkingDirectory";
 import { TerminalService } from "./services/terminal/TerminalService";
 import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
-import { resolveCodexHome } from "./services/acp/common/harnessAccountHome";
+import { resolveCodexHome } from "./services/acp/codex";
 import { DesktopNotificationService, type NotificationCategory, type NotificationSound } from "./services/desktopNotifications";
 import { PluginCatalogService } from "./services/plugins/PluginCatalogService";
 import { resolvePluginRelativePath } from "./services/plugins/pluginManifest";
@@ -676,14 +679,18 @@ app.whenReady().then(async () => {
     onUnexpectedExit: (registrations, exitCode) => manager?.handleMcpHostExit(registrations, exitCode)
   });
   const userDataPath = app.getPath("userData");
-  const harnessInstallations = new HarnessInstallationApplicationService(new LocalHarnessInstallationProvider({
-    userDataPath,
-    applicationRoot: app.isPackaged ? process.resourcesPath : applicationRoot,
-    codexAcpNodeModulesPath: app.isPackaged
-      ? path.join(process.resourcesPath, "codex-acp-runtime", "node_modules")
-      : path.join(applicationRoot, "build", "codex-acp-runtime", "node_modules"),
-    runtime
-  }));
+  const applicationWorkingDirectory = resolveApplicationWorkingDirectory(app.isPackaged ? process.resourcesPath : applicationRoot);
+  const harnessInstallations = new HarnessInstallationApplicationService(new HarnessAdapterRegistry([
+    new CodexHarnessAdapter({
+      userDataPath,
+      applicationWorkingDirectory,
+      nodeModulesPath: app.isPackaged
+        ? path.join(process.resourcesPath, "codex-acp-runtime", "node_modules")
+        : path.join(applicationRoot, "build", "codex-acp-runtime", "node_modules"),
+      runtime
+    }),
+    new DshHarnessAdapter({ userDataPath, applicationWorkingDirectory, runtime })
+  ]));
   manager = new AcpManager(userDataPath, emit, {
     agentSettings,
     workspaceFolders: applicationData,

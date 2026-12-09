@@ -1,10 +1,10 @@
 import path from "node:path";
-import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/contracts/agent";
-import type { HarnessCapabilityProfile, HarnessConfiguration } from "../../../../shared/contracts/harness";
-import { capabilityProfileOf } from "../../../../shared/agentCapabilities";
-import { buildLaunchEnvironment } from "../../../utils/launchCommand";
-import { applyCodexEnvironment } from "../codex/codexEnvironment";
-import { applyDeepSeekEnvironment } from "../dsh/dshEnvironment";
+import type { AgentCapabilitySettings, AgentPermissionProfile, ReasoningEffort } from "../../../../shared/contracts/agent.ts";
+import type { HarnessCapabilityProfile, HarnessConfiguration } from "../../../../shared/contracts/harness.ts";
+import { capabilityProfileOf } from "../../../../shared/agentCapabilities.ts";
+import { buildLaunchEnvironment } from "../../../utils/launchCommand.ts";
+import { applyCodexEnvironment } from "../codex/index.ts";
+import { applyDeepSeekEnvironment } from "../dsh/index.ts";
 
 /** The per-Agent settings a capability profile may turn into environment variables. */
 export interface AgentEnvironmentSettings {

@@ -1,21 +1,21 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { CoreEvent } from "../../../../shared/contracts/events";
-import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../../shared/contracts/application";
-import type { WorkspaceFolderAssociation } from "../../../../shared/contracts/workspace";
-import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope";
-import { formatAgentPrompt, getAgentPromptMessages } from "../../../../shared/agentPromptI18n";
-import type { PermissionRequestPort } from "../../../../core/application/ports/PermissionRequestPort";
-import { WorkspaceService } from "../../workspace/WorkspaceService";
-import type { LaunchCommand } from "../../../utils/launchCommand";
-import { terminateProcessTree } from "../../../utils/terminateProcessTree";
-import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort";
-import { DEFAULT_WORKSPACE_MCP_TOOLS, workspaceMcpToolsForSkillGroups } from "../../../../shared/workspaceMcpTools";
-import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol";
-import { resolveAgentPrompt } from "./agentPrompts";
-import { mapAcpNotification } from "./AcpEventMapper";
+import type { CoreEvent } from "../../../../shared/contracts/events.ts";
+import type { AgentCapabilitiesReport, AgentConfiguration, AgentId, AgentModelCatalog, AgentModelOption } from "../../../../shared/contracts/agent.ts";
+import type { AppLanguage } from "../../../../shared/contracts/application.ts";
+import type { WorkspaceFolderAssociation } from "../../../../shared/contracts/workspace.ts";
+import { declareSessionScope, type DeclaredSessionScope } from "../../../../shared/agentScope.ts";
+import { formatAgentPrompt, getAgentPromptMessages } from "../../../../shared/agentPromptI18n.ts";
+import type { PermissionRequestPort } from "../../../../core/application/ports/PermissionRequestPort.ts";
+import { WorkspaceService } from "../../workspace/WorkspaceService.ts";
+import type { LaunchCommand } from "../../../utils/launchCommand.ts";
+import { terminateProcessTree } from "../../../utils/terminateProcessTree.ts";
+import type { AgentToolServerPort, AgentToolServerRegistration } from "../../../../core/application/ports/AgentToolServerPort.ts";
+import { DEFAULT_WORKSPACE_MCP_TOOLS, workspaceMcpToolsForSkillGroups } from "../../../../shared/workspaceMcpTools.ts";
+import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, readAcpCapabilities, supportsAcpProtocolVersion } from "../../../../shared/acpProtocol.ts";
+import { resolveAgentPrompt } from "./agentPrompts.ts";
+import { mapAcpNotification } from "./AcpEventMapper.ts";
 
 const CLIENT_INFO = { name: "microlink", title: "MicroLink", version: "0.2.0" };
 

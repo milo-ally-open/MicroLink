@@ -1,26 +1,16 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir, realpath } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
-import type { AgentConfiguration, AgentId } from "../../../../shared/contracts/agent";
-import type { HarnessConfiguration } from "../../../../shared/contracts/harness";
-import type { AppLanguage } from "../../../../shared/contracts/application";
-import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../../shared/contracts/skills";
-import { capabilityProfileOf } from "../../../../shared/agentCapabilities.ts";
-import { resolveCodexHome, resolveDshAccountHome } from "./harnessAccountHome.ts";
-import { resolveHarnessDshHome } from "../dsh/dshHome.ts";
-import { readDeepSeekFilesystemSkillConfig } from "../dsh/dshInventory.ts";
-import { readEnabledCodexPluginSkillRoots } from "../codex/codexInventory.ts";
-import { discoverMicroLinkPluginSkillRoots } from "../../plugins/pluginManifest.ts";
+import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent.ts";
+import type { HarnessConfiguration } from "../../../shared/contracts/harness.ts";
+import type { AppLanguage } from "../../../shared/contracts/application.ts";
+import type { AgentSkillDescriptor, AgentSkillSelection } from "../../../shared/contracts/skills.ts";
+import { capabilityProfileOf } from "../../../shared/agentCapabilities.ts";
+import { codexSkillRoots } from "./codex/skills/codexSkillRoots.ts";
+import { dshSkillRoots } from "./dsh/skills/dshSkillRoots.ts";
+import type { HarnessSkillRoot } from "./HarnessSkillRoot.ts";
 
 interface FoundSkill extends AgentSkillDescriptor { directory: string; content: string }
-interface SkillRoot {
-  path: string;
-  source: AgentSkillDescriptor["source"];
-  identity: string;
-  sourceName?: string;
-  sourceVersion?: string;
-}
 const MAX_DEPTH = 6;
 const MAX_SKILL_BYTES = 256 * 1024;
 const MAX_REFERENCE_BYTES = 96 * 1024;
@@ -32,7 +22,7 @@ function frontMatter(content: string, key: string): string {
   return new RegExp(`^${key}:\\s*["']?([^\\r\\n"']+)["']?\\s*$`, "m").exec(block)?.[1]?.trim() ?? "";
 }
 
-function stableId(harnessId: string, root: SkillRoot, directory: string): string {
+function stableId(harnessId: string, root: HarnessSkillRoot, directory: string): string {
   return createHash("sha256").update(`${harnessId}\0${root.source}\0${root.identity}\0${path.relative(root.path, directory).replaceAll(path.sep, "/")}`).digest("hex");
 }
 
@@ -43,7 +33,7 @@ async function readSkillFile(file: string): Promise<string | null> {
   } catch { return null; }
 }
 
-async function scanRoot(agent: AgentConfiguration, root: SkillRoot): Promise<FoundSkill[]> {
+async function scanRoot(agent: AgentConfiguration, root: HarnessSkillRoot): Promise<FoundSkill[]> {
   const found: FoundSkill[] = [];
   const walk = async (directory: string, depth: number): Promise<void> => {
     if (depth > MAX_DEPTH) return;
@@ -71,84 +61,11 @@ async function scanRoot(agent: AgentConfiguration, root: SkillRoot): Promise<Fou
   return found;
 }
 
-function envValue(harness: HarnessConfiguration | undefined, name: string): string {
-  const entry = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === name);
-  return typeof entry?.[1] === "string" ? entry[1].trim() : "";
-}
-
-async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration | undefined, userDataPath: string, workspaceFolders: string[]): Promise<SkillRoot[]> {
+async function rootsFor(agent: AgentConfiguration, harness: HarnessConfiguration | undefined, userDataPath: string, workspaceFolders: string[]): Promise<HarnessSkillRoot[]> {
   const profile = capabilityProfileOf(agent.harnessProfile);
-  if (profile !== "codex" && profile !== "deepseek") return [];
-  const home = profile === "codex"
-    ? resolveCodexHome(harness, userDataPath).path
-    : (harness ? resolveDshAccountHome(harness, userDataPath).path : resolveHarnessDshHome(undefined, userDataPath));
-  const bundledMicroLinkSkills = typeof process.resourcesPath === "string"
-    ? path.join(process.resourcesPath, "microlink-skills")
-    : path.resolve(process.cwd(), "assets", "bundled-skills");
-  const roots: SkillRoot[] = [
-    { path: bundledMicroLinkSkills, source: "provider", identity: "microlink-bundled", sourceName: "MicroLink" },
-    { path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }
-  ];
-  const microLinkPluginRoots = await discoverMicroLinkPluginSkillRoots(userDataPath);
-  roots.push(...microLinkPluginRoots.map((plugin) => ({
-    path: plugin.path, source: "microlink-plugin" as const, identity: `microlink-plugin:${plugin.id}@${plugin.version}`,
-    sourceName: plugin.name, sourceVersion: plugin.version
-  })));
-  if (profile === "codex") {
-    const pluginCapability = !agent.capabilities || agent.capabilities.mode !== "custom" || agent.capabilities.plugins.includes("installed");
-    const codeConfig = envValue(harness, "CODEX_CONFIG") || process.env.CODEX_CONFIG;
-    const plugins = await readEnabledCodexPluginSkillRoots({ homePath: home, codeConfig, pluginsAllowed: pluginCapability });
-    const pluginRoots: SkillRoot[] = plugins.map((plugin) => ({
-      path: plugin.path, source: "plugin", identity: `plugin:${plugin.pluginId}:${plugin.version}`,
-      sourceName: plugin.pluginName, sourceVersion: plugin.version
-    }));
-    for (const folder of workspaceFolders) {
-      if (!path.isAbsolute(folder)) continue;
-      const projectRoots = [".microlink/skills", ".agents/skills", ".codex/skills", ".microlink/codex/skills"];
-      roots.push(...projectRoots.map((relative) => {
-        const rootPath = path.resolve(folder, relative);
-        return { path: rootPath, source: "workspace" as const, identity: `workspace:${rootPath}` };
-      }));
-    }
-    return uniqueRoots([...roots, ...pluginRoots]);
-  }
-
-  const dshCwd = path.resolve(harness?.cwd || workspaceFolders[0] || homedir());
-  const configuredSkills = await readDeepSeekFilesystemSkillConfig({
-    dshHome: home,
-    args: harness?.args ?? [],
-    cwd: dshCwd,
-    environment: harness?.env
-  });
-  const microlinkRoots = (root: SkillRoot) => root.identity === "microlink-bundled" || root.source === "microlink-plugin";
-  if (!configuredSkills.enabled) return uniqueRoots(roots.filter(microlinkRoots));
-  if (!configuredSkills.includeDefaultRoots) roots.splice(0, roots.length, ...roots.filter(microlinkRoots));
-  if (configuredSkills.includeDefaultRoots) {
-    const agentsHome = envValue(harness, "DSH_AGENTS_HOME") || process.env.DSH_AGENTS_HOME?.trim() || path.join(homedir(), ".agents");
-    roots.push({ path: path.join(agentsHome, "skills"), source: "user", identity: `agents:${path.resolve(agentsHome)}` });
-    for (const folder of workspaceFolders) {
-      if (!path.isAbsolute(folder)) continue;
-      const projectRoots = [".microlink/skills", ".dsh/skills", ".agents/skills", ".microlink/dsh/skills"];
-      roots.push(...projectRoots.map((relative) => {
-        const rootPath = path.resolve(folder, relative);
-        return { path: rootPath, source: "workspace" as const, identity: `workspace:${rootPath}` };
-      }));
-    }
-  }
-  roots.push(...configuredSkills.customSkillDirs.map((entry) => {
-    const rootPath = path.resolve(dshCwd, entry);
-    return { path: rootPath, source: "provider" as const, identity: `custom:${rootPath}`, sourceName: "DeepSeek Harness custom Skill directory" };
-  }));
-  const bundledRoot = configuredSkills.bundledSkillDir;
-  if (bundledRoot) {
-    const rootPath = path.resolve(dshCwd, bundledRoot);
-    roots.push({ path: rootPath, source: "provider", identity: `bundled:${rootPath}`, sourceName: "DeepSeek Harness bundled Skills" });
-  }
-  return uniqueRoots(roots);
-}
-
-function uniqueRoots(roots: SkillRoot[]): SkillRoot[] {
-  return [...new Map(roots.map((root) => [`${root.source}:${root.identity}`, { ...root, path: path.resolve(root.path) }])).values()];
+  if (profile === "codex") return codexSkillRoots({ agent, harness, userDataPath, workspaceFolders });
+  if (profile === "deepseek") return dshSkillRoots({ agent, harness, userDataPath, workspaceFolders });
+  return [];
 }
 
 export async function discoverAgentSkills(input: {

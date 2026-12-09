@@ -1,11 +1,11 @@
-import type { CoreEvent } from "../../../shared/contracts/events";
-import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent";
-import type { AppLanguage } from "../../../shared/contracts/application";
-import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember";
-import type { AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService";
-import type { WorkspaceService } from "../workspace/WorkspaceService";
-import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace";
-import type { AcpConnection } from "./common/AcpConnection";
+import type { CoreEvent } from "../../../shared/contracts/events.ts";
+import type { AgentConfiguration, AgentId } from "../../../shared/contracts/agent.ts";
+import type { AppLanguage } from "../../../shared/contracts/application.ts";
+import type { AgentChatMember } from "../../../core/application/ports/AgentChatMember.ts";
+import type { AgentCollaborationDelivery } from "../../../core/application/communication/AgentCollaborationApplicationService.ts";
+import type { WorkspaceService } from "../workspace/WorkspaceService.ts";
+import type { WorkspaceFolderAssociation } from "../../../shared/contracts/workspace.ts";
+import type { AcpConnection } from "./common/AcpConnection.ts";
 
 export interface AcpSessionContext {
   workspaceKey: string;
