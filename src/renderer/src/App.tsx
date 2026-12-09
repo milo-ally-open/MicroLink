@@ -25,6 +25,7 @@ import { Toast } from "./components/Toast";
 import { SettingsWorkbench } from "./components/SettingsWorkbench";
 import { WorkspaceDialog } from "./components/WorkspaceDialog";
 import { I18nProvider, useI18n } from "./i18n";
+import { activePluginMcpGroups } from "./mcpToolCount";
 import { useApplicationData } from "./hooks/useApplicationData";
 import { useWorkspaceTodoRevisions } from "./hooks/useWorkspaceTodoRevisions";
 import { createRuntimeEventHandler, isActivityInProgress } from "./runtimeEventHandler";
@@ -720,7 +721,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       endpoint: mcp.endpoint,
       registeredSessions: mcp.registrations.length,
       currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId),
-      pluginGroups: pluginCatalog.plugins.filter((plugin) => plugin.enabled && plugin.status === "running").flatMap((plugin) => (plugin.mcpGroups ?? []).map((group) => ({ pluginId: plugin.id, pluginName: plugin.name, ...group })))
     };
   }
 
@@ -737,7 +737,6 @@ function AppContent({ language }: { language: AppLanguage }) {
       endpoint: mcp.endpoint,
       registeredSessions: mcp.registrations.length,
       currentAgents: currentRegistrations.map((item) => agentNameById.get(item.agentId) ?? item.agentId),
-      pluginGroups: pluginCatalog.plugins.filter((plugin) => plugin.enabled && plugin.status === "running").flatMap((plugin) => (plugin.mcpGroups ?? []).map((group) => ({ pluginId: plugin.id, pluginName: plugin.name, ...group })))
     };
   }
 
@@ -1066,7 +1065,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 

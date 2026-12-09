@@ -11,7 +11,7 @@ import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { useI18n } from "../i18n";
 import { moveSkillPickerIndex } from "../skillPickerNavigation";
 import { addAgentSkillSelection, removeAgentSkillSelection } from "../skillPickerSelection";
-import { countWorkspaceMcpTools } from "../mcpToolCount";
+import { countWorkspaceMcpTools, type ActivePluginMcpGroup } from "../mcpToolCount";
 
 interface Props {
   roomId: string;
@@ -20,6 +20,7 @@ interface Props {
   workspaceName: string;
   workspaceFolders: string[];
   selectedAgents: AgentId[];
+  pluginGroups: ActivePluginMcpGroup[];
   availableAgents: AgentConfiguration[];
   busyAgents: AgentId[];
   draftRequest?: { id: string; text: string; agentId: AgentId; skill?: AgentSkillDescriptor } | null;
@@ -83,7 +84,7 @@ export type SlashCommandResult =
   | { command: "harness"; harnesses: Array<{ harnessId: HarnessId; name: string; profile: HarnessCapabilityProfile; agentCount: number }> }
   | { command: "agents"; harnesses: Array<{ harnessId: HarnessId; name: string; agents: SlashHarnessAgent[] }> }
   | { command: "permission"; agents: Array<{ id: AgentId; name: string; profile: HarnessCapabilityProfile; mode: "read-only" | "workspace-write" | "danger-full-access" | "codex-ask" | "codex-auto" | "codex-full"; readOnlyFolders: string[] }> }
-  | { command: "mcp"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[]; pluginGroups: Array<{ pluginId: string; pluginName: string; id: string; name: string; description: string; toolIds: string[] }> };
+  | { command: "mcp"; running: boolean; endpoint: string | null; registeredSessions: number; currentAgents: string[] };
 interface SlashCommandPanelState {
   command: SlashCommandName;
   loading: boolean;
@@ -105,7 +106,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -628,7 +629,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     <div className={`composer-dock${fileDragOver ? " is-file-drag-over" : ""}`} onDragEnter={handleFileDragEnter} onDragOver={handleFileDragOver} onDragLeave={handleFileDragLeave} onDrop={handleFileDrop}>
       <div className="composer-card">
         {fileDragOver && <div className="composer-drop-overlay" aria-hidden="true"><Paperclip size={19} /><span>{t("dropFilesToAttach")}</span></div>}
-        {commandPanel && <SlashCommandInfoPanel panel={commandPanel} onClose={() => { slashRequestId.current += 1; setCommandPanel(null); }} onAgentClick={editAgentFromPanel} onOpenHarnessSettings={onOpenHarnessSettings} onStartCommunication={startCommunicationFromPanel} onSetAgentPermission={async (agentId, scope) => { await onSetAgentPermission(agentId, scope); runSlashCommand("permission"); }} />}
+        {commandPanel && <SlashCommandInfoPanel panel={commandPanel} pluginGroups={pluginGroups} onClose={() => { slashRequestId.current += 1; setCommandPanel(null); }} onAgentClick={editAgentFromPanel} onOpenHarnessSettings={onOpenHarnessSettings} onStartCommunication={startCommunicationFromPanel} onSetAgentPermission={async (agentId, scope) => { await onSetAgentPermission(agentId, scope); runSlashCommand("permission"); }} />}
         {attachments.length > 0 && <div className="image-attachment-list">{attachments.map((attachment) => <div className="image-attachment" key={attachment.id} title={attachment.path}>
           {attachment.previewUrl ? <img src={attachment.previewUrl} alt={attachment.name} /> : attachment.kind === "image" ? <FileImage className="attachment-file-symbol" size={19} /> : <FileText className="attachment-file-symbol" size={19} />}
           <span>{attachment.name}</span>
@@ -720,8 +721,9 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
   );
 }
 
-function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: {
+function SlashCommandInfoPanel({ panel, pluginGroups, onClose, onAgentClick, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: {
   panel: SlashCommandPanelState;
+  pluginGroups: ActivePluginMcpGroup[];
   onClose: () => void;
   onAgentClick: (id: AgentId) => void;
   onOpenHarnessSettings: (id: HarnessId) => void;
@@ -782,7 +784,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
           </div>
           <div className="slash-communication-section"><small>{t("currentChat")}</small><div className="slash-agent-pills">{result.currentAgents.length ? result.currentAgents.map((agent) => <span key={agent}>{agent}</span>) : <span className="slash-no-agents">{t("noConversations")}</span>}</div></div>
           <div className="slash-communication-tools">
-            <small>{t("workspaceMcp")} · {countWorkspaceMcpTools(result.pluginGroups)}</small>
+            <small>{t("workspaceMcp")} · {countWorkspaceMcpTools(pluginGroups)}</small>
             <div className="slash-mcp-tool-groups">
               {WORKSPACE_MCP_TOOL_GROUPS.map(({ id, toolIds }) => <section className="slash-mcp-tool-group" key={id}>
                 <header><b>{t(WORKSPACE_MCP_GROUP_LABELS[id])}</b><small>{toolIds.length}</small></header>
@@ -790,7 +792,7 @@ function SlashCommandInfoPanel({ panel, onClose, onAgentClick, onOpenHarnessSett
                   <b>{toolId in WORKSPACE_MCP_TOOL_LABELS ? t(WORKSPACE_MCP_TOOL_LABELS[toolId as WorkspaceMcpToolId]) : toolId}</b><code>{toolId}</code>
                 </span>)}</div>
               </section>)}
-              {result.pluginGroups.map(({ pluginId, pluginName, id, name, description, toolIds }) => <section className="slash-mcp-tool-group slash-mcp-plugin-tool-group" key={`${pluginId}/${id}`}>
+              {pluginGroups.map(({ pluginId, pluginName, id, name, description, toolIds }) => <section className="slash-mcp-tool-group slash-mcp-plugin-tool-group" key={`${pluginId}/${id}`}>
                 <header><b>{pluginName} · {name}</b><small>{toolIds.length}</small></header>
                 {description && <p>{description}</p>}
                 <div>{toolIds.map((toolId) => <span className="slash-mcp-tool" key={toolId}>
