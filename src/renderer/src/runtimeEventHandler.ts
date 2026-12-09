@@ -138,7 +138,7 @@ function handleSessionUpdate(deps: RuntimeEventHandlerDependencies, roomId: stri
       const existing = room.messages.findIndex((message) => message.id === id);
       const previous = existing >= 0 ? room.messages[existing] : undefined;
       const displayTitle = toolCallDisplayName(toolUpdate, previous?.title, deps.t);
-      const output = toolUpdate.rawOutput ?? toolUpdate.content;
+      const output = [toolUpdate.rawOutput, toolUpdate.content];
       if (isUnknownToolDisplayName(displayTitle) && room.messages.some((message) =>
         message.kind === "activity" && message.agentId === agentId && message.workspaceMcp
         && Math.abs(message.createdAt - message.workspaceMcp.startedAt) <= 120_000

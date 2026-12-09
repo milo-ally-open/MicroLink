@@ -14,10 +14,37 @@ function collectAgentToolOutputValues(value: unknown, depth = 0): unknown[] {
 
 /** Match an ACP result wrapper to the result recorded by MicroLink's MCP operation event. */
 export function matchesWorkspaceMcpResultOutput(output: unknown, operation: WorkspaceMcpOperationEvent): boolean {
-  if (operation.status !== "succeeded" || !operation.result || output == null) return false;
-  const expected = canonicalJson(operation.result);
-  if (!expected) return false;
-  return collectOutputFingerprints(output).has(expected);
+  if (output == null) return false;
+  if (operation.status === "succeeded" && operation.result) {
+    const expected = canonicalJson(operation.result);
+    if (expected && collectOutputFingerprints(output).has(expected)) return true;
+  }
+  if (operation.status === "failed" && operation.error) {
+    const expectedError = normalizeError(operation.error);
+    return collectOutputTexts(output).some((text) => normalizeError(text).includes(expectedError));
+  }
+  return false;
+}
+
+function collectOutputTexts(value: unknown, texts: string[] = [], visited = new Set<object>(), depth = 0): string[] {
+  if (depth > 8 || value == null) return texts;
+  if (typeof value === "string") {
+    try { collectOutputTexts(JSON.parse(value), texts, visited, depth + 1); }
+    catch { texts.push(value); }
+    return texts;
+  }
+  if (typeof value !== "object" || visited.has(value)) return texts;
+  visited.add(value);
+  const record = value as Record<string, unknown>;
+  const nestedValues = Array.isArray(value)
+    ? value
+    : ["content", "result", "structuredContent", "output", "text"].flatMap((key) => key in record ? [record[key]] : []);
+  for (const nested of nestedValues) collectOutputTexts(nested, texts, visited, depth + 1);
+  return texts;
+}
+
+function normalizeError(value: string): string {
+  return value.trim().replace(/^error:\s*/i, "").replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
 function collectOutputFingerprints(value: unknown, fingerprints = new Set<string>(), visited = new Set<object>(), depth = 0): Set<string> {

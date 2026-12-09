@@ -1,6 +1,6 @@
 import { Children, isValidElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { ArrowDown, Check, ChevronDown, ChevronRight, CircleCheck, Copy, FileImage, LoaderCircle, Wrench, WrapText } from "lucide-react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -116,6 +116,11 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
 
 function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string) => void }) {
   const { t } = useI18n();
+  const markdownComponents = useMemo<Components>(() => ({
+    pre: (props) => <CodeBlock {...props} onToast={onToast} />,
+    a: (props) => <MarkdownLink {...props} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />,
+    img: (props) => <MarkdownImage {...props} onToast={onToast} />
+  }), [onToast, onOpenWorkspaceFile]);
   if (message.kind === "system") {
     const agent = message.agentId ? agents.find((item) => item.id === message.agentId) : undefined;
     return <div className="system-message"><span className="system-line" />{agent && <AgentAvatar agent={agent} className="system-avatar" />}<span className="system-message-text">{message.text}</span><span className="system-line" /></div>;
@@ -147,7 +152,7 @@ function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile
           {message.attachments?.length ? <div className="message-attachment-list">{message.attachments.map((attachment, index) => attachment.kind === "image"
             ? <ImageAttachment key={`${attachment.path}-${index}`} attachment={attachment} />
             : <div className="message-file-attachment" key={`${attachment.path}-${index}`}><FileTypeIcon fileName={attachment.name} /><span>{attachment.name}</span></div>)}</div> : null}
-          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={{ pre: (props) => <CodeBlock {...props} onToast={onToast} />, a: (props) => <MarkdownLink {...props} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />, img: (props) => <MarkdownImage {...props} onToast={onToast} /> }}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : null}
+          {message.text ? <div className="markdown-body"><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[[rehypeKatex, { throwOnError: false }], rehypeHighlight]} urlTransform={safeUrlTransform} components={markdownComponents}>{normalizeMarkdownPaths(message.text)}</ReactMarkdown></div> : null}
         </div> : null}
       </div>
       {isUser && <UserAvatar profile={userProfile} className="message-avatar user-avatar" />}

@@ -50,7 +50,7 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
     const messagesWithoutDuplicateResults = room.messages.filter((message) => {
       if (message.kind !== "activity" || message.agentId !== event.agentId || !isUnknownToolTitle(message.title)) return true;
       if (Math.abs(message.createdAt - event.startedAt) > 120_000) return true;
-      return !matchesWorkspaceMcpResultOutput(message.traceOutput ?? message.traceContent, event);
+      return !matchesWorkspaceMcpResultOutput([message.traceOutput, message.traceContent], event);
     });
     const index = messagesWithoutDuplicateResults.findIndex((message) => message.id === id);
     const presentationIndex = messagesWithoutDuplicateResults.findIndex((message) => message.id === presentationId);

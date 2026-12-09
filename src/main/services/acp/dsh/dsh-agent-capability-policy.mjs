@@ -20,7 +20,7 @@ export function apply(ctx) {
       const globalNames = agent.ctx.tools.schemas()
         .map((schema) => schema.name)
         .filter((toolName) => typeof toolName === "string" && toolName !== "run_code");
-      const denied = globalNames.filter((toolName) => !allowed.has(toolName));
+      const denied = globalNames.filter((toolName) => !allowed.has(toolName) && !allowedMcpTools.has(toolName));
       if (denied.length) agent.ctx.tools.restrict({ deny: denied });
       agent.ctx.tools.guard((execution) => {
         if (allowed.has(execution.name) || allowedMcpTools.has(execution.name)) return undefined;
