@@ -5,9 +5,6 @@ import type { HarnessAccountHomeSource, HarnessConfiguration } from "../../../..
 
 export interface DshAccountHome { path: string; source: HarnessAccountHomeSource }
 
-export const DSH_HOME_ENV = "DSH_HOME";
-export const DSH_HOME_DIRECTORY = "dsh-home";
-
 export function resolveDshAccountHome(harness: HarnessConfiguration | undefined, userDataPath: string): DshAccountHome {
   const configured = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === "DSH_HOME")?.[1]?.trim();
   if (configured) return { path: path.resolve(configured), source: "harness-setting" };
@@ -24,11 +21,6 @@ export function resolveDshAccountHome(harness: HarnessConfiguration | undefined,
 
 export function resolveHarnessDshHome(harness: HarnessConfiguration | undefined, userDataPath: string): string {
   return resolveDshAccountHome(harness, userDataPath).path;
-}
-
-export function resolveUserDshHome(environment: NodeJS.ProcessEnv = process.env): string {
-  const configured = Object.entries(environment).find(([key]) => key.toUpperCase() === "DSH_HOME")?.[1]?.trim();
-  return configured ? path.resolve(configured) : path.join(homedir(), ".dsh");
 }
 
 function isDirectory(value: string): boolean {
