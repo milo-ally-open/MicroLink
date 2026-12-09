@@ -167,6 +167,7 @@ test("plugin catalog MCP creation scaffolds a paired Renderer/backend package an
   await assert.rejects(catalog.createPlugin({ id: "agent-notes", name: "Duplicate", description: "" }), /already installed/i);
 });
 
+
 test("plugin package manifests validate executable entries, panels, and Skill MCP associations", () => {
   const pkg = packageJson();
   assert.equal(parsePluginManifest(pkg.microlink, pkg).main, "index.mjs");

@@ -1,4 +1,5 @@
 import { createInterface } from "node:readline";
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
@@ -31,6 +32,13 @@ for (const level of ["log", "info", "warn", "error"] as const) {
 const api = {
   pluginId,
   log(level: "info" | "warn" | "error", message: string) { send({ type: "log", level, message: String(message).slice(0, 4000) }); },
+  openBrowser(url: string) {
+    if (typeof url !== "string" || url.length > 2048) return Promise.reject(new TypeError("Browser URL must be at most 2048 characters."));
+    let target: URL;
+    try { target = new URL(url); } catch { return Promise.reject(new TypeError("Browser URL must be absolute.")); }
+    if (target.protocol !== "https:" || target.username || target.password) return Promise.reject(new TypeError("The MicroLink Browser only accepts HTTPS URLs without credentials."));
+    return requestBrowserOpen(target.href);
+  },
   registerTool(definition: PluginToolDefinition, handler: Handler) {
     validateIdentifier(definition?.id, "MCP tool");
     validateHandler(handler);
@@ -128,6 +136,15 @@ async function requestService(targetPluginId: string, serviceId: string, method:
     const timer = setTimeout(() => { pendingServices.delete(id); reject(new Error("Plugin service call timed out.")); }, 30_000);
     pendingServices.set(id, [{ resolve: (value) => { clearTimeout(timer); resolve(value); }, reject: (error) => { clearTimeout(timer); reject(error); } }]);
     send({ type: "service-call", id, targetPluginId, serviceId, method, args });
+  });
+}
+
+function requestBrowserOpen(url: string): Promise<unknown> {
+  const id = `browser-${randomUUID()}`;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pendingServices.delete(id); reject(new Error("MicroLink Browser request timed out.")); }, 30_000);
+    pendingServices.set(id, [{ resolve: (value) => { clearTimeout(timer); resolve(value); }, reject: (error) => { clearTimeout(timer); reject(error); } }]);
+    send({ type: "open-browser", id, url });
   });
 }
 

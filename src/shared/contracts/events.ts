@@ -66,6 +66,7 @@ export interface WorkspaceMcpOperationEvent {
 
 export type CoreEvent =
   | { type: "plugin_catalog_changed"; catalog: PluginCatalogSnapshot }
+  | { type: "plugin_browser_open_request"; pluginId: string; url: string }
   | AgentConnectionCheckEvent
   | { type: "application_data_changed"; command: Exclude<ApplicationDataCommand, { type: "initialize" }> }
   | WorkspaceMcpOperationEvent

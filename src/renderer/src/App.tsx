@@ -246,6 +246,10 @@ function AppContent({ language }: { language: AppLanguage }) {
   });
   runtimeEventHandlerRef.current = (event) => {
     if (event.type === "plugin_catalog_changed") setPluginCatalog(event.catalog);
+    if (event.type === "plugin_browser_open_request") {
+      openMicroLinkBrowser(event.pluginId, event.url);
+      return;
+    }
     runtimeEventHandler(event);
   };
 
@@ -872,6 +876,22 @@ function AppContent({ language }: { language: AppLanguage }) {
     const id = `plugin:${pluginId}/${panelId}`;
     setInspectorTabs((current) => current.some((tab) => tab.id === id) ? current : [...current, { id, kind: "plugin", pluginId, panelId, icon: panel.icon }]);
     setActiveInspectorTab(id);
+    setInspectorOpen(true);
+  }
+
+  function openMicroLinkBrowser(sourcePluginId: string, value: string) {
+    const source = pluginCatalog.plugins.find((plugin) => plugin.id === sourcePluginId && plugin.enabled && plugin.status === "running");
+    let url: URL;
+    try { url = new URL(value); } catch { toast(t("pluginInvalidUrl")); return; }
+    if (!source?.browserOrigins?.includes(url.origin) || url.protocol !== "https:" || url.username || url.password) { toast(t("pluginInvalidUrl")); return; }
+    const browser = pluginCatalog.plugins.find((plugin) => plugin.id === "browser" && plugin.enabled && plugin.status === "running");
+    if (!browser?.panels.some((panel) => panel.id === "browser")) { toast(t("pluginUnavailable")); return; }
+    const existing = inspectorTabs.find((tab) => tab.kind === "plugin" && tab.pluginId === "browser" && tab.panelId === "browser" && !tab.login);
+    const tabId = existing?.id ?? newInspectorTabId("plugin");
+    setInspectorTabs((current) => current.some((tab) => tab.id === tabId)
+      ? current.map((tab) => tab.id === tabId ? { ...tab, url: url.href } : tab)
+      : [...current, { id: tabId, kind: "plugin", pluginId: "browser", panelId: "browser", icon: "globe", url: url.href }]);
+    setActiveInspectorTab(tabId);
     setInspectorOpen(true);
   }
 

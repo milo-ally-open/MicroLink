@@ -16,11 +16,13 @@ Select this Skill only with the existing `@Agent` then `$MicroLink Plugin` flow.
 1. List the catalog and check for an existing package before choosing an ID.
 2. Create the scaffold with `microlink_plugin_create`. It starts immediately and already has separate backend and Renderer entry points; extend those files instead of replacing the architecture with a single static mock page.
 3. Implement domain rules and data access in the backend. Expose Renderer operations through `api.registerAction`. Expose Agent operations through `api.registerTool` with a precise JSON Schema.
-4. Keep every panel's `entry` in the package and update the panel UI to use the action bridge. Never add Node/Electron APIs or direct IPC to Renderer code.
-5. For each Agent-facing group, keep `mcpGroups[].toolIds`, backend registration IDs, and one focused Skill's `microlink-mcp-group` association exactly aligned. Document tool inputs, order, safety, error handling, and result interpretation in the Skill.
-6. Use the package directory surfaced by the MicroLink Plugin workspace/file tools. Do not guess installation paths or create a second copy under the project.
-7. Validate package JSON, panel entry, backend syntax, Skill front matter, tool/group parity, and reload behavior. Exercise one Renderer action and each changed MCP tool.
-8. Confirm the scaffold starts and hot-reloads with `microlink_plugin_get`. Review backend source and dependencies before reporting the package ready.
+   When a package should navigate MicroLink's built-in Browser, declare the narrow HTTPS origin list in `microlink.browserOrigins` and call `api.openBrowser(url)` from its backend. The host validates the origin and opens a visible Browser tab; it does not expose the tab's DOM or cookies to the plugin.
+4. Before editing Renderer markup or CSS, read `references/renderer-template.md` from the MicroLink Plugin Skill package. Follow its type scale, neutral tokens, surfaces, controls, spacing, responsive behavior, and status patterns. Keep the same layout and component rules in light and dark modes; only semantic tokens adapt colors. Do not invent a separate plugin style.
+5. Keep every panel's `entry` in the package and update the panel UI to use the action bridge. Never add Node/Electron APIs or direct IPC to Renderer code.
+6. For each Agent-facing group, keep `mcpGroups[].toolIds`, backend registration IDs, and one focused Skill's `microlink-mcp-group` association exactly aligned. Document tool inputs, order, safety, error handling, and result interpretation in the Skill.
+7. Use the package directory surfaced by the MicroLink Plugin workspace/file tools. Do not guess installation paths or create a second copy under the project.
+8. Validate package JSON, panel entry, backend syntax, Skill front matter, tool/group parity, and reload behavior. Exercise one Renderer action and each changed MCP tool.
+9. Confirm the scaffold starts and hot-reloads with `microlink_plugin_get`. Review backend source and dependencies before reporting the package ready.
 
 ## Lifecycle safety
 

@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import type { NodeRuntime } from "../../utils/nodeRuntime";
 import type { PluginManifest, PluginMcpToolDefinition, PluginRuntimeEvent } from "../../../shared/contracts/plugins";
 
-interface RuntimeMessage { type?: string; id?: string; command?: string; pluginId?: string; toolId?: string; tool?: Omit<PluginMcpToolDefinition, "pluginId">; actionId?: string; serviceId?: string; methods?: string[]; targetPluginId?: string; method?: string; args?: unknown[]; eventName?: string; payload?: unknown; level?: "info" | "warn" | "error"; message?: string; result?: unknown; error?: string }
+interface RuntimeMessage { type?: string; id?: string; command?: string; pluginId?: string; toolId?: string; tool?: Omit<PluginMcpToolDefinition, "pluginId">; actionId?: string; serviceId?: string; methods?: string[]; targetPluginId?: string; method?: string; args?: unknown[]; eventName?: string; payload?: unknown; url?: string; level?: "info" | "warn" | "error"; message?: string; result?: unknown; error?: string }
 interface PendingRequest { resolve(value: unknown): void; reject(error: Error): void; timer: NodeJS.Timeout }
 interface PluginProcess { manifest: PluginManifest; directory: string; child: ChildProcessWithoutNullStreams; tools: Map<string, PluginMcpToolDefinition>; actions: Set<string>; services: Map<string, Set<string>>; events: Set<string>; pending: Map<string, PendingRequest>; ready: Promise<void>; readyResolve(): void; readyReject(error: Error): void; stopping: boolean; status: "starting" | "running" }
 
@@ -139,6 +139,7 @@ export class PluginRuntimeService {
       case "unlisten": if (message.eventName) record.events.delete(message.eventName); return;
       case "emit": if (message.eventName) void this.emit(message.eventName, message.payload); return;
       case "service-call": void this.dispatchServiceCall(record, message); return;
+      case "open-browser": void this.dispatchBrowserOpen(record, message); return;
       case "log": if (message.message) this.publishLog(record.manifest.id, message.level ?? "info", message.message); return;
       default: return;
     }
@@ -154,6 +155,27 @@ export class PluginRuntimeService {
       const result = await this.request(provider, { command: "invoke-service", serviceId, method, serviceArgs: message.args }, REQUEST_TIMEOUT_MS);
       source.child.stdin.write(`${JSON.stringify({ type: "response", id: message.id, result })}\n`);
     } catch (error) { source.child.stdin.write(`${JSON.stringify({ type: "response", id: message.id, error: error instanceof Error ? error.message : String(error) })}\n`); }
+  }
+
+  private dispatchBrowserOpen(record: PluginProcess, message: RuntimeMessage): void {
+    const respond = (result?: unknown, error?: string) => {
+      if (!message.id) return;
+      record.child.stdin.write(`${JSON.stringify({ type: "response", id: message.id, ...(error ? { error } : { result }) })}\n`);
+    };
+    try {
+      if (!message.id || typeof message.url !== "string" || message.url.length > 2048) throw new Error("Invalid MicroLink Browser request.");
+      const url = new URL(message.url);
+      if (url.protocol !== "https:" || url.username || url.password || !record.manifest.browserOrigins?.includes(url.origin)) {
+        throw new Error("The plugin has not declared permission to open this HTTPS origin in MicroLink Browser.");
+      }
+      for (const listener of this.listeners) {
+        try { listener({ type: "browser-open-request", pluginId: record.manifest.id, url: url.href }); }
+        catch { /* Browser request observers cannot break a plugin process. */ }
+      }
+      respond({ queued: true, url: url.href });
+    } catch (error) {
+      respond(undefined, error instanceof Error ? error.message : String(error));
+    }
   }
 
   private request(record: PluginProcess, payload: Record<string, unknown>, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {

@@ -122,7 +122,7 @@ export class PluginCatalogService {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="light dark" />
     <title>${htmlText(pluginName)}</title>
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -158,15 +158,34 @@ window.parent.postMessage({
   input: {}
 }, "*");
 `, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "renderer", "style.css"), `:root { color-scheme: dark; font: 14px/1.5 system-ui, sans-serif; color: #ededf0; background: #111113; }
+      await writeFile(path.join(destination, "renderer", "style.css"), `:root {
+  color-scheme: light dark;
+  font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  color: var(--ml-ink);
+  background: var(--ml-canvas);
+  --ml-canvas: light-dark(#f7f7f5, #0b0b0a);
+  --ml-surface: light-dark(#ffffff, #171716);
+  --ml-ink: light-dark(#171716, #f1f1ef);
+  --ml-muted: light-dark(#777773, #a4a4a0);
+  --ml-line: light-dark(#e6e6e2, #343432);
+  --ml-radius-card: 12px;
+  --ml-radius-control: 8px;
+  --ml-space-2: 8px;
+  --ml-space-3: 12px;
+  --ml-space-4: 16px;
+  --ml-space-5: 24px;
+}
 * { box-sizing: border-box; }
-body { margin: 0; padding: 32px; }
-main { max-width: 720px; margin: 0 auto; }
-.eyebrow { color: #92929b; font-size: 11px; letter-spacing: .16em; }
-h1 { margin: 8px 0; font-size: 28px; }
-.description { color: #a4a4ad; }
-.status-card { display: flex; align-items: center; gap: 10px; margin-top: 28px; padding: 16px; border: 1px solid #303036; border-radius: 12px; background: #19191d; }
-.status-dot { width: 9px; height: 9px; border-radius: 50%; background: #92929b; }
+body { min-width: 0; min-height: 100vh; margin: 0; padding: clamp(16px, 3vw, 28px); color: var(--ml-ink); background: var(--ml-canvas); }
+main { width: min(100%, 760px); margin: 0 auto; }
+.eyebrow { margin: 0 0 var(--ml-space-2); color: var(--ml-muted); font-size: 11px; letter-spacing: .08em; }
+h1 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 600; }
+.description { margin: var(--ml-space-2) 0 0; color: var(--ml-muted); }
+.status-card { display: flex; align-items: center; gap: var(--ml-space-3); margin-top: var(--ml-space-5); padding: var(--ml-space-4); border: 1px solid var(--ml-line); border-radius: var(--ml-radius-card); background: var(--ml-surface); }
+.status-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--ml-muted); }
+button, input, select, textarea { color: inherit; font: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ml-muted); outline-offset: 2px; }
+@media (max-width: 520px) { body { padding: 16px; } }
 `, { encoding: "utf8", flag: "wx" });
       const skillName = pluginName.replaceAll(":", "-");
       await writeFile(path.join(destination, "skills", input.id, "SKILL.md"), `---

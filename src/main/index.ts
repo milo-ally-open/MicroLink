@@ -612,6 +612,9 @@ app.whenReady().then(async () => {
     nodeRuntime: runtime ?? { path: process.execPath, version: process.versions.node, source: "electron" },
     hostEntryPath: path.join(adapterRoot, "dist", "main", "pluginHost.mjs")
   });
+  pluginRuntime.subscribe((event) => {
+    if (event.type === "browser-open-request") emit({ type: "plugin_browser_open_request", pluginId: event.pluginId, url: event.url });
+  });
   const remoteToolPort: RemoteControlToolPort = {
     listConnections: () => remoteWorkspace.listConnections(),
     listDirectory: (workspaceId, connectionId, remotePath) => remoteWorkspace.listWorkspaceDirectory(workspaceId, connectionId, remotePath),

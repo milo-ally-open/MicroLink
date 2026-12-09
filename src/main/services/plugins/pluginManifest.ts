@@ -24,6 +24,7 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
   if (value.packageContractVersion === 1 && panels.length === 0) throw new Error("A package-contract-v1 plugin must declare at least one Renderer panel.");
   if (new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Plugin panel IDs must be unique within the plugin.");
   const mcpGroups = value.mcpGroups === undefined ? [] : parseMcpGroups(value.mcpGroups);
+  const browserOrigins = value.browserOrigins === undefined ? undefined : parseBrowserOrigins(value.browserOrigins);
   if (value.skillsDirectory !== undefined && (typeof value.skillsDirectory !== "string" || !isRelativePath(value.skillsDirectory))) {
     throw new Error("skillsDirectory must be a relative path inside the plugin folder.");
   }
@@ -38,10 +39,25 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
     main: (packageFields!.main as string).replaceAll("\\", "/"),
     panels,
     ...(mcpGroups.length ? { mcpGroups } : {}),
+    ...(browserOrigins ? { browserOrigins } : {}),
     ...(typeof value.skillsDirectory === "string" ? { skillsDirectory: value.skillsDirectory.replaceAll("\\", "/") } : {}),
     ...(value.dependencies === undefined ? {} : { dependencies: parseDependencies(value.dependencies) }),
     ...(trustedBuiltIn ? { builtIn: true } : {})
   };
+}
+
+function parseBrowserOrigins(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 16) throw new Error("microlink.browserOrigins must be an array of at most 16 HTTPS origins.");
+  const origins = value.map((item) => {
+    if (typeof item !== "string" || item.length > 256) throw new Error("microlink.browserOrigins must contain HTTPS origins.");
+    let url: URL;
+    try { url = new URL(item); } catch { throw new Error("microlink.browserOrigins must contain valid HTTPS origins."); }
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+      throw new Error("microlink.browserOrigins entries must be HTTPS origins without credentials, paths, queries, or fragments.");
+    }
+    return url.origin;
+  });
+  return [...new Set(origins)];
 }
 
 function parseDependencies(value: unknown): string[] {

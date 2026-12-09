@@ -45,6 +45,7 @@ Use whatever framework/build setup the feature needs, but keep its source and ge
 - The plugin backend runs as a separate Node.js child process and inherits the current user's operating-system permissions. It can read/write files, access the network, and start processes with those permissions. It is executable user code, not a security sandbox.
 - The Renderer is a sandboxed iframe on an opaque origin. It has no Node integration, Electron APIs, host DOM access, or direct IPC. Do not weaken this boundary or ask for APIs the host does not provide.
 - Renderer-to-host communication uses the documented `microlink-plugin` `postMessage` channel. The host accepts only registered actions for that plugin and HTTPS external links. Never use `*` as permission or attempt to access a sibling frame; the wildcard target is required only because the sandboxed frame has an opaque origin.
+- A backend may call `api.openBrowser(url)` to request navigation in MicroLink's trusted Browser view. The origin must be HTTPS and declared in `package.json#microlink.browserOrigins`; the host validates it again. This API opens a visible browser tab and does not expose its DOM, cookies, or credentials to the plugin.
 - `hostView` is reserved for the trusted, project-owned Browser and Terminal built-ins. User plugins must use their own `entry` panel. Browser and Terminal are bundled immutable packages: do not edit, disable, or remove them unless the user explicitly changes that policy.
 - Treat plugin source, inputs, tool results, network responses, and files as untrusted. Validate inputs and output. Avoid logging secrets. Do not claim a package is safe merely because it loads in the iframe.
 
@@ -79,6 +80,7 @@ Use this shape and keep folder name equal to `microlink.id`:
       "description": "Search forecasts and manage saved locations.",
       "toolIds": ["forecast-search", "location-save"]
     }],
+    "browserOrigins": ["https://example.com"],
     "dependencies": []
   }
 }
@@ -87,6 +89,7 @@ Use this shape and keep folder name equal to `microlink.id`:
 Rules:
 
 - `id`, panel IDs, action IDs, service IDs, method IDs, and tool IDs use lowercase letters, digits, and hyphens; IDs start with a letter or digit and are at most 64 characters.
+- `browserOrigins` is an optional allowlist of HTTPS origins this package may open in MicroLink's built-in Browser. Entries are origins only, without paths, query strings, fragments, or credentials. Keep this list narrow.
 - `main`, panel entries, `skillsDirectory`, and any local resource path must stay inside the package. Do not use absolute paths, `..`, or symlinks for package entry points, panels, or Skill roots.
 - `icon` is one of `puzzle`, `globe`, `folder`, `terminal`, `sparkles`, or `file`.
 - Declare every runtime plugin dependency in `microlink.dependencies`. Keep the graph acyclic and use a dependency's documented service API instead of reading its files or reaching into its process.
@@ -101,6 +104,7 @@ Rules:
 - `api.pluginId`: this package's ID.
 - `api.log(level, message)`: bounded `info`, `warn`, or `error` message for the host log. Never log credentials or sensitive user data.
 - `api.registerAction(actionId, handler)`: register an action the package's own Renderer may invoke. The handler receives `(input, { pluginId, signal })`.
+- `api.openBrowser(url)`: ask the host to open an HTTPS URL in its built-in Browser view. The origin must appear in this package's `microlink.browserOrigins`; this visible navigation request does not grant DOM scripting or access to Browser session data.
 - `api.registerTool(definition, handler)`: register an Agent-facing MCP tool with a precise JSON Schema. The handler receives `(input, { pluginId, signal })`. Return bounded JSON-serializable data; throw a useful error on failure.
 - `api.provide(serviceId, methods)` and `api.inject(pluginId, serviceId)`: offer or consume methods between declared package dependencies.
 - `api.on(eventName, handler)` and `api.emit(eventName, payload)`: namespaced plugin events. Use events for notifications, not hidden request/response calls.
@@ -139,6 +143,14 @@ Actions and tools may share backend domain functions, but they serve different c
 ## Renderer contract
 
 Declare each human-facing panel in `microlink.panels` and point `entry` at a real file. Build the panel as a complete, responsive application: loading, empty, success, error, and disabled states; accessible labels and keyboard operation; theme-friendly colors; and clear feedback for writes. Keep visual state in the Renderer and durable/domain state in the backend.
+
+### MicroLink Renderer template library (required)
+
+Before designing or editing any panel, read [`references/renderer-template.md`](./references/renderer-template.md). This is the canonical MicroLink Plugin UI template library: it defines the shell-aligned typography, spacing, surfaces, borders, control states, responsive layout, and semantic CSS tokens. Start from the panel scaffold produced by `microlink_plugin_create`, which follows the same token system, and extend its structure and patterns. Do not invent a separate visual language, copy an unrelated plugin's one-off styling, or add arbitrary colors, fonts, radii, shadows, and spacing values when the library already provides a pattern.
+
+Use the same component hierarchy and semantic token set in both MicroLink themes. The template's `light-dark()` token pairs adapt automatically to the active system color scheme; do not make a different layout or visual design for light and dark mode, hard-code a dark-only page, or add a plugin-specific theme switch. Keep content, spacing, and interaction patterns identical across themes. Add a new reusable pattern to the reference library only when the user's feature needs a control that the library does not cover, then use that pattern consistently throughout the package.
+
+Treat the reference as the default product design contract, not as a ban on feature-specific information architecture. Choose layout based on the feature, then express it with the library's established surfaces, type scale, controls, feedback states, and responsive rules.
 
 Invoke a registered action like this:
 
@@ -194,7 +206,7 @@ Enabled plugin tools are exposed to compatible ACP sessions through the ordinary
 
 1. Read the existing package and the plugin catalog state before changing it. Confirm the intended package ID and preserve unrelated packages.
 2. For a new package, call `microlink_plugin_create` to create the standard package scaffold. It starts immediately and reloads as the backend, Renderer, and metadata change. Use the plugin directory exposed by the MicroLink Plugin workspace/file tools; do not guess a path or create a shadow package in the project repository.
-3. Implement the user request as backend domain logic plus Renderer experience. Add an MCP tool only for Agent-facing operations. Keep action/tool handlers thin and share business rules in backend modules.
+3. Read `references/renderer-template.md`, then implement the user request as backend domain logic plus a Renderer experience built from its tokens and patterns. Add an MCP tool only for Agent-facing operations. Keep action/tool handlers thin and share business rules in backend modules.
 4. Update the package manifest, MCP group, Skill, and README as one change. Verify IDs and paths match exactly; check every panel entry exists and every declared group tool is registered.
 5. Run package checks or focused tests available in the environment. Exercise at least one Renderer-to-backend action and each changed MCP operation. Review start-up and cleanup behavior.
 6. Report files changed, checks performed, and any remaining manual step. Confirm the hot-reloaded runtime state with catalog tools after implementation.

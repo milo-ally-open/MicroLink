@@ -35,6 +35,8 @@ export interface PluginManifest {
   skillsDirectory?: string;
   mcpGroups?: PluginMcpGroup[];
   dependencies?: string[];
+  /** HTTPS origins this plugin may request the trusted MicroLink Browser view to open. */
+  browserOrigins?: string[];
   builtIn?: boolean;
 }
 
@@ -61,4 +63,5 @@ export interface PluginCatalogSnapshot {
 
 export type PluginRuntimeEvent =
   | { type: "log"; pluginId: string; level: "info" | "warn" | "error"; message: string; createdAt: number }
+  | { type: "browser-open-request"; pluginId: string; url: string }
   | { type: "changed"; catalog: PluginCatalogSnapshot };
