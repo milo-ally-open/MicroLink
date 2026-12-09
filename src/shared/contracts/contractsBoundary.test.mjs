@@ -32,12 +32,12 @@ test("application, protocol, and UI source imports feature contracts instead of 
 
 test("IPC handlers depend on Core, while ACP runtime components expose feature-specific ports", async () => {
   const handler = await readFile(path.join(root, "src/main/ipc/registerHandlers.ts"), "utf8");
-  const runtime = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
-  const sessions = await readFile(path.join(root, "src/main/services/acp/AcpConversationSessionService.ts"), "utf8");
-  const harness = await readFile(path.join(root, "src/main/services/acp/AcpHarnessAdministrationService.ts"), "utf8");
+  const runtime = await readFile(path.join(root, "src/main/services/acp/host/AcpManager.ts"), "utf8");
+  const sessions = await readFile(path.join(root, "src/main/services/acp/host/AcpConversationSessionService.ts"), "utf8");
+  const harness = await readFile(path.join(root, "src/main/services/acp/host/AcpHarnessAdministrationService.ts"), "utf8");
   assert.match(handler, /CorePort/);
   assert.doesNotMatch(handler, /AgentRuntimePort/);
-  assert.doesNotMatch(handler, /services\/acp\/AcpManager/);
+  assert.doesNotMatch(handler, /services\/acp\/(?:AcpHost|host\/AcpManager)/);
   assert.match(sessions, /application\/ports\/AgentSessionPort/);
   assert.match(harness, /application\/ports\/HarnessAdministrationPort/);
   assert.match(runtime, /AcpHarnessAdministrationService/);
@@ -67,7 +67,7 @@ test("workspace todo and remote-workspace IPC adapters call Core instead of appl
 
 
 test("ACP runtime manager has no direct Electron dependency or desktop-port responsibilities", async () => {
-  const manager = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
+  const manager = await readFile(path.join(root, "src/main/services/acp/host/AcpManager.ts"), "utf8");
   const workspace = await readFile(path.join(root, "src/main/services/workspace/WorkspaceService.ts"), "utf8");
   assert.doesNotMatch(manager, /from ["']electron["']/);
   assert.doesNotMatch(manager, /DesktopRuntimePort|generatedImagePreview|chooseWorkspaceFolders|openWorkspacePath/);
@@ -80,8 +80,8 @@ test("permission request lifecycle is a Core application service behind a shared
   const oldPermissionService = path.join(root, "src/main/services/permission/PermissionService.ts");
   await readFile(permissionService, "utf8");
   await assert.rejects(readFile(oldPermissionService, "utf8"), { code: "ENOENT" });
-  const manager = await readFile(path.join(root, "src/main/services/acp/AcpManager.ts"), "utf8");
-  const connection = await readFile(path.join(root, "src/main/services/acp/common/AcpConnection.ts"), "utf8");
+  const manager = await readFile(path.join(root, "src/main/services/acp/host/AcpManager.ts"), "utf8");
+  const connection = await readFile(path.join(root, "src/main/services/acp/host/protocol/common/AcpConnection.ts"), "utf8");
   const runtimePorts = await Promise.all(["AgentSessionPort", "HarnessAdministrationPort", "AttachmentTransferPort", "AgentCommunicationRuntimePort"].map((name) => readFile(path.join(root, `src/core/application/ports/${name}.ts`), "utf8")));
   const corePort = await readFile(path.join(root, "src/core/application/ports/CorePort.ts"), "utf8");
   assert.match(manager, /core\/application\/ports\/PermissionRequestPort/);

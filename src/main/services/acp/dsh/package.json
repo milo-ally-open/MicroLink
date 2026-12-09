@@ -1,0 +1,11 @@
+{
+  "name": "@microlink/acp-harness-dsh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./index.ts",
+  "microlink": {
+    "kind": "acp-harness",
+    "manifest": "./manifest.ts"
+  }
+}

@@ -3,12 +3,13 @@ import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { HarnessConfiguration, HarnessInstallationInfo } from "../../../../../shared/contracts/harness.ts";
-import type { HarnessAdapter } from "../../HarnessAdapter.ts";
+import type { HarnessAdapter } from "../../AcpContracts.ts";
 import type { ResolvedHarnessLaunch } from "../../../../../core/application/ports/HarnessInstallationPort.ts";
 import type { NodeRuntime } from "../../../../utils/nodeRuntime.ts";
 import { buildLaunchCommand, defaultPathDirectories, harnessSearchDirectories, resolveExecutable } from "../../../../utils/launchCommand.ts";
 import { diagnosticError } from "../../../../utils/diagnosticLog.ts";
-import { resolveDshAccountHome } from "../auth/dshAccountHome.ts";
+import { dshHarnessManifest } from "../manifest.ts";
+import { resolveDshAccountHome } from "../authentication/dshAccountHome.ts";
 import { deepSeekDesktopWindowsCliCandidates } from "./deepSeekDesktopPaths.ts";
 
 export interface DshHarnessAdapterOptions {
@@ -19,7 +20,7 @@ export interface DshHarnessAdapterOptions {
 
 /** DeepSeek Harness-owned desktop discovery and automatic process launch. */
 export class DshHarnessAdapter implements HarnessAdapter {
-  readonly id = "deepseek" as const;
+  readonly manifest = dshHarnessManifest;
   private readonly searchDirectories: string[];
 
   constructor(private readonly options: DshHarnessAdapterOptions) {

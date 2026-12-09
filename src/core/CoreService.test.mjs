@@ -8,7 +8,7 @@ import { PermissionApplicationService } from "./application/permissions/Permissi
 import { UserQuestionApplicationService } from "./application/communication/UserQuestionApplicationService.ts";
 import { ConversationApplicationService } from "./application/communication/ConversationApplicationService.ts";
 import { AgentCollaborationApplicationService } from "./application/communication/AgentCollaborationApplicationService.ts";
-import { AcpConversationSessionService } from "../main/services/acp/AcpConversationSessionService.ts";
+import { AcpConversationSessionService } from "../main/services/acp/host/AcpConversationSessionService.ts";
 import { WorkspaceService } from "../main/services/workspace/WorkspaceService.ts";
 
 const mcpTools = { invoke: async () => ({}) };

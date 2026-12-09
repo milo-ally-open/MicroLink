@@ -2,9 +2,9 @@ import path from "node:path";
 import type { AgentConfiguration } from "../../../../../shared/contracts/agent.ts";
 import type { HarnessConfiguration } from "../../../../../shared/contracts/harness.ts";
 import { discoverMicroLinkPluginSkillRoots } from "../../../plugins/pluginManifest.ts";
-import { resolveCodexHome } from "../auth/codexAccountHome.ts";
+import { resolveCodexHome } from "../authentication/codexAccountHome.ts";
 import { readEnabledCodexPluginSkillRoots } from "./codexInventory.ts";
-import { uniqueHarnessSkillRoots, type HarnessSkillRoot } from "../../HarnessSkillRoot.ts";
+import { uniqueHarnessSkillRoots, type HarnessSkillRoot } from "../../host/HarnessSkillRoot.ts";
 
 function envValue(harness: HarnessConfiguration | undefined, name: string): string {
   const entry = Object.entries(harness?.env ?? {}).find(([key]) => key.toUpperCase() === name);

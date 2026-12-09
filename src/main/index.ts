@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { AcpManager } from "./services/acp/AcpManager";
+import { AcpManager, HarnessAdapterRegistry } from "./services/acp/AcpHost";
 import { DownloadManager, registerDownloadHandlers } from "./ipc/downloads";
 import { registerIpcHandlers } from "./ipc/registerHandlers";
 import { registerWorkspaceTodoIpcHandlers } from "./ipc/workspaceTodoHandlers";
@@ -40,9 +40,8 @@ import type { RemoteControlToolPort } from "../core/application/ports/RemoteCont
 import { FileWorkbenchService } from "./services/workspace/FileWorkbenchService";
 import { CompositeWorkspaceFileAccess } from "./infrastructure/CompositeWorkspaceFileAccess";
 import { HarnessInstallationApplicationService } from "../core/application/harness/HarnessInstallationApplicationService";
-import { HarnessAdapterRegistry } from "./services/acp/HarnessAdapter";
-import { CodexHarnessAdapter } from "./services/acp/codex";
-import { DshHarnessAdapter } from "./services/acp/dsh";
+import { registerCodexHarness } from "./services/acp/codex";
+import { registerDshHarness } from "./services/acp/dsh";
 import { resolveApplicationWorkingDirectory } from "./infrastructure/applicationWorkingDirectory";
 import { TerminalService } from "./services/terminal/TerminalService";
 import { ElectronDesktopRuntime } from "./desktop/ElectronDesktopRuntime";
@@ -681,7 +680,7 @@ app.whenReady().then(async () => {
   const userDataPath = app.getPath("userData");
   const applicationWorkingDirectory = resolveApplicationWorkingDirectory(app.isPackaged ? process.resourcesPath : applicationRoot);
   const harnessInstallations = new HarnessInstallationApplicationService(new HarnessAdapterRegistry([
-    new CodexHarnessAdapter({
+    registerCodexHarness({
       userDataPath,
       applicationWorkingDirectory,
       nodeModulesPath: app.isPackaged
@@ -689,7 +688,7 @@ app.whenReady().then(async () => {
         : path.join(applicationRoot, "build", "codex-acp-runtime", "node_modules"),
       runtime
     }),
-    new DshHarnessAdapter({ userDataPath, applicationWorkingDirectory, runtime })
+    registerDshHarness({ userDataPath, applicationWorkingDirectory, runtime })
   ]));
   manager = new AcpManager(userDataPath, emit, {
     agentSettings,

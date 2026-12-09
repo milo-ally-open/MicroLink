@@ -3,14 +3,15 @@ import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import path from "node:path";
 import type { HarnessConfiguration, HarnessInstallationInfo } from "../../../../../shared/contracts/harness.ts";
-import type { HarnessAdapter } from "../../HarnessAdapter.ts";
+import type { HarnessAdapter } from "../../AcpContracts.ts";
 import type { ResolvedHarnessLaunch } from "../../../../../core/application/ports/HarnessInstallationPort.ts";
 import type { NodeRuntime } from "../../../../utils/nodeRuntime.ts";
 import { buildLaunchCommand, defaultPathDirectories, harnessSearchDirectories, resolveExecutable } from "../../../../utils/launchCommand.ts";
 import { diagnosticError } from "../../../../utils/diagnosticLog.ts";
 import { CodexAcpBridgeService, CODEX_ACP_BRIDGE_VERSION } from "../runtime/CodexAcpBridgeService.ts";
-import { discoverCodexPath } from "../runtime/codexEnvironment.ts";
-import { resolveCodexHome } from "../auth/codexAccountHome.ts";
+import { discoverCodexPath } from "../configuration/codexEnvironment.ts";
+import { codexHarnessManifest } from "../manifest.ts";
+import { resolveCodexHome } from "../authentication/codexAccountHome.ts";
 import { windowsStoreCodexCliPath } from "./windowsStoreCodex.ts";
 
 const SUPPORTED_VERSION = [0, 172, 0] as const;
@@ -24,7 +25,7 @@ export interface CodexHarnessAdapterOptions {
 
 /** Codex-owned discovery, Store install lookup, ACP bridge and launch resolution. */
 export class CodexHarnessAdapter implements HarnessAdapter {
-  readonly id = "codex" as const;
+  readonly manifest = codexHarnessManifest;
   private readonly bridge: CodexAcpBridgeService;
   private bridgeEntryPath: string | null = null;
   private readonly searchDirectories: string[];
