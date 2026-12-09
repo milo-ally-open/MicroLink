@@ -5,6 +5,7 @@ import type { PermissionRequestEvent, WorkspaceMcpOperationEvent } from "../../s
 import type { AppLanguage } from "../../shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "../../shared/contracts/workspace";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../shared/agentPromptI18n.ts";
+import { matchesWorkspaceMcpResultOutput } from "./agentToolOutput.ts";
 
 export type MessageKind = "user" | "assistant" | "system" | "activity" | "workspace_mcp";
 
@@ -44,10 +45,15 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
     if (room.id !== event.roomId || room.workspaceId !== event.workspaceId) return room;
     const id = `workspace-mcp:${event.operationId}`;
     const presentationId = `workspace-mcp-message:${event.operationId}`;
-    const index = room.messages.findIndex((message) => message.id === id);
-    const presentationIndex = room.messages.findIndex((message) => message.id === presentationId);
     const traceInput = prettyJson(event.inputSummary);
     const traceOutput = event.error ?? (event.result !== undefined ? prettyJson(event.result) : event.resultSummary ?? "");
+    const messagesWithoutDuplicateResults = room.messages.filter((message) => {
+      if (message.kind !== "activity" || message.agentId !== event.agentId || !isUnknownToolTitle(message.title)) return true;
+      if (Math.abs(message.createdAt - event.startedAt) > 120_000) return true;
+      return !matchesWorkspaceMcpResultOutput(message.traceOutput ?? message.traceContent, event);
+    });
+    const index = messagesWithoutDuplicateResults.findIndex((message) => message.id === id);
+    const presentationIndex = messagesWithoutDuplicateResults.findIndex((message) => message.id === presentationId);
     const operationMessage: ChatMessage = {
       id, kind: "activity", agentId: event.agentId, title: event.toolId, text: "",
       detail: `Input\n${traceInput}${traceOutput ? `\n\n${event.error ? "Error" : "Output"}\n${traceOutput}` : ""}`,
@@ -55,7 +61,7 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
       state: event.status === "running" ? "in_progress" : event.status === "succeeded" ? "completed" : "failed",
       workspaceMcp: event
     };
-    const messages = [...room.messages];
+    const messages = [...messagesWithoutDuplicateResults];
     if (event.toolId === "send_message") {
       const presentationMessage: ChatMessage = {
         id: presentationId, kind: "workspace_mcp", agentId: event.agentId, text: "",
@@ -68,6 +74,10 @@ export function applyWorkspaceMcpOperation(conversations: Conversation[], event:
     else messages[index] = { ...messages[index], ...operationMessage, createdAt: messages[index].createdAt };
     return { ...room, messages, updatedAt: event.updatedAt };
   });
+}
+
+function isUnknownToolTitle(title: string | undefined): boolean {
+  return /^(?:未知工具|unknown tool|unknown_tool|不明なツール|未命名工具|unnamed tool|名前のないツール)(?:\s*[·.]\s*.*)?$/i.test(title?.trim() ?? "");
 }
 
 function prettyJson(value: unknown): string {

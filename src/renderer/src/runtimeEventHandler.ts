@@ -1,7 +1,7 @@
 import type { CoreEvent } from "../../shared/contracts/events.ts";
 import type { AcpSessionUpdate, AcpToolActivityUpdate, AttachmentReference } from "../../shared/contracts/acp.ts";
 import type { AgentConfiguration, AgentId, RuntimeStatus } from "../../shared/contracts/agent.ts";
-import { isWorkspaceTodoOutput } from "./agentToolOutput.ts";
+import { isWorkspaceTodoOutput, matchesWorkspaceMcpResultOutput } from "./agentToolOutput.ts";
 import { agentName, applyWorkspaceMcpOperation, compactToolOutput, readableContent } from "./model.ts";
 import type { ChatMessage, Conversation, PlanItem } from "./model.ts";
 import { routeWorkspaceRuntimeEvent } from "./workspaceRuntimeEvents.ts";
@@ -137,6 +137,12 @@ function handleSessionUpdate(deps: RuntimeEventHandlerDependencies, roomId: stri
     deps.updateConversation(roomId, (room) => {
       const existing = room.messages.findIndex((message) => message.id === id);
       const previous = existing >= 0 ? room.messages[existing] : undefined;
+      const displayTitle = toolCallDisplayName(toolUpdate, previous?.title, deps.t);
+      const output = toolUpdate.rawOutput ?? toolUpdate.content;
+      if (isUnknownToolDisplayName(displayTitle) && room.messages.some((message) =>
+        message.kind === "activity" && message.agentId === agentId && message.workspaceMcp
+        && Math.abs(message.createdAt - message.workspaceMcp.startedAt) <= 120_000
+        && matchesWorkspaceMcpResultOutput(output, message.workspaceMcp))) return room;
       const traceInput = toolUpdate.rawInput !== undefined ? compactToolOutput(formatTraceValue(toolUpdate.rawInput), 5000) : previous?.traceInput;
       const traceOutput = toolUpdate.rawOutput !== undefined ? compactToolOutput(hideSavedImagePaths(formatTraceValue(toolUpdate.rawOutput), generatedImages.map((image) => image.path)), 5000) : previous?.traceOutput;
       const traceContent = toolUpdate.content !== undefined
@@ -151,7 +157,7 @@ function handleSessionUpdate(deps: RuntimeEventHandlerDependencies, roomId: stri
       const requestedState = incomingState || "in_progress";
       const state = wasTerminal && isActivityInProgress({ ...previous, state: requestedState }) ? previous.state : requestedState;
       const activity: ChatMessage = {
-        id, kind: "activity", agentId, title: toolCallDisplayName(toolUpdate, previous?.title, deps.t), detail,
+        id, kind: "activity", agentId, title: displayTitle, detail,
         traceInput, traceOutput, traceContent, state, text: "", createdAt: previous?.createdAt ?? Date.now()
       };
       if (existing < 0) return { ...room, messages: [...room.messages, activity], updatedAt: Date.now() };
@@ -326,6 +332,10 @@ function toolCallDisplayName(update: AcpToolActivityUpdate, previous: string | u
 
 function isGenericToolTitle(value: string): boolean {
   return /^(?:(?:agent\s*)?工具调用|未命名工具(?:\s*[·.]\s*.*)?|未知工具|tool(?:\s+call|_call)?|unnamed tool(?:\s*[·.]\s*.*)?|unknown tool|名前のないツール(?:\s*[·.]\s*.*)?)$/i.test(value.trim());
+}
+
+function isUnknownToolDisplayName(value: string): boolean {
+  return isGenericToolTitle(value) || /^(?:不明なツール|unknown_tool)(?:\s*[·.]\s*.*)?$/i.test(value.trim());
 }
 
 function inferWorkspaceToolName(rawOutput: unknown, t: Translator): string | undefined {

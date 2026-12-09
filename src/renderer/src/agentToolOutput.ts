@@ -1,3 +1,5 @@
+import type { WorkspaceMcpOperationEvent } from "../../shared/contracts/events.ts";
+
 function collectAgentToolOutputValues(value: unknown, depth = 0): unknown[] {
   if (depth > 6 || value == null) return [];
   if (typeof value === "string") {
@@ -8,6 +10,48 @@ function collectAgentToolOutputValues(value: unknown, depth = 0): unknown[] {
   if (typeof value !== "object") return [];
   const record = value as Record<string, unknown>;
   return [record, ...["text", "content", "result", "structuredContent", "output"].flatMap((key) => collectAgentToolOutputValues(record[key], depth + 1))];
+}
+
+/** Match an ACP result wrapper to the result recorded by MicroLink's MCP operation event. */
+export function matchesWorkspaceMcpResultOutput(output: unknown, operation: WorkspaceMcpOperationEvent): boolean {
+  if (operation.status !== "succeeded" || !operation.result || output == null) return false;
+  const expected = canonicalJson(operation.result);
+  if (!expected) return false;
+  return collectOutputFingerprints(output).has(expected);
+}
+
+function collectOutputFingerprints(value: unknown, fingerprints = new Set<string>(), visited = new Set<object>(), depth = 0): Set<string> {
+  if (depth > 8 || value == null) return fingerprints;
+  if (typeof value === "string") {
+    try { collectOutputFingerprints(JSON.parse(value), fingerprints, visited, depth + 1); }
+    catch { /* Text without a serialized payload cannot identify an MCP result. */ }
+    return fingerprints;
+  }
+  if (typeof value !== "object" || visited.has(value)) return fingerprints;
+  visited.add(value);
+  const record = value as Record<string, unknown>;
+  if (!Array.isArray(value)) {
+    const canonical = canonicalJson(record);
+    if (canonical) fingerprints.add(canonical);
+  }
+  const wrapperKeys = ["content", "result", "structuredContent", "output", "text"];
+  const nestedValues = Array.isArray(value)
+    ? value
+    : wrapperKeys.flatMap((key) => key in record ? [record[key]] : []);
+  for (const nested of nestedValues) {
+    collectOutputFingerprints(nested, fingerprints, visited, depth + 1);
+  }
+  return fingerprints;
+}
+
+function canonicalJson(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const normalize = (entry: unknown): unknown => {
+    if (Array.isArray(entry)) return entry.map(normalize);
+    if (!entry || typeof entry !== "object") return entry;
+    return Object.fromEntries(Object.entries(entry as Record<string, unknown>).sort(([left], [right]) => left.localeCompare(right)).map(([key, nested]) => [key, normalize(nested)]));
+  };
+  try { return JSON.stringify(normalize(value)); } catch { return undefined; }
 }
 
 /** MicroLink's list_agents returns a JSON roster with id, name, and status. */
