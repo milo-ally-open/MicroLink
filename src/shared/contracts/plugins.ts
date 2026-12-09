@@ -8,7 +8,7 @@ export interface PluginPanelDefinition {
   description: string;
   icon: PluginIconId;
   entry?: string;
-  /** First-party adapters for existing trusted Electron surfaces. Not accepted from user packages. */
+  /** Host-provided renderer adapter selected by the corresponding first-party package. */
   hostView?: "browser" | "terminal";
 }
 

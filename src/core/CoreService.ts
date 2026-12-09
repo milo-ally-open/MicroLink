@@ -132,6 +132,10 @@ export class CoreService implements CorePort {
     if (!this.plugins) return Promise.reject(new Error("Plugin catalog is unavailable."));
     return this.plugins.removePlugin(pluginId);
   }
+  installBundledPlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
+    if (!this.plugins) return Promise.reject(new Error("Plugin catalog is unavailable."));
+    return this.plugins.installBundledPlugin(pluginId);
+  }
   getPluginDirectory(): string { return this.plugins?.getDirectory() ?? ""; }
   getPendingPermissions(): ReturnType<PermissionRequestPort["getPendingRequests"]> { return this.permissions.getPendingRequests(); }
   listAgentSkills(...args: Parameters<AgentSessionPort["listAgentSkills"]>): ReturnType<AgentSessionPort["listAgentSkills"]> { return this.sessions.listAgentSkills(...args); }

@@ -19,7 +19,8 @@ export interface DesktopApi {
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
-  openPluginDirectory(): Promise<void>;
+  installBundledPlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
+  openPluginDirectory(pluginId?: string): Promise<void>;
   invokePluginAction(pluginId: string, actionId: string, input: unknown): Promise<unknown>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
@@ -126,6 +127,7 @@ export interface CoreClient {
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
+  installBundledPlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
   cancel(roomId: string): Promise<{ cancelled: true }>;

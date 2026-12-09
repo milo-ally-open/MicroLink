@@ -1,11 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FileCode2, FolderOpen, Globe, Puzzle, Sparkles, SquareTerminal } from "lucide-react";
 import type { PluginDescriptor, PluginPanelDefinition } from "@shared/contracts/plugins";
+import { BrowserPanel } from "./BrowserPanel";
+import { TerminalPanel } from "./TerminalPanel";
 
 const icons = { puzzle: Puzzle, globe: Globe, folder: FolderOpen, terminal: SquareTerminal, sparkles: Sparkles, file: FileCode2 } as const;
 
 /** Runs third-party plugin UI in an opaque-origin iframe. Only explicit action messages cross the boundary. */
-export function PluginPanel({ plugin, panel, onOpenLink }: { plugin: PluginDescriptor; panel: PluginPanelDefinition; onOpenLink: (url: string) => void }) {
+interface Props {
+  plugin: PluginDescriptor;
+  panel: PluginPanelDefinition;
+  url?: string;
+  code?: string;
+  onNavigate: (url: string) => void;
+  terminal: { open: boolean; theme: "light" | "dark"; cwd?: string; height: number; onHeightChange: (height: number) => void; onClose: () => void };
+  onOpenLink: (url: string) => void;
+}
+
+export function PluginPanel({ plugin, panel, url = "", code, onNavigate, terminal, onOpenLink }: Props) {
+  if (panel.hostView === "browser") return <BrowserPanel url={url} code={code} onNavigate={onNavigate} />;
+  if (panel.hostView === "terminal") return <TerminalPanel dock="right" open={terminal.open} theme={terminal.theme} cwd={terminal.cwd} height={terminal.height} onHeightChange={terminal.onHeightChange} onClosePanel={terminal.onClose} />;
+  return <PluginWebPanel plugin={plugin} panel={panel} onOpenLink={onOpenLink} />;
+}
+
+function PluginWebPanel({ plugin, panel, onOpenLink }: Pick<Props, "plugin" | "panel" | "onOpenLink">) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [error, setError] = useState("");
   const Icon = icons[panel.icon];

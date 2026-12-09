@@ -666,7 +666,9 @@ body.is-panel-resizing .app-shell { transition: none; }
 .plugin-settings-row > span small { overflow-wrap: anywhere; }
 .plugin-settings-actions { align-items: flex-start; flex-wrap: wrap; }
 .plugin-create-actions { margin-top: 12px; }
-.plugin-create-actions select { min-width: 180px; max-width: 280px; height: 34px; padding: 0 10px; border: 1px solid var(--border, #ddd); border-radius: 7px; background: var(--surface, #fff); color: var(--text-primary, #222); }
+.plugin-agent-picker { width: min(280px, 100%); }
+.plugin-agent-picker .choice-picker { width: 100%; }
+.plugin-agent-picker .choice-picker-trigger { min-height: 36px; }
 .plugin-settings-controls { display: inline-flex; align-items: center; gap: 12px; flex: none; }
 .plugin-remove-button { color: var(--text-muted, #888); }
 .plugin-remove-button:hover { color: #c24b48; }
@@ -1269,6 +1271,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .profile-form-error { margin: 0; }
 
 .settings-backdrop { z-index: 1200; }
+.confirm-dialog-backdrop { z-index: 1300; }
 .settings-workbench { display: flex; width: min(100%, 980px); height: min(88vh, 760px); min-height: 480px; flex-direction: column; overflow: hidden; border-radius: 16px; }
 .settings-workbench-header { flex: none; padding: 22px 27px 18px; background: linear-gradient(115deg, var(--paper) 0%, var(--paper-soft) 100%); }
 .settings-workbench-header h2 { margin: 5px 0 0; font-size: 21px; letter-spacing: -.025em; }

@@ -4,10 +4,10 @@ import type { PluginDescriptor, PluginIconId, PluginManifest, PluginMcpGroup, Pl
 
 export const MAX_PLUGIN_MANIFEST_BYTES = 64 * 1024;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const RESERVED_PLUGIN_IDS = new Set(["browser", "terminal"]);
+export const RESERVED_PLUGIN_IDS = new Set<string>();
 const ICONS = new Set<PluginIconId>(["puzzle", "globe", "folder", "terminal", "sparkles", "file"]);
 
-export interface StoredPluginSettings { enabled: Record<string, boolean> }
+export interface StoredPluginSettings { enabled: Record<string, boolean>; bundledDefaultsInstalled: boolean }
 export interface MicroLinkPluginSkillRoot { path: string; id: string; name: string; version: string }
 
 export function parsePluginManifest(value: unknown, packageFields?: { name?: unknown; version?: unknown; main?: unknown }, trustedBuiltIn = false): PluginManifest {
@@ -18,7 +18,7 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
       !isBoundedText(packageFields?.main, 1, 240) || !isRelativePath(packageFields!.main as string)) {
     throw new Error("Plugin package is invalid. Check package.json name, version, main and microlink metadata.");
   }
-  const panels = value.panels.map((panel) => parsePanel(panel, trustedBuiltIn));
+  const panels = value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn));
   if (new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Plugin panel IDs must be unique within the plugin.");
   const mcpGroups = value.mcpGroups === undefined ? [] : parseMcpGroups(value.mcpGroups);
   if (value.skillsDirectory !== undefined && (typeof value.skillsDirectory !== "string" || !isRelativePath(value.skillsDirectory))) {
@@ -61,13 +61,13 @@ function parseMcpGroups(value: unknown): PluginMcpGroup[] {
   return groups;
 }
 
-function parsePanel(value: unknown, trustedBuiltIn: boolean): PluginPanelDefinition {
+function parsePanel(value: unknown, pluginId: string, trustedBuiltIn: boolean): PluginPanelDefinition {
   if (!isRecord(value) || typeof value.id !== "string" || !ID_PATTERN.test(value.id) || !isBoundedText(value.title, 1, 80) ||
       !isBoundedText(value.description, 0, 240) || !isIcon(value.icon)) {
     throw new Error("A plugin panel is invalid. Check its id, title, description, and icon.");
   }
   if (value.entry !== undefined && (typeof value.entry !== "string" || !isRelativePath(value.entry))) throw new Error("Panel entry must be a relative path inside the plugin package.");
-  if (value.hostView !== undefined && (!trustedBuiltIn || (value.hostView !== "browser" && value.hostView !== "terminal"))) throw new Error("Only first-party plugin packages can register a hostView.");
+  if (value.hostView !== undefined && ((value.hostView !== "browser" && value.hostView !== "terminal") || (!trustedBuiltIn && pluginId !== value.hostView))) throw new Error("A hostView can only be registered by its matching Browser or Terminal plugin package.");
   if (value.entry === undefined && value.hostView === undefined) throw new Error("A plugin panel must provide an entry file.");
   return {
     id: value.id, title: value.title, description: value.description, icon: value.icon,
@@ -121,9 +121,9 @@ export async function readPluginManifest(pluginDirectory: string, expectedId: st
 }
 
 export function parseStoredPluginSettings(value: unknown): StoredPluginSettings {
-  if (!isRecord(value) || !isRecord(value.enabled)) return { enabled: {} };
+  if (!isRecord(value) || !isRecord(value.enabled)) return { enabled: {}, bundledDefaultsInstalled: false };
   const enabled = Object.fromEntries(Object.entries(value.enabled).filter((entry): entry is [string, boolean] => ID_PATTERN.test(entry[0]) && typeof entry[1] === "boolean"));
-  return { enabled };
+  return { enabled, bundledDefaultsInstalled: value.bundledDefaultsInstalled === true };
 }
 
 /** Shared user-level plugin Skills are visible to each supported Harness without merging their private Skill roots. */

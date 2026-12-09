@@ -8,7 +8,6 @@ import type { WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import type { AttachmentReference } from "@shared/contracts/acp";
 import type { PluginCatalogSnapshot, PluginIconId } from "@shared/contracts/plugins";
 import { AgentRail } from "./components/AgentRail";
-import { BrowserPanel } from "./components/BrowserPanel";
 import { FileWorkbench } from "./components/workspace/FileWorkbench";
 import { InspectorTabs } from "./components/InspectorTabs";
 import { InspectorStart } from "./components/InspectorStart";
@@ -23,7 +22,6 @@ import { PermissionInbox } from "./components/PermissionInbox";
 import { AskUserQuestionCard } from "./components/AskUserQuestionCard";
 import { StartupSplash } from "./components/StartupSplash";
 import { Toast } from "./components/Toast";
-import { TerminalPanel } from "./components/TerminalPanel";
 import { SettingsWorkbench } from "./components/SettingsWorkbench";
 import { WorkspaceDialog } from "./components/WorkspaceDialog";
 import { I18nProvider, useI18n } from "./i18n";
@@ -39,7 +37,7 @@ const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
 const CONNECTION_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
 
-type InspectorTabKind = "start" | "agents" | "browser" | "files" | "terminal" | "plugin";
+type InspectorTabKind = "start" | "agents" | "files" | "plugin";
 interface InspectorTabState {
   id: string;
   kind: InspectorTabKind;
@@ -414,7 +412,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   }
 
   function requestPluginRemoval(pluginId: string) {
-    const plugin = pluginCatalog.plugins.find((item) => item.id === pluginId && !item.builtIn);
+    const plugin = pluginCatalog.plugins.find((item) => item.id === pluginId);
     if (!plugin) return;
     setConfirmDialogRequest({
       title: t("settingsPluginDelete"),
@@ -930,15 +928,19 @@ function AppContent({ language }: { language: AppLanguage }) {
   /** Opens (or reuses) a browser tab for a sign-in page. */
   function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
     const owner = inspectorTabs.find((tab) => tab.login?.kind === kind && tab.login.harnessId === harnessId);
-    const target = owner ?? inspectorTabs.find((tab) => tab.kind === "browser" && !tab.login && !tab.url);
+    const target = owner ?? inspectorTabs.find((tab) => tab.kind === "plugin" && tab.pluginId === "browser" && tab.panelId === "browser" && !tab.login && !tab.url);
+    const browser = pluginCatalog.plugins.find((plugin) => plugin.id === "browser" && plugin.enabled && plugin.status === "running");
+    if (!browser?.panels.some((panel) => panel.id === "browser")) { toast(t("pluginUnavailable")); return; }
     if (target) {
       setInspectorTabs((current) => current.map((tab) => tab.id === target.id
-        ? { ...tab, kind: "browser", url, code, login: { kind, harnessId } }
+        ? { ...tab, kind: "plugin", pluginId: "browser", panelId: "browser", url, code, login: { kind, harnessId } }
         : tab));
       setActiveInspectorTab(target.id);
     } else {
-      const id = newInspectorTabId("browser");
-      setInspectorTabs((current) => [...current, { id, kind: "browser", url, code, login: { kind, harnessId } }]);
+      const id = "plugin:browser/browser";
+      setInspectorTabs((current) => current.some((tab) => tab.id === id)
+        ? current.map((tab) => tab.id === id ? { ...tab, url, code, login: { kind, harnessId } } : tab)
+        : [...current, { id, kind: "plugin", pluginId: "browser", panelId: "browser", icon: "globe", url, code, login: { kind, harnessId } }]);
       setActiveInspectorTab(id);
     }
     localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1");
@@ -1059,7 +1061,7 @@ function AppContent({ language }: { language: AppLanguage }) {
             ...inspectorTabs.map((tab) => ({
               id: tab.id,
               kind: tab.kind,
-              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "files" ? t("fileWorkbench") : tab.kind === "terminal" ? t("terminal") : t("browserTab"),
+              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : t("fileWorkbench"),
               icon: tab.icon,
               onClose: () => void closeInspectorTab(tab.id)
             }))
@@ -1075,34 +1077,19 @@ function AppContent({ language }: { language: AppLanguage }) {
                   if (question) { selectConversation(question.roomId); return; }
                   setPermissionInboxAgentId(agentId);
                 }} />
-                : tab.kind === "browser" ? <BrowserPanel
-                  url={tab.url ?? ""}
-                  code={tab.code}
-                  onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))}
-                />
                 : tab.kind === "plugin" ? (() => {
                   const plugin = pluginCatalog.plugins.find((item) => item.id === tab.pluginId && item.enabled && item.status === "running");
                   const panel = plugin?.panels.find((item) => item.id === tab.panelId);
                   if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
-                  if (plugin.builtIn && panel.hostView === "browser") return <BrowserPanel url="" onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} />;
-                  if (plugin.builtIn && panel.hostView === "terminal") return <TerminalPanel dock="right" open={activeInspectorTab === tab.id} theme={theme} cwd={activeWorkspace?.folders[0]} height={terminalHeight} onHeightChange={setTerminalHeight} onClosePanel={() => void closeInspectorTab(tab.id)} />;
-                  return <PluginPanel plugin={plugin} panel={panel} onOpenLink={(url) => void window.microlink.openExternal(url)} />;
-                })() : tab.kind === "terminal" ? <TerminalPanel
-                  dock="right"
-                  open={activeInspectorTab === tab.id}
-                  theme={theme}
-                  cwd={activeWorkspace?.folders[0]}
-                  height={terminalHeight}
-                  onHeightChange={setTerminalHeight}
-                  onClosePanel={() => void closeInspectorTab(tab.id)}
-                />
+                  return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.microlink.openExternal(url)} />;
+                })()
                 : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} />}
           </div>)}
         </div>
       </div>}
 
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} workspaceAssociations={activeWorkspace?.folderAssociations ?? (activeWorkspace?.folders ?? []).map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} pluginAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onOpenPluginDirectory={() => window.microlink.openPluginDirectory()} onRequestDeletePlugin={requestPluginRemoval} onCreatePluginWithAgent={askAgentToCreatePlugin} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
+      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} pluginAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onInstallBundledPlugin={async (pluginId) => setPluginCatalog(await window.core.installBundledPlugin(pluginId))} onOpenPluginDirectory={() => window.microlink.openPluginDirectory()} onOpenPluginFolder={(pluginId) => window.microlink.openPluginDirectory(pluginId)} onRequestDeletePlugin={requestPluginRemoval} onCreatePluginWithAgent={askAgentToCreatePlugin} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
       <ConfirmDialog request={confirmDialogRequest} onClose={() => setConfirmDialogRequest(null)} onConfirm={(request) => { setConfirmDialogRequest(null); void request.onConfirm(); }} />

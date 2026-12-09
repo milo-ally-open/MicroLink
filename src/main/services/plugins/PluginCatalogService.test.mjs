@@ -126,3 +126,33 @@ test("bundled Browser and Terminal are valid trusted package plugins", async () 
   assert.equal(browser.panels[0].hostView, "browser");
   assert.equal(terminal.panels[0].hostView, "terminal");
 });
+
+test("Browser and Terminal install as editable user plugins and stay deleted until explicitly restored", async (t) => {
+  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-defaults-"));
+  const bundled = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-defaults-source-"));
+  t.after(async () => { await rm(userData, { recursive: true, force: true }); await rm(bundled, { recursive: true, force: true }); });
+  for (const id of ["browser", "terminal"]) {
+    const folder = path.join(bundled, id);
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, "package.json"), JSON.stringify({
+      name: `@microlink/${id}-plugin`, version: "1.0.0", type: "module", main: "index.mjs",
+      microlink: { apiVersion: 1, id, name: id, description: "Bundled host panel", icon: id === "browser" ? "globe" : "terminal", panels: [{ id, title: id, description: "", icon: id === "browser" ? "globe" : "terminal", hostView: id }] }
+    }));
+    await writeFile(path.join(folder, "index.mjs"), "export async function activate() {}\n");
+  }
+  const first = new PluginCatalogService(userData, bundled);
+  await first.initialize();
+  assert.deepEqual(first.getSnapshot().plugins.map(({ id, builtIn }) => [id, builtIn]), [["browser", undefined], ["terminal", undefined]]);
+  await first.removePlugin("browser");
+  await first.dispose();
+
+  const restarted = new PluginCatalogService(userData, bundled);
+  await restarted.initialize();
+  assert.equal(restarted.getSnapshot().plugins.some(({ id }) => id === "browser"), false);
+  assert.equal(restarted.getSnapshot().plugins.some(({ id }) => id === "terminal"), true);
+  await restarted.installBundledPlugin("browser");
+  assert.equal(restarted.getSnapshot().plugins.find(({ id }) => id === "browser")?.enabled, true);
+  await assert.rejects(restarted.installBundledPlugin("browser"), /already installed/);
+  await assert.rejects(restarted.installBundledPlugin("unknown"), /Unknown bundled/);
+  await restarted.dispose();
+});

@@ -61,7 +61,7 @@ Rules:
 
 1. The folder name and `microlink.id` must match. IDs contain lowercase letters, digits, and hyphens and start with a letter or digit. Panel IDs, action IDs, service IDs, method IDs, and MCP tool IDs follow the same pattern.
 2. `main` must be a regular file inside the package. Each panel `entry` must also remain inside the package. Avoid symlinks for the package entry, panel files, and Skill roots.
-3. `icon` supports `puzzle`, `globe`, `folder`, `terminal`, `sparkles`, and `file`. User packages cannot register reserved built-in IDs `browser` or `terminal`, or claim first-party `hostView` adapters.
+3. `icon` supports `puzzle`, `globe`, `folder`, `terminal`, `sparkles`, and `file`. Browser and Terminal are ordinary user-level packages; their host adapter is only available to the matching package ID (`browser` or `terminal`). They can be enabled, edited, removed, and restored from Settings.
 4. `dependencies` lists other plugin IDs whose services this package injects. Keep the dependency graph acyclic. MicroLink starts dependencies first and restarts dependents when a dependency changes.
 5. Add npm dependencies to this package and install them from this package directory. Keep package manifests and lockfiles local to this package. The Node runtime resolves imports from the package's own `node_modules`.
 6. Do not edit another plugin's package or files unless the user explicitly asks for that plugin to change.
