@@ -7,7 +7,7 @@ import { DEFAULT_WORKSPACE_MCP_TOOLS } from "../../../../../shared/workspaceMcpT
 import { workspaceMcpInputSchemas } from "../../runtime/McpToolSchemas.ts";
 import type { RegisteredMcpTool } from "../../runtime/RegisteredMcpTool.ts";
 
-/** Tools exposed by MicroLink's own MCP server. */
+/** Tools exposed by VibeStudio's own MCP server. */
 export const DEFAULT_MCP_TOOLS = DEFAULT_WORKSPACE_MCP_TOOLS;
 
 /**

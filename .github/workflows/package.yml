@@ -57,9 +57,9 @@ jobs:
       - name: Upload validated installers and logs
         uses: actions/upload-artifact@v4
         with:
-          name: MicroLink-${{ matrix.platform }}-${{ runner.arch }}
+          name: Vibe-Studio-${{ matrix.platform }}-${{ runner.arch }}
           path: |
-            release/${{ matrix.platform }}/MicroLink-*
+            release/${{ matrix.platform }}/Vibe-Studio-*
             release/logs/package-${{ matrix.script }}-*.log
           if-no-files-found: error
           retention-days: 14

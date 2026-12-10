@@ -28,13 +28,13 @@ function probe(candidate: string): NodeRuntime | null {
 
 export function findNodeRuntime(): NodeRuntime | null {
   const binary = process.platform === "win32" ? "node.exe" : "node";
-  // Electron already ships a Node runtime. Prefer it so a normal MicroLink
+  // Electron already ships a Node runtime. Prefer it so a normal VibeStudio
   // installation does not need a second, separately packaged Node.js tree.
   const electronVersion = process.versions.node;
   if (supportsHarness(electronVersion)) return { path: process.execPath, version: electronVersion, source: "electron" };
 
   const candidates = [
-    ...(process.env.MICROLINK_NODE_RUNTIME ? [process.env.MICROLINK_NODE_RUNTIME] : []),
+    ...(process.env.VIBESTUDIO_NODE_RUNTIME ? [process.env.VIBESTUDIO_NODE_RUNTIME] : []),
     ...[
       ...(process.env.PATH ?? process.env.Path ?? "").split(path.delimiter),
       ...defaultPathDirectories()

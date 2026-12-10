@@ -1,9 +1,9 @@
 {
-  "name": "@microlink/browser-plugin",
+  "name": "@vibestudio/browser-plugin",
   "version": "1.0.0",
   "type": "module",
   "main": "index.mjs",
-  "microlink": {
+  "vibestudio": {
     "apiVersion": 1,
     "id": "browser",
     "name": "浏览器",

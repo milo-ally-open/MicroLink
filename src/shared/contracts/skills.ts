@@ -8,7 +8,7 @@ export interface AgentSkillDescriptor {
   name: string;
   description: string;
   contentHash: string;
-  source: "user" | "workspace" | "plugin" | "microlink-plugin" | "provider";
+  source: "user" | "workspace" | "plugin" | "vibestudio-plugin" | "provider";
   /** Human-readable origin. Plugin/provider names are kept in their native language. */
   sourceName?: string;
   /** Stable plugin/provider identity, separate from the displayed Skill name. */

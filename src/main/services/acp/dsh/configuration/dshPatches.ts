@@ -8,14 +8,14 @@ import type { StoredAgent } from "../../../../../core/domain/agent/AgentConfigur
 
 export interface DeepSeekPatchOptions {
   userDataPath: string;
-  /** The bundled ACP profile template MicroLink rewrites per Agent. */
+  /** The bundled ACP profile template VibeStudio rewrites per Agent. */
   templatePath: string;
   /** The capability-policy module the generated patch mounts. */
   capabilityPolicyPath: string;
 }
 
 /**
- * dsh reads a `--patch` overlay for the ACP profile. MicroLink generates one per
+ * dsh reads a `--patch` overlay for the ACP profile. VibeStudio generates one per
  * Agent so the model and capability switches on the card reach the process
  * without rewriting the Harness's own profile.
  */
@@ -36,7 +36,7 @@ export class DeepSeekPatches {
     if (capabilityProfileOf(harness.capabilityProfile) !== "deepseek") return args;
     if (!args.includes("--profile")) return args;
     const patchPath = session ? this.writeSessionPatch(agent, session.workspace, session.roomId) : this.pathFor(agent.id);
-    // Only reference a patch file MicroLink actually generated for this agent.
+    // Only reference a patch file VibeStudio actually generated for this agent.
     // A user-provided --patch value stays untouched.
     if (!existsSync(patchPath)) return args;
     const index = args.indexOf("--patch");
@@ -57,7 +57,7 @@ export class DeepSeekPatches {
       template = await readFile(this.options.templatePath, "utf8");
     } catch {
       // Without the bundled template the Harness owns its own profile config, and
-      // MicroLink must not invent a patch file it cannot validate.
+      // VibeStudio must not invent a patch file it cannot validate.
       return;
     }
     if (!/^\s+model:\s*.+$/m.test(template)) return;
@@ -68,7 +68,7 @@ export class DeepSeekPatches {
         : template;
       const capabilities = agent.capabilities;
       if (capabilities?.mode === "custom") {
-        patch += `\n- insert:\n    - id: microlink-agent-capability-policy\n      name: ${JSON.stringify(this.options.capabilityPolicyPath)}\n`;
+        patch += `\n- insert:\n    - id: vibestudio-agent-capability-policy\n      name: ${JSON.stringify(this.options.capabilityPolicyPath)}\n`;
         if (!capabilities.skills.includes("skills")) {
           patch += "- id: skill\n  disabled: true\n- id: skill-filesystem\n  disabled: true\n- id: tool-skill\n  disabled: true\n- id: upstream-skills\n  disabled: true\n";
         }

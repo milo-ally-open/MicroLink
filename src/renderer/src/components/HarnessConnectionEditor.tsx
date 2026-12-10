@@ -103,7 +103,7 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
 
   const pickExecutable = async () => {
     try {
-      const selected = await window.microlink.chooseHarnessExecutable();
+      const selected = await window.vibestudio.chooseHarnessExecutable();
       if (selected) onChange({ launchMode: "manual", command: selected });
     } catch { /* the native picker is optional */ }
   };
@@ -124,7 +124,7 @@ export function HarnessConnectionEditor({ harness, onChange, onTest, testing, re
 
   const pickDirectory = async () => {
     try {
-      const selected = await window.microlink.chooseHarnessDirectory();
+      const selected = await window.vibestudio.chooseHarnessDirectory();
       if (selected) onChange({ cwd: selected });
     } catch { /* the native picker is optional */ }
   };

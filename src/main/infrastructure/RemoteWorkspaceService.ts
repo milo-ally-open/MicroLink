@@ -27,7 +27,7 @@ const MAX_REMOTE_MARKDOWN_IMAGE_BYTES = 20 * 1024 * 1024;
 function guardSftpChannel(sftp: SFTPWrapper): void {
   sftp.on("error", (error: Error) => {
     if (error.message === "No response from server") return;
-    console.warn("[MicroLink] Remote SFTP channel error:", error.message);
+    console.warn("[VibeStudio] Remote SFTP channel error:", error.message);
   });
 }
 
@@ -448,7 +448,7 @@ export class RemoteWorkspaceService implements RemoteWorkspacePort {
       // errors Node treats the second one as an uncaught main-process exception.
       client.on("error", (error) => {
         if (settled) {
-          console.warn(`[MicroLink] SSH transport for ${profile.host}:${profile.port} closed with an error: ${error.message}`);
+          console.warn(`[VibeStudio] SSH transport for ${profile.host}:${profile.port} closed with an error: ${error.message}`);
           return;
         }
         settled = true;

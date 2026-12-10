@@ -173,7 +173,7 @@ test("Core routes sessions, Harness administration, attachments, and communicati
 });
 
 test("Core prompt crosses the conversation service and ACP session adapter for both Harness profiles", async (t) => {
-  const userDataPath = await mkdtemp(path.join(os.tmpdir(), "microlink-core-prompt-"));
+  const userDataPath = await mkdtemp(path.join(os.tmpdir(), "vibestudio-core-prompt-"));
   await mkdir(path.join(userDataPath, "plugins"));
   t.after(() => rm(userDataPath, { recursive: true, force: true }));
   for (const harnessId of ["codex", "deepseek"]) {

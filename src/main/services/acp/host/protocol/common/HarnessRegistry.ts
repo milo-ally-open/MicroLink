@@ -94,7 +94,7 @@ function migrateHarnesses(legacyAgents: unknown[], defaults: HarnessConfiguratio
 }
 
 /**
- * Reads every settings shape MicroLink has written: the bare agent array, the
+ * Reads every settings shape VibeStudio has written: the bare agent array, the
  * legacy `{ workspace, agents }` object, and the versioned Harness envelope.
  */
 export function readSavedSettings(value: unknown): SavedSettingsRead {

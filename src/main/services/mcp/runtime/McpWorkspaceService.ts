@@ -11,7 +11,7 @@ import type { RegisteredMcpTool } from "./RegisteredMcpTool.ts";
 import { workspaceMcpInputSchemas } from "./McpToolSchemas.ts";
 
 export { WORKSPACE_MCP_TOOLS };
-export const WORKSPACE_MCP_SERVER_ID = "microlink_workspace";
+export const WORKSPACE_MCP_SERVER_ID = "vibestudio_workspace";
 
 export interface WorkspaceMcpContext {
   workspaceId: string;
@@ -65,7 +65,7 @@ export class McpWorkspaceService {
     }
   }
 
-  registerTools(server: McpServer, context: WorkspaceMcpContext, _enabledTools: readonly string[], toolIds: readonly string[] = WORKSPACE_MCP_TOOLS.filter((id) => !id.startsWith("microlink_plugin_"))): Map<string, RegisteredMcpTool> {
+  registerTools(server: McpServer, context: WorkspaceMcpContext, _enabledTools: readonly string[], toolIds: readonly string[] = WORKSPACE_MCP_TOOLS.filter((id) => !id.startsWith("vibestudio_plugin_"))): Map<string, RegisteredMcpTool> {
     const todos = typeof this.todos === "function" ? this.todos(context) : this.todos;
     const prompts = getAgentPromptMessages(context.language).tools;
     const tools = new Map<string, RegisteredMcpTool>();

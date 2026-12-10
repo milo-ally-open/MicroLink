@@ -1,6 +1,6 @@
-# MicroLink Plan MCP tools
+# Vibe Studio Plan MCP tools
 
-This group is exposed only when the user selects **MicroLink Plan** for the Agent.
+This group is exposed only when the user selects **Vibe Studio Plan** for the Agent.
 
 - `list_agents`: inspect Agents assigned to this chat.
 - `send_message`: send a directed collaboration message to one Agent.
@@ -12,4 +12,4 @@ This group is exposed only when the user selects **MicroLink Plan** for the Agen
 - `workspace_todo_reopen`: return a completed todo to the open queue.
 - `workspace_todo_delete`: delete a todo.
 
-Plan Agents cannot claim, complete, or release execution work. Select **MicroLink Execute** to work on one todo at a time.
+Plan Agents cannot claim, complete, or release execution work. Select **Vibe Studio Execute** to work on one todo at a time.

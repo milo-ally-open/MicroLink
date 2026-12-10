@@ -49,7 +49,7 @@ export class McpServerService implements AgentToolServerPort {
     private readonly questions: McpQuestionService,
     private readonly workspaceTools: McpWorkspaceService,
     private readonly invokePluginTool: (context: WorkspaceMcpContext, pluginId: string, toolId: string, input: unknown) => Promise<unknown> = async () => { throw new Error("Plugin MCP runtime is unavailable."); },
-    pluginCatalog: (context: WorkspaceMcpContext) => PluginCatalogMcpPort = () => ({ list: () => { throw new Error("Plugin catalog is unavailable."); }, get: () => { throw new Error("Plugin catalog is unavailable."); }, create: () => { throw new Error("Plugin catalog is unavailable."); }, update: () => { throw new Error("Plugin catalog is unavailable."); }, setEnabled: () => { throw new Error("Plugin catalog is unavailable."); }, remove: () => { throw new Error("Plugin catalog is unavailable."); } })
+    pluginCatalog: (context: WorkspaceMcpContext) => PluginCatalogMcpPort = () => ({ list: () => { throw new Error("Plugin catalog is unavailable."); }, get: () => { throw new Error("Plugin catalog is unavailable."); }, create: () => { throw new Error("Plugin catalog is unavailable."); }, update: () => { throw new Error("Plugin catalog is unavailable."); }, setEnabled: () => { throw new Error("Plugin catalog is unavailable."); }, remove: () => { throw new Error("Plugin catalog is unavailable."); }, refresh: () => { throw new Error("Plugin catalog is unavailable."); } })
   ) {
     this.communication = new McpCommunicationService(handlers);
     this.pluginCatalog = pluginCatalog;

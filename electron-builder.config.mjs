@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const releasePlatforms = { win32: "win", darwin: "mac", linux: "linux" };
 const releasePlatform = releasePlatforms[process.platform];
-if (!releasePlatform) throw new Error(`MicroLink packaging is not configured for ${process.platform}.`);
+if (!releasePlatform) throw new Error(`VibeStudio packaging is not configured for ${process.platform}.`);
 const platformOptions = {
   win32: {
     win: {
       target: [{ target: "nsis", arch: ["x64"] }],
       icon: "src/renderer/src/assets/app-icon.ico",
-      artifactName: "MicroLink-${version}-setup-${arch}.${ext}"
+      artifactName: "Vibe-Studio-${version}-setup-${arch}.${ext}"
     },
     nsis: {
       oneClick: false,
@@ -18,7 +18,7 @@ const platformOptions = {
       allowToChangeInstallationDirectory: true,
       createDesktopShortcut: true,
       createStartMenuShortcut: true,
-      shortcutName: "MicroLink",
+      shortcutName: "Vibe Studio",
       runAfterFinish: true,
       deleteAppDataOnUninstall: false,
       include: "scripts/win/installer.nsh"
@@ -27,24 +27,25 @@ const platformOptions = {
   darwin: {
     mac: {
       target: [{ target: "dmg" }],
-      artifactName: "MicroLink-${version}-${arch}.${ext}"
+      artifactName: "Vibe-Studio-${version}-${arch}.${ext}"
     }
   },
   linux: {
     linux: {
       target: [{ target: "AppImage" }, { target: "deb" }],
-      artifactName: "MicroLink-${version}-${arch}.${ext}",
-      desktopName: "MicroLink",
+      artifactName: "Vibe-Studio-${version}-${arch}.${ext}",
+      desktopName: "Vibe Studio",
       category: "Utility"
     }
   }
 }[process.platform];
-if (!platformOptions) throw new Error(`MicroLink packaging is not configured for ${process.platform}.`);
+if (!platformOptions) throw new Error(`VibeStudio packaging is not configured for ${process.platform}.`);
 
 export default {
-  appId: "com.microlink.desktop",
-  productName: "MicroLink",
-  artifactName: "MicroLink-${version}-setup-${arch}.${ext}",
+  appId: "com.vibestudio.desktop",
+  productName: "Vibe Studio",
+  executableName: "VibeStudio",
+  artifactName: "Vibe-Studio-${version}-setup-${arch}.${ext}",
   directories: { output: `release/${releasePlatform}` },
   files: ["dist/**", "package.json", "!node_modules/node-pty/prebuilds/**/*.pdb"],
   asar: true,
@@ -58,7 +59,7 @@ export default {
   // Electron's asar archive. Keep that generated process entry outside the archive.
   asarUnpack: ["dist/main/*.mjs", "node_modules/node-pty/prebuilds/**", "node_modules/node-pty/build/Release/**"],
   npmRebuild: false,
-  // MicroLink uses Electron's bundled Node runtime for its own fixed worker
+  // VibeStudio uses Electron's bundled Node runtime for its own fixed worker
   // scripts, so packaged ACP connections do not require a system Node.js.
   // Keep RunAsNode enabled while disabling environment-driven Node injection
   // and inspector startup in production builds.
@@ -69,8 +70,8 @@ export default {
   },
   extraResources: [
     { from: "build/codex-acp-runtime/node_modules", to: "codex-acp-runtime/node_modules" },
-    { from: "assets/bundled-skills", to: "microlink-skills" },
-    { from: "assets/bundled-plugins", to: "microlink-plugins" },
+    { from: "assets/bundled-skills", to: "vibe-studio-skills" },
+    { from: "assets/bundled-plugins", to: "vibe-studio-plugins" },
     { from: "src/renderer/src/assets/notification-chime.wav", to: "notification-chime.wav" },
     ...(process.platform === "win32" ? [{ from: "src/renderer/src/assets/app-icon.ico", to: "app-icon.ico" }] : []),
     { from: "src/main/services/acp/dsh/configuration/dsh-acp.patch.yml", to: "dsh-acp.patch.yml" },

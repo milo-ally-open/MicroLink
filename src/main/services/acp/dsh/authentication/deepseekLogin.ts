@@ -5,7 +5,7 @@ export const DEEPSEEK_WEB_URL_PATTERN = /dsh web:\s*(\S+)/;
 
 /**
  * The ACP profile has no auth method: dsh's DeepSeek sign-in lives in its own
- * web UI. MicroLink therefore boots the same Harness command under the `web`
+ * web UI. VibeStudio therefore boots the same Harness command under the `web`
  * profile, on loopback only, and opens that page for the user.
  *
  * The ACP-only `--patch` overlay is dropped: it targets ACP rows and must not

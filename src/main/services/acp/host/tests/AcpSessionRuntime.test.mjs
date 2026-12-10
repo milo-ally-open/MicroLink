@@ -36,10 +36,10 @@ test("ACP runtime reuses sessions within a room and disposes them when workspace
   }, () => {}, (roomId) => cancelledRooms.push(roomId), () => {});
   runtime.setRoomContext("room-1", context("scope-a"));
 
-  const first = await runtime.ensureSession("room-1", "codex", agent, undefined, ["microlink-plan"]);
+  const first = await runtime.ensureSession("room-1", "codex", agent, undefined, ["vibe-studio-plan"]);
   const reused = await runtime.ensureSession("room-1", "codex", agent);
   assert.equal(reused, first);
-  assert.deepEqual(first.initialMcpGroupIds, ["microlink-plan"]);
+  assert.deepEqual(first.initialMcpGroupIds, ["vibe-studio-plan"]);
   assert.equal(created.length, 1);
   assert.equal(runtime.getAgentStatus("room-1", "codex"), "online");
 
@@ -69,7 +69,7 @@ test("ACP runtime invalidates sessions associated with a crashed MCP Host", asyn
     type: "agent_error",
     roomId: "room-2",
     agentId: "codex",
-    message: "MicroLink MCP Host exited (code 17). Send another message to reconnect."
+    message: "VibeStudio MCP Host exited (code 17). Send another message to reconnect."
   }]);
 });
 

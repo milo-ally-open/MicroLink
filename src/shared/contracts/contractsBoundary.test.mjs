@@ -156,16 +156,16 @@ test("Renderer receives the transport-neutral Core client separately from Electr
   assert.match(api, /export interface CoreClient/);
   assert.doesNotMatch(api, /CoreClient\s*=\s*Pick<DesktopApi/);
   assert.match(api, /export type DesktopCapabilities = Pick<DesktopApi/);
-  assert.match(api, /microlink: DesktopCapabilities/);
+  assert.match(api, /vibestudio: DesktopCapabilities/);
   assert.match(api, /core: CoreClient/);
   assert.match(api, /onCoreEvent\(listener: \(event: CoreEvent\)/);
   assert.doesNotMatch(api, /onWorkspaceFileChange/);
   assert.match(preload, /const coreClient = Object\.fromEntries\(coreMethods\.map/);
   assert.match(preload, /exposeInMainWorld\("core", coreClient\)/);
   assert.match(preload, /const desktopCapabilities = Object\.fromEntries\(desktopMethods\.map/);
-  assert.match(preload, /exposeInMainWorld\("microlink", desktopCapabilities\)/);
+  assert.match(preload, /exposeInMainWorld\("vibestudio", desktopCapabilities\)/);
   assert.match(renderer, /window\.core\.(?:prompt|loadAppData|updateAppData|respondPermission)/);
-  assert.doesNotMatch(renderer, /window\.microlink\.(?:prompt|loadAppData|updateAppData|respondPermission|listRemoteConnections|browseRemoteDirectory)/);
+  assert.doesNotMatch(renderer, /window\.vibestudio\.(?:prompt|loadAppData|updateAppData|respondPermission|listRemoteConnections|browseRemoteDirectory)/);
 });
 
 test("Core connection API exposes snapshot plus sequenced live events", async () => {

@@ -4,7 +4,7 @@ import type { AgentCapabilitiesReport } from "./contracts/agent";
 export const ACP_PROTOCOL_VERSION = 1 as const;
 export const ACP_PROTOCOL_LABEL = `ACP v${ACP_PROTOCOL_VERSION}` as const;
 
-/** Client capabilities implemented by MicroLink's stdio ACP client. */
+/** Client capabilities implemented by VibeStudio's stdio ACP client. */
 export const ACP_CLIENT_CAPABILITIES = {
   fs: { readTextFile: true, writeTextFile: true },
   plan: {},
@@ -16,7 +16,7 @@ export function supportsAcpProtocolVersion(value: unknown): value is typeof ACP_
   return value === ACP_PROTOCOL_VERSION;
 }
 
-/** Convert optional ACP capabilities into the small set MicroLink consumes. */
+/** Convert optional ACP capabilities into the small set VibeStudio consumes. */
 export function readAcpCapabilities(value: unknown): AgentCapabilitiesReport {
   const agent = asRecord(value);
   const session = asRecord(agent.sessionCapabilities);

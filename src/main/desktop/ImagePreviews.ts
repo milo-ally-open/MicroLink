@@ -4,7 +4,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { isInside, resolveWorkspaceFile } from "../infrastructure/path-security/workspaceFiles";
 
-/** The formats MicroLink is willing to decode for a preview or thumbnail. */
+/** The formats VibeStudio is willing to decode for a preview or thumbnail. */
 const MIME_BY_EXTENSION: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
@@ -22,7 +22,7 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 /** Preview URLs live long enough for a long chat to keep working, no longer. */
 const PREVIEW_TOKEN_TTL_MS = 60 * 60 * 1000;
 const MAX_PREVIEW_TOKENS = 512;
-const PREVIEW_URL_PREFIX = "microlink-image://preview/";
+const PREVIEW_URL_PREFIX = "vibestudio-image://preview/";
 
 /** A validated image behind a preview token, as the protocol handler needs it. */
 export interface ImagePreviewTarget {
@@ -48,7 +48,7 @@ interface PreviewToken {
 }
 
 /**
- * Issues the opaque tokens behind `microlink-image://`. A path is checked before
+ * Issues the opaque tokens behind `vibestudio-image://`. A path is checked before
  * a token exists, so the protocol handler never has to trust renderer input; the
  * token only carries a realpath captured after that validation.
  */

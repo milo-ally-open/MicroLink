@@ -28,20 +28,20 @@ export function applyDeepSeekEnvironment(
   environment.DSH_HOME = configured || inherited || paths.defaultHomePath;
   // dsh's own permission preset: read-only / workspace-write / danger-full-access.
   environment.DSH_PERMISSION_MODE = agent?.permission?.mode ?? "workspace-write";
-  environment.MICROLINK_AGENT_CAPABILITY_POLICY = capabilityPolicy(agent?.capabilities);
+  environment.VIBESTUDIO_AGENT_CAPABILITY_POLICY = capabilityPolicy(agent?.capabilities);
 }
 
 function capabilityPolicy(capabilities: AgentCapabilitySettings | undefined): string {
   if (capabilities?.mode !== "custom") return "";
-  const selectedMcpTools = capabilities.mcpServers.includes("microlink_workspace") && capabilities.mcpServers.includes("deepseek_mcp_resources")
+  const selectedMcpTools = capabilities.mcpServers.includes("vibestudio_workspace") && capabilities.mcpServers.includes("deepseek_mcp_resources")
     ? capabilities.mcpTools.deepseek_mcp_resources ?? []
     : [];
   return JSON.stringify({
     mode: "custom",
     tools: [...capabilities.tools, ...selectedMcpTools.filter((tool) => DSH_MCP_RESOURCE_TOOLS.includes(tool))],
     mcpTools: [
-      ...(capabilities.mcpServers.includes("microlink_workspace")
-        ? (capabilities.mcpTools.microlink_workspace ?? []).map((tool) => `mcp__microlink_workspace__${tool}`)
+      ...(capabilities.mcpServers.includes("vibestudio_workspace")
+        ? (capabilities.mcpTools.vibestudio_workspace ?? []).map((tool) => `mcp__vibestudio_workspace__${tool}`)
         : []),
       ...selectedMcpTools.filter((tool) => DSH_MCP_RESOURCE_TOOLS.includes(tool))
     ]

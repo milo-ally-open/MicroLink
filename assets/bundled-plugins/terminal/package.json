@@ -1,9 +1,9 @@
 {
-  "name": "@microlink/terminal-plugin",
+  "name": "@vibestudio/terminal-plugin",
   "version": "1.0.0",
   "type": "module",
   "main": "index.mjs",
-  "microlink": {
+  "vibestudio": {
     "apiVersion": 1,
     "id": "terminal",
     "name": "终端",

@@ -12,7 +12,7 @@ function collectAgentToolOutputValues(value: unknown, depth = 0): unknown[] {
   return [record, ...["text", "content", "result", "structuredContent", "output"].flatMap((key) => collectAgentToolOutputValues(record[key], depth + 1))];
 }
 
-/** Match an ACP result wrapper to the result recorded by MicroLink's MCP operation event. */
+/** Match an ACP result wrapper to the result recorded by VibeStudio's MCP operation event. */
 export function matchesWorkspaceMcpResultOutput(output: unknown, operation: WorkspaceMcpOperationEvent): boolean {
   if (output == null) return false;
   if (operation.status === "succeeded" && operation.result) {
@@ -81,7 +81,7 @@ function canonicalJson(value: unknown): string | undefined {
   try { return JSON.stringify(normalize(value)); } catch { return undefined; }
 }
 
-/** MicroLink's list_agents returns a JSON roster with id, name, and status. */
+/** VibeStudio's list_agents returns a JSON roster with id, name, and status. */
 export function isWorkspaceAgentListOutput(value: unknown, allowEmpty = false): boolean {
   if (Array.isArray(value)) return value.length ? value.every((item) => item && typeof item === "object" && "id" in item && "name" in item && "status" in item) : allowEmpty;
   if (typeof value === "string") {

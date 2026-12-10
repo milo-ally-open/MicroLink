@@ -18,7 +18,7 @@ import { McpHostProcessService } from "./McpHostProcessService.ts";
 const hostEntry = fileURLToPath(new URL("../../../../../dist/main/mcpHost.mjs", import.meta.url));
 
 test("disposing during MCP Host startup prevents a child process from being spawned", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-mcp-start-race-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-mcp-start-race-"));
   const entryPath = path.join(directory, "host.mjs");
   await writeFile(entryPath, 'process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1, endpoint: "http://127.0.0.1:1" }) + "\\n"); process.stdin.resume();');
   let releaseStart;
@@ -44,7 +44,7 @@ test("disposing during MCP Host startup prevents a child process from being spaw
 });
 
 test("standalone MCP Host routes scoped tools through the authenticated application API", async (t) => {
-  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-mcp-host-"));
+  const userData = await mkdtemp(path.join(os.tmpdir(), "vibestudio-mcp-host-"));
   const database = new SqliteDatabase(userData);
   const applicationEvents = new ApplicationEventBus();
   const events = [];
@@ -95,24 +95,24 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   });
   assert.equal(unauthenticated.status, 401);
 
-  const registered = await host.registerAgent("room-one", "workspace-one", "codex", ["workspace_todo_create", "workspace_todo_list", "microlink_plugin_list"], "en");
+  const registered = await host.registerAgent("room-one", "workspace-one", "codex", ["workspace_todo_create", "workspace_todo_list", "vibestudio_plugin_list"], "en");
   registrations.push(registered);
   assert.equal(host.getStatus().running, true);
   assert.equal(registered.mcpServers.length, 1);
   const authorization = registered.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
   assert.ok(authorization);
 
-  const client = new Client({ name: "microlink-host-test", version: "1.0.0" });
+  const client = new Client({ name: "vibestudio-host-test", version: "1.0.0" });
   clients.push(client);
   await client.connect(new StreamableHTTPClientTransport(new URL(registered.mcpServers[0].url), { requestInit: { headers: { Authorization: authorization } } }));
   const tools = await client.listTools();
-  assert.deepEqual(new Set(tools.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list", "microlink_plugin_list"]));
+  assert.deepEqual(new Set(tools.tools.map(({ name }) => name)), new Set(["workspace_todo_create", "workspace_todo_list", "vibestudio_plugin_list"]));
 
   const created = JSON.parse((await client.callTool({ name: "workspace_todo_create", arguments: { title: "Review the architecture" } })).content[0].text);
   assert.equal(created.todo.workspaceId, "workspace-one");
   const listed = JSON.parse((await client.callTool({ name: "workspace_todo_list", arguments: {} })).content[0].text);
   assert.deepEqual(listed.todos.map(({ id }) => id), [created.todo.id]);
-  assert.deepEqual(JSON.parse((await client.callTool({ name: "microlink_plugin_list", arguments: {} })).content[0].text), { managedBy: "catalog", toolId: "microlink_plugin_list", received: {} });
+  assert.deepEqual(JSON.parse((await client.callTool({ name: "vibestudio_plugin_list", arguments: {} })).content[0].text), { managedBy: "catalog", toolId: "vibestudio_plugin_list", received: {} });
   await registered.updateTools(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]);
   const executeTools = await client.listTools();
   assert.deepEqual(new Set(executeTools.tools.map(({ name }) => name)), new Set(["workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"]));
@@ -168,7 +168,7 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   assert.equal(recoveredCall.status, 200);
   assert.equal((await recoveredCall.json()).ok, true, "A newly registered session should work after Host recovery.");
 
-  const recoveredClient = new Client({ name: "microlink-plugin-mcp-test", version: "1.0.0" }, {
+  const recoveredClient = new Client({ name: "vibestudio-plugin-mcp-test", version: "1.0.0" }, {
     listChanged: { tools: { onChanged: (_error, tools) => { if (tools?.some(({ name }) => name === "plugin_sample_plugin__echo_tool")) pluginToolRefreshResolver?.(tools); } } }
   });
   clients.push(recoveredClient);
@@ -199,7 +199,7 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   let dshToolRefreshResolver;
   const dshToolRefresh = new Promise((resolve) => { dshToolRefreshResolver = resolve; });
   let dshClient;
-  dshClient = new Client({ name: "microlink-dsh-refresh-test", version: "1.0.0" }, {
+  dshClient = new Client({ name: "vibestudio-dsh-refresh-test", version: "1.0.0" }, {
     listChanged: { tools: { autoRefresh: false, debounceMs: 0, onChanged: (error) => {
       if (error) { dshToolRefreshResolver({ error }); return; }
       void dshClient.listTools().then(({ tools }) => dshToolRefreshResolver({ tools }), (refreshError) => dshToolRefreshResolver({ error: refreshError }));
@@ -234,7 +234,7 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
 
   const isolated = await host.registerAgent("room-two", "workspace-two", "reviewer", ["workspace_todo_list"], "en");
   registrations.push(isolated);
-  const isolatedClient = new Client({ name: "microlink-host-isolation-test", version: "1.0.0" });
+  const isolatedClient = new Client({ name: "vibestudio-host-isolation-test", version: "1.0.0" });
   clients.push(isolatedClient);
   const isolatedAuth = isolated.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
   await isolatedClient.connect(new StreamableHTTPClientTransport(new URL(isolated.mcpServers[0].url), { requestInit: { headers: { Authorization: isolatedAuth } } }));

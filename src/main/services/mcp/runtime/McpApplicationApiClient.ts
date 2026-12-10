@@ -75,12 +75,12 @@ export class McpApplicationApiClient {
         body: JSON.stringify({ registrationToken, toolId, input })
       });
     } catch (error) {
-      throw new Error(`MicroLink application API is unavailable: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(`VibeStudio application API is unavailable: ${error instanceof Error ? error.message : String(error)}`);
     }
     let body: ApiSuccess<T> | ApiFailure;
     try { body = await response.json() as ApiSuccess<T> | ApiFailure; }
-    catch { throw new Error(`MicroLink application API returned HTTP ${response.status} without a valid response.`); }
-    if (!response.ok || !body.ok) throw new Error(body.ok ? `MicroLink application API failed with HTTP ${response.status}.` : body.error?.message ?? "MicroLink application API rejected the request.");
+    catch { throw new Error(`VibeStudio application API returned HTTP ${response.status} without a valid response.`); }
+    if (!response.ok || !body.ok) throw new Error(body.ok ? `VibeStudio application API failed with HTTP ${response.status}.` : body.error?.message ?? "VibeStudio application API rejected the request.");
     return body.result;
   }
 }

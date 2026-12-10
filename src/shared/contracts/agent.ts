@@ -21,7 +21,7 @@ export interface AgentPermissionProfile {
   mode: "read-only" | "workspace-write" | "danger-full-access";
   /** Codex ACP exposes review presets separately from DSH permission presets. */
   codexMode?: "ask" | "auto" | "full";
-  /** Workspace folders excluded from dsh's writable roots and from MicroLink's own writes. */
+  /** Workspace folders excluded from dsh's writable roots and from VibeStudio's own writes. */
   readOnlyFolders: string[];
 }
 

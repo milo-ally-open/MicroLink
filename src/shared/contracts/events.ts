@@ -20,7 +20,7 @@ export interface PermissionRequestEvent {
   agentId: AgentId;
   title: string;
   description: string;
-  /** Who is asking: MicroLink's own file bridge, or a Harness tool. */
+  /** Who is asking: VibeStudio's own file bridge, or a Harness tool. */
   source: PermissionSource;
   /** `session` grants are remembered for the rest of this room/agent session. */
   scope: "once" | "session";

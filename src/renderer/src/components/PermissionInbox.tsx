@@ -14,7 +14,7 @@ interface Props {
 
 /**
  * Approval inbox opened from the member rail badge. Harness-side approvals keep
- * the server's option names; MicroLink's own file prompts are localized by kind.
+ * the server's option names; VibeStudio's own file prompts are localized by kind.
  */
 export function PermissionInbox({ open, requests, agents, onAnswer, onClose }: Props) {
   const { t } = useI18n();

@@ -23,6 +23,7 @@ export interface CorePort extends AgentSessionPort, HarnessAdministrationPort, A
   getSnapshot(): CoreSnapshot;
   getPluginCatalog(): PluginCatalogSnapshot;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   getPluginDirectory(): string;
   invokeMcpTool(registration: McpToolRegistration, toolId: WorkspaceMcpToolId, input: Record<string, unknown>): Promise<Record<string, unknown>>;

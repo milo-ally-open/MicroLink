@@ -16,7 +16,7 @@ interface Transfer extends DownloadItem {
 
 /**
  * The in-app browser's downloads. Chromium's own writer cannot open a file under
- * MicroLink's restricted token, and Electron has no download shelf, so the in-app
+ * VibeStudio's restricted token, and Electron has no download shelf, so the in-app
  * browser takes the transfer over: fetch it with the webview session (cookies
  * included), stream it to disk, and report progress to the download panel.
  */
@@ -243,7 +243,7 @@ function availablePath(target: string): string {
 
 /** Writing a probe file is the only reliable check: ACLs and integrity levels differ. */
 function canWrite(directory: string): boolean {
-  const probe = path.join(directory, `.microlink-write-probe-${process.pid}`);
+  const probe = path.join(directory, `.vibestudio-write-probe-${process.pid}`);
   try {
     mkdirSync(directory, { recursive: true });
     writeFileSync(probe, "");
@@ -262,7 +262,7 @@ function canWrite(directory: string): boolean {
 function destinationDirectory(): string {
   const candidates = [
     app.getPath("downloads"),
-    path.join(app.getPath("documents"), "MicroLink Downloads"),
+    path.join(app.getPath("documents"), "VibeStudio Downloads"),
     path.join(app.getPath("userData"), "downloads"),
     app.getPath("temp")
   ];

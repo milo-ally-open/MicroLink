@@ -49,4 +49,4 @@ pcm.copy(wav, 44);
 
 await mkdir(path.dirname(output), { recursive: true });
 await writeFile(output, wav);
-console.info(`Generated original MicroLink notification sound: ${output}`);
+console.info(`Generated original VibeStudio notification sound: ${output}`);

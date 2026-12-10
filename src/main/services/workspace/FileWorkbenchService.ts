@@ -494,7 +494,7 @@ export class FileWorkbenchService implements WorkspaceFileAccessPort {
     if (expectedRevision && !overwriteExternal) {
       const currentBytes = await readFile(file);
       const currentRevision = createHash("sha256").update(currentBytes).digest("hex");
-      if (currentRevision !== expectedRevision) throw new Error("This file changed outside MicroLink. Review the latest version before saving your edits.");
+      if (currentRevision !== expectedRevision) throw new Error("This file changed outside VibeStudio. Review the latest version before saving your edits.");
     }
     if (isNotebook) {
       try {
@@ -534,7 +534,7 @@ export class FileWorkbenchService implements WorkspaceFileAccessPort {
     if (metadata.size < 1 || metadata.size > maxSize) throw new Error("This file is empty or exceeds the preview size limit.");
     const token = this.issuePreviewToken(root, file, path.basename(file), type.mimeType, type.kind);
     return {
-      url: `microlink-file://preview/${token}`,
+      url: `vibestudio-file://preview/${token}`,
       name: path.basename(file),
       mimeType: type.mimeType,
       kind: type.kind,

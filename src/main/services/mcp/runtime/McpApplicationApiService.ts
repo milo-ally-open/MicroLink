@@ -8,7 +8,7 @@ import { WORKSPACE_MCP_TOOLS, type WorkspaceMcpToolId } from "../../../../shared
 import type { McpAuditPort } from "../../../../core/application/ports/McpAuditPort";
 import { createWorkspaceMcpInputSchemaMap } from "./McpToolSchemas.ts";
 import type { PluginMcpToolDefinition } from "../../../../shared/contracts/plugins";
-import { MICROLINK_MCP_TOOL_GROUPS } from "../../../../shared/mcpToolGroups.ts";
+import { VIBESTUDIO_MCP_TOOL_GROUPS } from "../../../../shared/mcpToolGroups.ts";
 
 export type McpApplicationRegistration = McpToolRegistration;
 type ApiRegistration = McpApplicationRegistration & { pluginTools: PluginMcpToolDefinition[] };
@@ -143,7 +143,7 @@ export class McpApplicationApiService {
         sendJson(response, 200, { ok: true, result });
         return;
       }
-      const pluginManagementTools = MICROLINK_MCP_TOOL_GROUPS.find((group) => group.id === "microlink-plugin")!.tools;
+      const pluginManagementTools = VIBESTUDIO_MCP_TOOL_GROUPS.find((group) => group.id === "vibe-studio-plugin")!.tools;
       if ((pluginManagementTools as readonly string[]).includes(body.toolId)) {
         if (!context.enabledTools.includes(body.toolId)) throw new ApiError("TOOL_DISABLED", "Plugin management MCP tool is not enabled for this Agent session.");
         const schema = toolSchemas[body.toolId as keyof typeof toolSchemas];
@@ -154,7 +154,7 @@ export class McpApplicationApiService {
         sendJson(response, 200, { ok: true, result });
         return;
       }
-      if (!WORKSPACE_MCP_TOOLS.includes(body.toolId as (typeof WORKSPACE_MCP_TOOLS)[number])) throw new ApiError("UNKNOWN_TOOL", "Unknown MicroLink MCP tool.");
+      if (!WORKSPACE_MCP_TOOLS.includes(body.toolId as (typeof WORKSPACE_MCP_TOOLS)[number])) throw new ApiError("UNKNOWN_TOOL", "Unknown VibeStudio MCP tool.");
       const toolId = body.toolId as WorkspaceMcpToolId;
       const schema = toolSchemas[toolId];
       const parsed = schema.safeParse(body.input ?? {});

@@ -11,7 +11,7 @@ export type HarnessInstallationState = "ready" | "missing" | "bridgeMissing" | "
 
 export type HarnessInstallationSource = "desktop" | "path" | "managed" | "manual";
 
-export type HarnessAccountHomeSource = "harness-setting" | "environment" | "user-profile" | "microlink-legacy";
+export type HarnessAccountHomeSource = "harness-setting" | "environment" | "user-profile" | "vibestudio-legacy";
 
 /** Sanitized, live discovery details. This is returned to the UI, never persisted. */
 export interface HarnessInstallationInfo {
@@ -21,7 +21,7 @@ export interface HarnessInstallationInfo {
   /** The user's installed Codex CLI or DeepSeek CLI, when found. */
   executablePath?: string;
   version?: string;
-  /** Effective ACP launch target selected by MicroLink. */
+  /** Effective ACP launch target selected by VibeStudio. */
   launchCommand?: string;
   launchArgs?: string[];
   /** codex-acp adapter version, when the managed adapter is selected. */
@@ -47,7 +47,7 @@ export interface HarnessConfiguration {
   capabilityProfile: HarnessCapabilityProfile;
   /** `auto` discovers the installed Harness; `manual` uses command/args below. */
   launchMode: HarnessLaunchMode;
-  /** Fixed connection identities are seeded by MicroLink; launch details are user-configurable. */
+  /** Fixed connection identities are seeded by VibeStudio; launch details are user-configurable. */
   builtIn: boolean;
   /** Result of the last explicit connectivity test; never a live status. */
   verification?: HarnessVerification;

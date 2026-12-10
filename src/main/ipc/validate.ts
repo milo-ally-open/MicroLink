@@ -1,4 +1,4 @@
-// MicroLink IPC payloads arrive from the renderer, which is not trusted to send
+// VibeStudio IPC payloads arrive from the renderer, which is not trusted to send
 // well-formed ids or paths. Each helper throws the message the handler would
 // otherwise repeat, so the channel map stays readable.
 

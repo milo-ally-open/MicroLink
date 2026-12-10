@@ -23,7 +23,7 @@ export function StartupSplash({ ready }: { ready: boolean }) {
   }}>
     <div className="startup-splash-content">
       <div className="startup-logo-stage"><span className="startup-logo-orbit" /><span className="startup-logo-orbit startup-logo-orbit-secondary" /><img src={brandMarkUrl} alt="" /></div>
-      <strong>MicroLink</strong>
+      <strong>Vibe Studio</strong>
       <small>{t("splashTagline")}</small>
       <i className="startup-progress"><span /></i>
     </div>

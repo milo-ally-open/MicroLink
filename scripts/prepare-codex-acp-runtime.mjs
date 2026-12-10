@@ -11,7 +11,7 @@ const manifestDirectory = path.join(projectRoot, "scripts", "acp", "codex-acp-ru
 const lockPath = path.join(manifestDirectory, "package-lock.json");
 const packagePath = path.join(runtimeDirectory, "node_modules", "@agentclientprotocol", "codex-acp");
 const packageEntryPath = path.join(packagePath, "dist", "index.js");
-const packageLockStampPath = path.join(runtimeDirectory, ".microlink-package-lock.sha256");
+const packageLockStampPath = path.join(runtimeDirectory, ".vibestudio-package-lock.sha256");
 const expectedBridgeSha256 = "a1c465ed2667750c1edf30dd459889bb975f7e011a48ea5f64463687ffe4a23b";
 const requiredRuntimePackages = [
   "@agentclientprotocol/sdk",

@@ -17,7 +17,7 @@ import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, read
 import { resolveAgentPrompt } from "./agentPrompts.ts";
 import { mapAcpNotification } from "./AcpEventMapper.ts";
 
-const CLIENT_INFO = { name: "microlink", title: "MicroLink", version: "0.2.0" };
+const CLIENT_INFO = { name: "vibestudio", title: "VibeStudio", version: "0.2.0" };
 
 interface JsonRpcMessage {
   jsonrpc?: string;
@@ -113,7 +113,7 @@ export class AcpConnection {
    * Describes the workspace to the Agent without over-claiming: only the `cwd`
    * and any `additionalDirectories` were actually declared to the server. Other
    * folders may still be reachable by absolute path, but that is the Harness's
-   * decision, not a grant from MicroLink.
+   * decision, not a grant from VibeStudio.
    */
   private workspaceScopeDescription(): string {
     const prompts = getAgentPromptMessages(this.language).workspaceScope;
@@ -273,11 +273,11 @@ export class AcpConnection {
 
       const capabilities = this.agent.capabilities;
       const presetMode = !capabilities || capabilities.mode === "preset";
-      const communicationEnabled = presetMode || capabilities.mcpServers.includes("microlink_workspace");
+      const communicationEnabled = presetMode || capabilities.mcpServers.includes("vibestudio_workspace");
       if (communicationEnabled) {
         this.baseMcpTools = presetMode
           ? DEFAULT_WORKSPACE_MCP_TOOLS
-          : capabilities?.mcpTools.microlink_workspace ?? [];
+          : capabilities?.mcpTools.vibestudio_workspace ?? [];
       }
       const enabledTools = this.toolsForSkillGroups(initialMcpGroupIds, communicationEnabled);
       if (communicationEnabled) {
@@ -352,14 +352,14 @@ export class AcpConnection {
   }
 
   /**
-   * Per-Agent policy for MicroLink's own file bridge. Harness tools are not
+   * Per-Agent policy for VibeStudio's own file bridge. Harness tools are not
    * affected: their filesystem policy stays with the Harness.
    */
   private clientWriteDenial(target: string): string {
     const permission = this.agent.permission;
     if (!permission) return "";
     const mode = permission.mode ?? "workspace-write";
-    if (mode === "read-only") return "该 Agent 处于「仅可查看」模式，MicroLink 不会代理文件写入。";
+    if (mode === "read-only") return "该 Agent 处于「仅可查看」模式，VibeStudio 不会代理文件写入。";
     if (mode === "danger-full-access") return "";
     const resolved = path.resolve(target);
     for (const folder of permission.readOnlyFolders) {
@@ -452,7 +452,7 @@ export class AcpConnection {
     if (message.method === "fs/read_text_file") {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
       if (this.planSkillActive) {
-        this.respondError(message.id!, -32000, "MicroLink Plan 模式禁止使用 Harness 原生文件读取工具。请只使用当前已启用的 MicroLink Plan MCP 工具。");
+        this.respondError(message.id!, -32000, "Vibe Studio Plan 模式禁止使用 Harness 原生文件读取工具。请只使用当前已启用的 Vibe Studio Plan MCP 工具。");
         return;
       }
       const content = await this.workspace.readTextFile(String(params.path ?? ""), params.line, params.limit);
@@ -463,7 +463,7 @@ export class AcpConnection {
     if (message.method === "fs/write_text_file") {
       if (params.sessionId !== this.sessionId) throw new Error("未知 Agent 会话。");
       if (this.planSkillActive) {
-        this.respondError(message.id!, -32000, "MicroLink Plan 模式禁止使用 Harness 原生文件写入工具。请只使用当前已启用的 MicroLink Plan MCP 工具。");
+        this.respondError(message.id!, -32000, "Vibe Studio Plan 模式禁止使用 Harness 原生文件写入工具。请只使用当前已启用的 Vibe Studio Plan MCP 工具。");
         return;
       }
       if (typeof params.content !== "string") throw new Error("写入内容必须是文本。");
@@ -541,7 +541,7 @@ export class AcpConnection {
       return;
     }
 
-    this.respondError(message.id!, -32601, "MicroLink客户端未实现 " + message.method + "。");
+    this.respondError(message.id!, -32601, "VibeStudio客户端未实现 " + message.method + "。");
   }
 
   async prompt(text: string, userName = "本机用户"): Promise<void> {
@@ -582,9 +582,9 @@ export class AcpConnection {
 
   private toolsForSkillGroups(groupIds: readonly string[], communicationEnabled: boolean): string[] {
     const selected = new Set(groupIds);
-    this.planSkillActive = selected.has("microlink-plan");
+    this.planSkillActive = selected.has("vibe-studio-plan");
     if (groupIds.length && !communicationEnabled) {
-      throw new Error("Enable MicroLink Workspace MCP for this Agent before selecting a MicroLink MCP Skill.");
+      throw new Error("Enable VibeStudio Workspace MCP for this Agent before selecting a VibeStudio MCP Skill.");
     }
     return workspaceMcpToolsForSkillGroups(this.baseMcpTools, groupIds, communicationEnabled);
   }

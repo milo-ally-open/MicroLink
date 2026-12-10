@@ -163,10 +163,10 @@ export class PluginRuntimeService {
       record.child.stdin.write(`${JSON.stringify({ type: "response", id: message.id, ...(error ? { error } : { result }) })}\n`);
     };
     try {
-      if (!message.id || typeof message.url !== "string" || message.url.length > 2048) throw new Error("Invalid MicroLink Browser request.");
+      if (!message.id || typeof message.url !== "string" || message.url.length > 2048) throw new Error("Invalid VibeStudio Browser request.");
       const url = new URL(message.url);
       if (url.protocol !== "https:" || url.username || url.password || !record.manifest.browserOrigins?.includes(url.origin)) {
-        throw new Error("The plugin has not declared permission to open this HTTPS origin in MicroLink Browser.");
+        throw new Error("The plugin has not declared permission to open this HTTPS origin in VibeStudio Browser.");
       }
       for (const listener of this.listeners) {
         try { listener({ type: "browser-open-request", pluginId: record.manifest.id, url: url.href }); }

@@ -65,6 +65,10 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort,
     if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || typeof enabled !== "boolean") throw new Error("Invalid plugin setting.");
     return core.setPluginEnabled(pluginId, enabled);
   });
+  ipcMain.handle(IPC.pluginRefresh, (_event, pluginId) => {
+    if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId)) throw new Error("Invalid plugin ID.");
+    return core.refreshPlugin(pluginId);
+  });
   ipcMain.handle(IPC.pluginRemove, (_event, pluginId) => {
     if (typeof pluginId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId)) throw new Error("Invalid plugin ID.");
     return core.removePlugin(pluginId);

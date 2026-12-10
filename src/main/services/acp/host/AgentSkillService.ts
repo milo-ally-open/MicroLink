@@ -22,6 +22,10 @@ function frontMatter(content: string, key: string): string {
   return new RegExp(`^${key}:\\s*["']?([^\\r\\n"']+)["']?\\s*$`, "m").exec(block)?.[1]?.trim() ?? "";
 }
 
+function skillMcpGroup(content: string): string {
+  return frontMatter(content, "vibe-studio-mcp-group") || frontMatter(content, "vibestudio-mcp-group");
+}
+
 function stableId(harnessId: string, root: HarnessSkillRoot, directory: string): string {
   return createHash("sha256").update(`${harnessId}\0${root.source}\0${root.identity}\0${path.relative(root.path, directory).replaceAll(path.sep, "/")}`).digest("hex");
 }
@@ -50,7 +54,7 @@ async function scanRoot(agent: AgentConfiguration, root: HarnessSkillRoot): Prom
       found.push({
         id: stableId(agent.harnessId, root, directory), agentId: agent.id, harnessId: agent.harnessId,
         name, description, contentHash, source: root.source, sourceName: root.sourceName,
-        sourceId: root.source === "plugin" || root.source === "provider" || root.source === "microlink-plugin" ? root.identity : undefined,
+        sourceId: root.source === "plugin" || root.source === "provider" || root.source === "vibestudio-plugin" ? root.identity : undefined,
         sourceVersion: root.sourceVersion, directory, content
       });
       return;
@@ -90,7 +94,7 @@ export async function discoverAgentSkills(input: {
   }))).flat();
   const seenSkillGroupNames = new Set<string>();
   const uniqueSkills = skills.filter((skill) => {
-    const groupId = frontMatter(skill.content, "microlink-mcp-group");
+    const groupId = skillMcpGroup(skill.content);
     if (!groupId) return true;
     const key = `${skill.agentId}\0${groupId}\0${skill.name.toLocaleLowerCase()}`;
     if (seenSkillGroupNames.has(key)) return false;
@@ -150,9 +154,9 @@ export async function resolveAgentSkillDetails(input: {
       } catch { references.push(`\n\n--- ${unavailableLabel}: ${relative} ---`); }
     }
     const skillLabel = input.language === "zh-CN" ? "技能" : input.language === "ja" ? "Skill" : "Skill";
-    const groupId = frontMatter(skill.content, "microlink-mcp-group");
+    const groupId = skillMcpGroup(skill.content);
     return {
-      instruction: `## ${skillLabel}: ${skill.name}\n\n${skill.content.replaceAll("{{microlink_plugin_directory}}", path.join(input.userDataPath, "plugins"))}${references.join("")}`,
+      instruction: `## ${skillLabel}: ${skill.name}\n\n${skill.content.replaceAll("{{vibestudio_plugin_directory}}", path.join(input.userDataPath, "plugins"))}${references.join("")}`,
       ...(groupId ? { groupId } : {})
     };
   }));

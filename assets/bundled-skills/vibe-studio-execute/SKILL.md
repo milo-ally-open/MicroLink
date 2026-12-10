@@ -1,10 +1,10 @@
 ---
-name: MicroLink Execute
+name: Vibe Studio Execute
 description: Claim one shared workspace todo, carry out its scoped work, and report completion or release it safely when blocked.
-microlink-mcp-group: microlink-execute
+vibe-studio-mcp-group: vibe-studio-execute
 ---
 
-# MicroLink Execute
+# Vibe Studio Execute
 
 Use this Skill to execute one item from the shared workspace todo queue. The Execute MCP group controls ownership and status of work. It does not itself grant filesystem, shell, remote-host, or other Harness capabilities; use only the tools available to this Agent under its current Harness and permission profile.
 

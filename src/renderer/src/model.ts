@@ -134,10 +134,10 @@ export function agentHarnessName(agents: AgentConfiguration[], id: HarnessId): s
   return agents.find((agent) => agent.harnessId === id)?.harnessName ?? FALLBACK_HARNESS_NAME[id] ?? id;
 }
 
-const STORAGE_KEY = "microlink.electron.conversations.v1";
-const WORKSPACE_STORAGE_KEY = "microlink.electron.workspaces.v1";
-const PROFILE_STORAGE_KEY = "microlink.electron.user-profile.v1";
-const LANGUAGE_STORAGE_KEY = "microlink.language";
+const STORAGE_KEY = "vibestudio.electron.conversations.v1";
+const WORKSPACE_STORAGE_KEY = "vibestudio.electron.workspaces.v1";
+const PROFILE_STORAGE_KEY = "vibestudio.electron.user-profile.v1";
+const LANGUAGE_STORAGE_KEY = "vibestudio.language";
 const LEGACY_STORAGE_KEYS = {
   conversations: "tongpin.electron.conversations.v1",
   workspaces: "tongpin.electron.workspaces.v1",

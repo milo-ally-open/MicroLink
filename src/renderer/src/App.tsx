@@ -6,7 +6,7 @@ import type { HarnessConfiguration, HarnessId } from "@shared/contracts/harness"
 import type { AppLanguage } from "@shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import type { AttachmentReference } from "@shared/contracts/acp";
-import type { PluginCatalogSnapshot, PluginIconId } from "@shared/contracts/plugins";
+import type { PluginCatalogSnapshot, PluginIcon } from "@shared/contracts/plugins";
 import { AgentRail } from "./components/AgentRail";
 import { FileWorkbench } from "./components/workspace/FileWorkbench";
 import { InspectorTabs } from "./components/InspectorTabs";
@@ -36,7 +36,7 @@ import type { ChatMessage, Conversation, PlanItem, ProjectWorkspace, UserProfile
 
 const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
-const CONNECTION_SETUP_SEEN_KEY = "microlink.harness-setup-seen";
+const CONNECTION_SETUP_SEEN_KEY = "vibestudio.harness-setup-seen";
 
 type InspectorTabKind = "start" | "agents" | "files" | "plugin";
 interface InspectorTabState {
@@ -47,7 +47,7 @@ interface InspectorTabState {
   login?: { kind: "codex" | "deepseek"; harnessId: HarnessId };
   pluginId?: string;
   panelId?: string;
-  icon?: PluginIconId;
+  icon?: PluginIcon;
 }
 
 interface WorkspaceFileOpenRequest {
@@ -88,7 +88,7 @@ export function App() {
   const [language, setLanguageState] = useState<AppLanguage>("zh-CN");
   const setLanguage = useCallback((next: AppLanguage) => {
     setLanguageState(next);
-    if (window.microlink) void window.core.updateAppData({ type: "set-language", language: next }).catch((error) => console.error("Could not save language preference:", error));
+    if (window.vibestudio) void window.core.updateAppData({ type: "set-language", language: next }).catch((error) => console.error("Could not save language preference:", error));
   }, []);
   return <I18nProvider language={language} setLanguage={setLanguage}><AppContent language={language} /></I18nProvider>;
 }
@@ -115,16 +115,16 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [editingWorkspaceId, setEditingWorkspaceId] = useState<string | null>(null);
   const [confirmDialogRequest, setConfirmDialogRequest] = useState<ConfirmDialogRequest | null>(null);
   const [pluginComposerDraft, setPluginComposerDraft] = useState<{ id: string; text: string; agentId: AgentId; skill?: import("@shared/contracts/skills").AgentSkillDescriptor } | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("microlink.theme", "tongpin.theme") === "dark" ? "dark" : "light");
+  const [theme, setTheme] = useState<"light" | "dark">(() => readMigratedPreference("vibestudio.theme", "tongpin.theme") === "dark" ? "dark" : "light");
   const [terminalHeight, setTerminalHeight] = useState(() => {
-    const stored = Number(localStorage.getItem("microlink.terminal-height"));
+    const stored = Number(localStorage.getItem("vibestudio.terminal-height"));
     return Number.isFinite(stored) && stored >= 180 ? Math.min(900, stored) : 280;
   });
   const [zoomLevel, setZoomLevel] = useState(loadZoomLevel);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [sidebarWidth, setSidebarWidth] = useState(() => loadPanelWidth("microlink.sidebar-width", "tongpin.sidebar-width", 248, 200, 420));
-  const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("microlink.inspector-width", "tongpin.inspector-width", 286, 240, 1200));
+  const [sidebarWidth, setSidebarWidth] = useState(() => loadPanelWidth("vibestudio.sidebar-width", "tongpin.sidebar-width", 248, 200, 420));
+  const [inspectorWidth, setInspectorWidth] = useState(() => loadPanelWidth("vibestudio.inspector-width", "tongpin.inspector-width", 286, 240, 1200));
   // While a divider is dragged the width lives here and in the shell's CSS
   // variable, so pointer moves never re-render the whole app.
   const sidebarWidthLive = useRef<number | null>(null);
@@ -248,35 +248,35 @@ function AppContent({ language }: { language: AppLanguage }) {
   runtimeEventHandlerRef.current = (event) => {
     if (event.type === "plugin_catalog_changed") setPluginCatalog(event.catalog);
     if (event.type === "plugin_browser_open_request") {
-      openMicroLinkBrowser(event.pluginId, event.url);
+      openVibeStudioBrowser(event.pluginId, event.url);
       return;
     }
     runtimeEventHandler(event);
   };
 
   useEffect(() => {
-    localStorage.setItem("microlink.theme", theme);
-    window.microlink?.setTheme(theme);
+    localStorage.setItem("vibestudio.theme", theme);
+    window.vibestudio?.setTheme(theme);
   }, [theme]);
 
   useEffect(() => {
-    const stopSound = window.microlink?.onNotificationSound((source) => {
+    const stopSound = window.vibestudio?.onNotificationSound((source) => {
       const audio = new Audio(source);
       audio.volume = 0.8;
       void audio.play().catch((error: unknown) => console.warn("Could not play the notification sound:", error));
     });
-    const stopOpen = window.microlink?.onNotificationOpen((roomId) => selectConversation(roomId));
+    const stopOpen = window.vibestudio?.onNotificationOpen((roomId) => selectConversation(roomId));
     return () => { stopSound?.(); stopOpen?.(); };
   }, []);
 
   useEffect(() => {
-    localStorage.setItem("microlink.zoom-level", String(zoomLevel));
-    window.microlink?.setZoomLevel(zoomLevel);
+    localStorage.setItem("vibestudio.zoom-level", String(zoomLevel));
+    window.vibestudio?.setZoomLevel(zoomLevel);
   }, [zoomLevel]);
 
-  useEffect(() => { localStorage.setItem("microlink.sidebar-width", String(sidebarWidth)); }, [sidebarWidth]);
-  useEffect(() => { localStorage.setItem("microlink.inspector-width", String(inspectorWidth)); }, [inspectorWidth]);
-  useEffect(() => { localStorage.setItem("microlink.terminal-height", String(terminalHeight)); }, [terminalHeight]);
+  useEffect(() => { localStorage.setItem("vibestudio.sidebar-width", String(sidebarWidth)); }, [sidebarWidth]);
+  useEffect(() => { localStorage.setItem("vibestudio.inspector-width", String(inspectorWidth)); }, [inspectorWidth]);
+  useEffect(() => { localStorage.setItem("vibestudio.terminal-height", String(terminalHeight)); }, [terminalHeight]);
 
   useEffect(() => {
     const fitPanelWidths = () => {
@@ -306,7 +306,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     // Connect only after that one-time hydration so the initial Core snapshot is
     // complete and cannot race the legacy-data migration.
     if (!dataHydrated) return;
-    if (!window.microlink) {
+    if (!window.vibestudio) {
       setRuntimeError(t("electronRequired"));
       return;
     }
@@ -411,7 +411,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       agentId,
       text: t("settingsPluginCreatePrompt")
     };
-    try { draft.skill = (await window.core.listAgentSkills(workspaceId, [agentId])).find((skill) => skill.name.toLowerCase() === "microlink plugin"); }
+    try { draft.skill = (await window.core.listAgentSkills(workspaceId, [agentId])).find((skill) => skill.name.toLowerCase() === "vibestudio plugin"); }
     catch { /* The composer still opens with the plugin brief if Skill discovery is unavailable. */ }
     setPluginComposerDraft(draft);
   }
@@ -559,7 +559,7 @@ function AppContent({ language }: { language: AppLanguage }) {
 
   async function addWorkspaceFolders(workspaceId: string) {
     try {
-      const selected = await window.microlink.chooseWorkspaceFolders();
+      const selected = await window.vibestudio.chooseWorkspaceFolders();
       if (!selected?.length) return;
       const next = workspacesRef.current.map((workspace) => workspace.id !== workspaceId ? workspace : {
         ...workspace,
@@ -575,7 +575,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   }
 
   async function chooseWorkspaceFolders() {
-    try { return await window.microlink.chooseWorkspaceFolders(); }
+    try { return await window.vibestudio.chooseWorkspaceFolders(); }
     catch (error) { toast(error instanceof Error ? error.message : String(error)); return null; }
   }
 
@@ -878,7 +878,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     setInspectorOpen(true);
   }
 
-  function openMicroLinkBrowser(sourcePluginId: string, value: string) {
+  function openVibeStudioBrowser(sourcePluginId: string, value: string) {
     const source = pluginCatalog.plugins.find((plugin) => plugin.id === sourcePluginId && plugin.enabled && plugin.status === "running");
     let url: URL;
     try { url = new URL(value); } catch { toast(t("pluginInvalidUrl")); return; }
@@ -1100,7 +1100,7 @@ function AppContent({ language }: { language: AppLanguage }) {
                   const plugin = pluginCatalog.plugins.find((item) => item.id === tab.pluginId && item.enabled && item.status === "running");
                   const panel = plugin?.panels.find((item) => item.id === tab.panelId);
                   if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
-                  return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.microlink.openExternal(url)} />;
+                  return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.vibestudio.openExternal(url)} onRefresh={async (pluginId) => { setPluginCatalog(await window.vibestudio.refreshPlugin(pluginId)); }} />;
                 })()
                 : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} />}
           </div>)}
@@ -1108,7 +1108,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       </div>}
 
       <AgentInstanceDialog open={agentDialogHarnessId !== null} harnessId={agentDialogHarnessId} mode={editingAgentId ? "edit" : "create"} agentToEdit={editingAgentId ? status?.agents.find((agent) => agent.id === editingAgentId) ?? null : null} baseAgent={agentDialogHarnessId ? status?.agents.find((agent) => agent.harnessId === agentDialogHarnessId) ?? status?.agentTemplates.find((agent) => agent.harnessId === agentDialogHarnessId) ?? null : null} existingCount={agentDialogHarnessId ? status?.agents.filter((agent) => agent.harnessId === agentDialogHarnessId).length ?? 0 : 0} workspaceFolders={activeWorkspace?.folders ?? []} workspaceAssociations={activeWorkspace?.folderAssociations ?? (activeWorkspace?.folders ?? []).map((folder, index) => ({ id: `local-${index}`, kind: "local" as const, path: folder }))} onClose={() => { agentCreationWorkspaceRef.current = null; setAgentDialogHarnessId(null); setEditingAgentId(null); }} onConfirm={saveAgentInstance} />
-      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} pluginAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onOpenPluginDirectory={() => window.microlink.openPluginDirectory()} onOpenPluginFolder={(pluginId) => window.microlink.openPluginDirectory(pluginId)} onRequestDeletePlugin={requestPluginRemoval} onCreatePluginWithAgent={askAgentToCreatePlugin} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
+      <SettingsWorkbench open={profileOpen} initialSection={settingsInitialSection} profile={userProfile} workspaces={workspaces} status={status} pluginAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} agentSettingsHarnessId={harnessSettingsId} theme={theme} zoomLevel={zoomLevel} pluginCatalog={pluginCatalog} onSetPluginEnabled={async (pluginId, enabled) => setPluginCatalog(await window.core.setPluginEnabled(pluginId, enabled))} onOpenPluginDirectory={() => window.vibestudio.openPluginDirectory()} onOpenPluginFolder={(pluginId) => window.vibestudio.openPluginDirectory(pluginId)} onRequestDeletePlugin={requestPluginRemoval} onCreatePluginWithAgent={askAgentToCreatePlugin} onThemeChange={setTheme} onZoomChange={setZoomLevel} onClose={() => { if (settingsInitialSection === "agents") localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); setProfileOpen(false); }} onSave={saveProfile} onSaveAgentSettings={async (updates, harnesses) => { await saveAgents(updates, undefined, t("settingsSaved"), harnesses); localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1"); }} onOpenBrowser={openLoginBrowser} onEditWorkspace={editWorkspace} />
       <WorkspaceDialog open={workspaceDialogOpen} workspace={editingWorkspaceId ? workspaces.find((item) => item.id === editingWorkspaceId) ?? null : null} agents={status?.agents ?? []} harnesses={status?.harnesses ?? []} onClose={() => setWorkspaceDialogOpen(false)} onChooseFolders={chooseWorkspaceFolders} onCreate={createNewWorkspace} onSave={saveWorkspace} />
       <PermissionInbox open={permissionInboxAgentId !== null} requests={permissionInboxAgentId ? permissions.filter((request) => request.agentId === permissionInboxAgentId) : []} agents={status?.agents ?? []} onAnswer={answerPermission} onClose={() => setPermissionInboxAgentId(null)} />
       <ConfirmDialog request={confirmDialogRequest} onClose={() => setConfirmDialogRequest(null)} onConfirm={(request) => { setConfirmDialogRequest(null); void request.onConfirm(); }} />
@@ -1137,7 +1137,7 @@ function loadPanelWidth(key: string, legacyKey: string, fallback: number, min: n
 }
 
 function loadZoomLevel(): number {
-  const saved = Number(readMigratedPreference("microlink.zoom-level", "tongpin.zoom-level"));
+  const saved = Number(readMigratedPreference("vibestudio.zoom-level", "tongpin.zoom-level"));
   return Number.isFinite(saved) ? Math.max(-4, Math.min(4, saved)) : 0;
 }
 

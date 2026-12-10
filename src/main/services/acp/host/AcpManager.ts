@@ -237,7 +237,7 @@ export class AcpManager {
         savedSettings = legacy;
         savedWorkspace = typeof legacy.workspace === "string" ? legacy.workspace : "";
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("Could not migrate legacy MicroLink settings:", diagnosticError(error));
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") console.warn("Could not migrate legacy VibeStudio settings:", diagnosticError(error));
       }
     }
     if (savedWorkspace && existsSync(savedWorkspace)) {

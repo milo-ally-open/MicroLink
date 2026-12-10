@@ -10,10 +10,10 @@ export function useDownloads(): DownloadItem[] {
 
   useEffect(() => {
     let active = true;
-    void window.microlink.listDownloads()
+    void window.vibestudio.listDownloads()
       .then((list) => { if (active) setItems(list); })
       .catch(() => undefined);
-    const unsubscribe = window.microlink.onDownloads((list) => setItems(list));
+    const unsubscribe = window.vibestudio.onDownloads((list) => setItems(list));
     return () => { active = false; unsubscribe(); };
   }, []);
 

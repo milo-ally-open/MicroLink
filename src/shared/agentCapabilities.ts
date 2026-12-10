@@ -19,18 +19,18 @@ export function capabilityProfileOf(value: unknown): HarnessCapabilityProfile {
   return isHarnessCapabilityProfile(value) ? value : "codex";
 }
 
-const MICROLINK_COMMUNICATION_SERVER: AgentCapabilityOption = {
-  id: "microlink_workspace",
-  label: "MicroLink Workspace MCP",
+const VIBESTUDIO_COMMUNICATION_SERVER: AgentCapabilityOption = {
+  id: "vibestudio_workspace",
+  label: "VibeStudio Workspace MCP",
   tools: WORKSPACE_MCP_TOOLS.map((id) => ({ id, label: id }))
 };
 
 export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<CapabilityKind, AgentCapabilityOption[]>> = {
   codex: {
     // The ACP adapter does not provide a per-tool switch for Codex's native tools.
-    // MicroLink-owned tools are configured under the MCP group below.
+    // VibeStudio-owned tools are configured under the MCP group below.
     tools: [],
-    mcpServers: [{ ...MICROLINK_COMMUNICATION_SERVER, tools: [...(MICROLINK_COMMUNICATION_SERVER.tools ?? [])] }],
+    mcpServers: [{ ...VIBESTUDIO_COMMUNICATION_SERVER, tools: [...(VIBESTUDIO_COMMUNICATION_SERVER.tools ?? [])] }],
     skills: [{ id: "bundled", label: "Codex bundled Skills" }],
     plugins: [{ id: "installed", label: "Installed Codex Plugins" }]
   },
@@ -38,7 +38,7 @@ export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<C
     tools: [
       // These are the tool schemas mounted by the shipped dsh-base ACP profile.
       // Optional packages and tools from other Harness presets are deliberately
-      // omitted until MicroLink can discover and configure them for this process.
+      // omitted until VibeStudio can discover and configure them for this process.
       ...[
         "apply_patch", "create_goal", "edit", "get_goal", "glob", "grep", "interrupt_agent",
         "job_kill", "job_list", "job_output",
@@ -50,7 +50,7 @@ export const AGENT_CAPABILITY_OPTIONS: Record<HarnessCapabilityProfile, Record<C
       { id: "bash", label: "bash", platform: "other" },
       { id: "pwsh", label: "pwsh", platform: "windows" }
     ],
-    mcpServers: [{ ...MICROLINK_COMMUNICATION_SERVER, tools: [...(MICROLINK_COMMUNICATION_SERVER.tools ?? [])] }, {
+    mcpServers: [{ ...VIBESTUDIO_COMMUNICATION_SERVER, tools: [...(VIBESTUDIO_COMMUNICATION_SERVER.tools ?? [])] }, {
       id: "deepseek_mcp_resources",
       label: "DeepSeek Harness MCP resources",
       tools: [
@@ -94,8 +94,8 @@ export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapa
     : [];
   const selectedTools = ids("tools");
   const selectedServers = ids("mcpServers");
-  const legacyCommunicationEnabled = Array.isArray(candidate.mcpServers) && candidate.mcpServers.includes("microlink_agent_communication");
-  if (legacyCommunicationEnabled && !selectedServers.includes("microlink_workspace")) selectedServers.push("microlink_workspace");
+  const legacyCommunicationEnabled = Array.isArray(candidate.mcpServers) && candidate.mcpServers.includes("vibestudio_agent_communication");
+  if (legacyCommunicationEnabled && !selectedServers.includes("vibestudio_workspace")) selectedServers.push("vibestudio_workspace");
   const legacyCommunicationTools = rawToolSelection.filter((id) => id === "list_agents" || id === "send_message" || id === "ask_user_question");
   const dshMcpResourceToolIds = ["list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
   const legacyDshMcpResourceTools = profile === "deepseek" ? rawToolSelection.filter((id) => (dshMcpResourceToolIds as readonly string[]).includes(id)) : [];
@@ -108,13 +108,13 @@ export function normalizeAgentCapabilities(value: unknown, profile?: HarnessCapa
   if (migrateDshMcpResourceTools && !selectedServers.includes("deepseek_mcp_resources")) selectedServers.push("deepseek_mcp_resources");
   const hasLegacyToolsSelection = Array.isArray(candidate.tools);
   const mcpTools = Object.fromEntries(options.mcpServers.flatMap((server) => {
-    const configured = storedMcpTools[server.id] ?? (server.id === "microlink_workspace" ? storedMcpTools.microlink_agent_communication : undefined);
+    const configured = storedMcpTools[server.id] ?? (server.id === "vibestudio_workspace" ? storedMcpTools.vibestudio_agent_communication : undefined);
     const prior = Array.isArray(configured)
       ? configured.filter((id): id is string => typeof id === "string" && server.tools?.some((tool) => tool.id === id) === true)
       : server.id === "deepseek_mcp_resources"
         ? legacyDshMcpResourceTools.filter((id) => server.tools?.some((tool) => tool.id === id))
         : legacyCommunicationTools.filter((id) => server.tools?.some((tool) => tool.id === id));
-    const migratedWorkspaceTools = server.id === "microlink_workspace" && legacyCommunicationEnabled
+    const migratedWorkspaceTools = server.id === "vibestudio_workspace" && legacyCommunicationEnabled
       ? server.tools?.map(({ id }) => id).filter((id) => (legacyCommunicationTools as readonly string[]).includes(id)) ?? []
       : [];
     const selected = hasMcpToolsSettings || hasLegacyToolsSelection

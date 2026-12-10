@@ -32,13 +32,13 @@ export class SqliteDatabase {
 
   constructor(userDataPath: string) {
     mkdirSync(userDataPath, { recursive: true });
-    const databasePath = path.join(userDataPath, "microlink.sqlite3");
-    const legacyDatabasePath = path.join(userDataPath, "tongpin.sqlite3");
-    if (!existsSync(databasePath) && existsSync(legacyDatabasePath)) {
+    const databasePath = path.join(userDataPath, "vibestudio.sqlite3");
+    const legacyDatabasePath = [path.join(userDataPath, "microlink.sqlite3"), path.join(userDataPath, "tongpin.sqlite3")].find((candidate) => existsSync(candidate));
+    if (!existsSync(databasePath) && legacyDatabasePath) {
       const legacyDatabase = new DatabaseSync(legacyDatabasePath);
       try {
         const checkpoint = legacyDatabase.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get() as { busy?: number } | undefined;
-        if (checkpoint?.busy) throw new Error("The previous application database is still in use; close other MicroLink windows and retry.");
+        if (checkpoint?.busy) throw new Error("The previous application database is still in use; close other Vibe Studio windows and retry.");
       }
       finally { legacyDatabase.close(); }
       copyFileSync(legacyDatabasePath, databasePath);
@@ -53,7 +53,7 @@ export class SqliteDatabase {
     const currentVersion = this.database.prepare("PRAGMA user_version").get() as { user_version?: number };
     if ((currentVersion.user_version ?? 0) > CURRENT_SCHEMA_VERSION) {
       this.database.close();
-      throw new Error(`MicroLink database schema ${currentVersion.user_version} is newer than this application supports.`);
+      throw new Error(`Vibe Studio database schema ${currentVersion.user_version} is newer than this application supports.`);
     }
     this.database.exec("BEGIN IMMEDIATE");
     try {

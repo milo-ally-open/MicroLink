@@ -1,10 +1,10 @@
 {
-  "name": "@microlink/acp-harness-codex",
+  "name": "@vibestudio/acp-harness-codex",
   "version": "1.0.0",
   "private": true,
   "type": "module",
   "main": "./index.ts",
-  "microlink": {
+  "vibestudio": {
     "kind": "acp-harness",
     "manifest": "./manifest.ts"
   }

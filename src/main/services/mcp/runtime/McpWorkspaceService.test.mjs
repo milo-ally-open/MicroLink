@@ -16,7 +16,7 @@ import { UserQuestionApplicationService } from "../../../../core/application/com
 import { McpWorkspaceService, WORKSPACE_MCP_TOOLS } from "./McpWorkspaceService.ts";
 
 async function fixture() {
-  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-workspace-mcp-"));
+  const userData = await mkdtemp(path.join(os.tmpdir(), "vibestudio-workspace-mcp-"));
   const database = new SqliteDatabase(userData);
   const events = [];
   const applicationEvents = new ApplicationEventBus();
@@ -25,7 +25,7 @@ async function fixture() {
   const workspaceService = new McpWorkspaceService(todos, (event) => events.push(event));
   const clients = [];
   const connect = async (roomId, workspaceId, agentId = "codex") => {
-    const server = new McpServer({ name: "microlink-workspace-test", version: "1.0.0" });
+    const server = new McpServer({ name: "vibestudio-workspace-test", version: "1.0.0" });
     const context = {
       roomId, workspaceId, agentId
     };
@@ -147,7 +147,7 @@ test("workspace operation messages update in place and are isolated by chat and 
 });
 
 test("all workspace MCP tools share one registration while user questions keep their waiting-card flow", async (t) => {
-  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-workspace-mcp-compat-"));
+  const userData = await mkdtemp(path.join(os.tmpdir(), "vibestudio-workspace-mcp-compat-"));
   const database = new SqliteDatabase(userData);
   const events = [];
   const applicationEvents = new ApplicationEventBus();
@@ -183,7 +183,7 @@ test("all workspace MCP tools share one registration while user questions keep t
   assert.ok(listed.tools.some((tool) => tool.name === "workspace_todo_create"));
   assert.ok(listed.tools.some((tool) => tool.name === "send_message"));
   assert.ok(listed.tools.some((tool) => tool.name === "ask_user_question"));
-  assert.deepEqual(new Set(listed.tools.map((tool) => tool.name)), new Set(WORKSPACE_MCP_TOOLS.filter((toolId) => !toolId.startsWith("microlink_plugin_"))));
+  assert.deepEqual(new Set(listed.tools.map((tool) => tool.name)), new Set(WORKSPACE_MCP_TOOLS.filter((toolId) => !toolId.startsWith("vibestudio_plugin_"))));
   const agents = await client.callTool({ name: "list_agents", arguments: {} });
   assert.equal(toolData(agents)[0].id, "deepseek");
   const sent = await client.callTool({ name: "send_message", arguments: { target_agent_id: "deepseek", message: "Please review" } });
@@ -207,7 +207,7 @@ test("all workspace MCP tools share one registration while user questions keep t
 });
 
 test("workspace todo data survives an application database reopen", async (t) => {
-  const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-workspace-mcp-reopen-"));
+  const userData = await mkdtemp(path.join(os.tmpdir(), "vibestudio-workspace-mcp-reopen-"));
   const first = new SqliteDatabase(userData);
   const firstTodos = new SqliteWorkspaceTodoRepository(first);
   const todo = firstTodos.create({ workspaceId: "persistent-workspace", title: "Persist me", description: "", actorId: "codex" });

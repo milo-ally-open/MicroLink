@@ -128,6 +128,10 @@ export class CoreService implements CorePort {
     if (!this.plugins) return Promise.reject(new Error("Plugin catalog is unavailable."));
     return this.plugins.setEnabled(pluginId, enabled);
   }
+  refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
+    if (!this.plugins) return Promise.reject(new Error("Plugin catalog is unavailable."));
+    return this.plugins.refreshPlugin(pluginId);
+  }
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
     if (!this.plugins) return Promise.reject(new Error("Plugin catalog is unavailable."));
     return this.plugins.removePlugin(pluginId);

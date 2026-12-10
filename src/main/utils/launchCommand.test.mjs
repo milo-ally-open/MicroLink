@@ -20,7 +20,7 @@ function makeHarness(command, args = [], env = {}) {
 }
 
 test("external launch resolves an explicit executable path containing spaces", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-harness-path-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-harness-path-"));
   try {
     const extension = process.platform === "win32" ? ".exe" : "";
     const executable = path.join(directory, `mock harness${extension}`);
@@ -47,7 +47,7 @@ test("Windows npm command shims are launched through cmd.exe with their argument
     return;
   }
 
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-harness-shim-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-harness-shim-"));
   try {
     const shim = path.join(directory, "dsh.cmd");
     await writeFile(shim, "@echo off\r\n", "utf8");
@@ -72,8 +72,8 @@ test("Windows npm command shims are launched through cmd.exe with their argument
 
 test("Harness environment merges PATH entries and retains one platform PATH key", () => {
   const environment = buildLaunchEnvironment(
-    { Path: "base-path", MICROLINK_BASE: "kept" },
-    makeHarness("dsh", [], { PATH: "configured-path", MICROLINK_AGENT: "test" }),
+    { Path: "base-path", VIBESTUDIO_BASE: "kept" },
+    makeHarness("dsh", [], { PATH: "configured-path", VIBESTUDIO_AGENT: "test" }),
     ["extra-path"]
   );
   const pathEntries = Object.keys(environment).filter((key) => key.toUpperCase() === "PATH");
@@ -81,8 +81,8 @@ test("Harness environment merges PATH entries and retains one platform PATH key"
   assert.equal(pathEntries.length, 1);
   assert.ok(environment.PATH?.includes("configured-path"));
   assert.ok(environment.PATH?.includes("extra-path"));
-  assert.equal(environment.MICROLINK_BASE, "kept");
-  assert.equal(environment.MICROLINK_AGENT, "test");
+  assert.equal(environment.VIBESTUDIO_BASE, "kept");
+  assert.equal(environment.VIBESTUDIO_AGENT, "test");
 });
 
 test("an explicit Node executable is not replaced by the embedded Electron runtime", async (context) => {
@@ -91,10 +91,10 @@ test("an explicit Node executable is not replaced by the embedded Electron runti
     return;
   }
 
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-node-path-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-node-path-"));
   try {
     const configuredNode = path.join(directory, "configured node.exe");
-    const embeddedElectron = path.join(directory, "MicroLink.exe");
+    const embeddedElectron = path.join(directory, "VibeStudio.exe");
     await writeFile(configuredNode, "mock node", "utf8");
     await writeFile(embeddedElectron, "mock electron", "utf8");
 

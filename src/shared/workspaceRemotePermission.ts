@@ -1,4 +1,4 @@
-const REMOTE_PERMISSION_PREFIX = "microlink-ssh://";
+const REMOTE_PERMISSION_PREFIX = "vibestudio-ssh://";
 
 /** Stable, non-secret permission key for a remote folder association. */
 export function remoteFolderPermissionKey(connectionId: string, remotePath: string): string {

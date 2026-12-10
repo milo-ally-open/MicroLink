@@ -1,12 +1,14 @@
-import { Bot, Compass, FileCode2, FolderOpen, Globe, Plus, Puzzle, Sparkles, SquareTerminal, X } from "lucide-react";
+import { Bot, Compass, FileCode2, Globe, Plus, SquareTerminal, X } from "lucide-react";
 import { useI18n } from "../i18n";
-import type { PluginIconId } from "@shared/contracts/plugins";
+import type { PluginIcon } from "@shared/contracts/plugins";
+import { PluginIconView } from "./PluginIconView";
 
 export interface InspectorTab {
   id: string;
   label: string;
   kind: "start" | "agents" | "browser" | "files" | "terminal" | "plugin";
-  icon?: PluginIconId;
+  icon?: PluginIcon;
+  pluginId?: string;
   onClose?: () => void;
 }
 
@@ -26,7 +28,7 @@ export function InspectorTabs({ active, tabs, onSelect, onNewTab, badges = {} }:
     <div className="inspector-tabs" role="tablist">
       {tabs.map((tab) => <div key={tab.id} className={`inspector-tab${active === tab.id ? " is-active" : ""}`}>
         {tab.kind === "plugin"
-          ? <PluginIcon icon={tab.icon ?? "puzzle"} />
+          ? <PluginIconView icon={tab.icon ?? "puzzle"} pluginId={tab.pluginId ?? ""} size={12} className="inspector-tab-icon" />
           : tab.kind === "files"
           ? <FileCode2 size={12} className="inspector-tab-icon" />
           : tab.kind === "terminal"
@@ -59,9 +61,4 @@ export function InspectorTabs({ active, tabs, onSelect, onNewTab, badges = {} }:
       </button>
     </div>
   );
-}
-
-function PluginIcon({ icon }: { icon: PluginIconId }) {
-  const Icon = icon === "globe" ? Globe : icon === "folder" ? FolderOpen : icon === "terminal" ? SquareTerminal : icon === "sparkles" ? Sparkles : icon === "file" ? FileCode2 : Puzzle;
-  return <Icon size={12} className="inspector-tab-icon" />;
 }

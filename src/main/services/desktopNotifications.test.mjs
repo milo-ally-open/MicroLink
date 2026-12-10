@@ -15,7 +15,7 @@ test("notification preferences restore defaults and validate custom sounds", () 
 });
 
 test("desktop notifications are emitted only for hidden app and enabled categories", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-notifications-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-notifications-"));
   try {
     const received = [];
     const service = new DesktopNotificationService(path.join(directory, "preferences.json"), (message) => received.push(message));
@@ -44,7 +44,7 @@ test("permission, completion, and failure events map to discreet notifications",
 });
 
 test("hidden completion notification includes the agent identity and assembled reply", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-notification-reply-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-notification-reply-"));
   try {
     const received = [];
     const service = new DesktopNotificationService(path.join(directory, "preferences.json"), (message) => received.push(message), (agentId) => ({ name: agentId === "agent-1" ? "白龙" : "Agent", avatar: "data:image/png;base64,avatar" }));

@@ -1,6 +1,6 @@
 {
-  "name": "microlink-desktop",
-  "productName": "MicroLink",
+  "name": "vibe-studio-desktop",
+  "productName": "Vibe Studio",
   "version": "0.3.0",
   "license": "Apache-2.0",
   "main": "dist/main/index.js",

@@ -29,7 +29,7 @@ function emptyHarness(profile: HarnessCapabilityProfile): HarnessConfiguration {
 /**
  * Environment for a Harness process: the Harness configuration supplies base
  * values and PATH entries, then its capability profile adds the vendor variables
- * that Harness needs to honor MicroLink's per-Agent settings. A connectivity test
+ * that Harness needs to honor VibeStudio's per-Agent settings. A connectivity test
  * passes no Agent, so it runs with the defaults a new Agent would get.
  */
 export function buildHarnessEnvironment(

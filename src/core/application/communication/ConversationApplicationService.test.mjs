@@ -58,7 +58,7 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
     },
     async resolveSkills(_turn, agentId) {
       calls.push(["resolve", agentId]);
-      return agentId === "agent-a" ? { instructions: ["## Skill: Review"], mcpGroupIds: ["microlink-plan"] } : { instructions: [], mcpGroupIds: [] };
+      return agentId === "agent-a" ? { instructions: ["## Skill: Review"], mcpGroupIds: ["vibestudio-plan"] } : { instructions: [], mcpGroupIds: [] };
     },
     async flushCollaboration(roomId, agentId) { calls.push(["flush", roomId, agentId]); }
   };
@@ -79,9 +79,9 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
   assert.ok(calls.filter(([kind]) => kind === "prompt").every(([, , prompt]) => /Research/.test(prompt) && /Summarize the findings/.test(prompt)));
   assert.match(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-a")[2], /Skill: Review/);
   assert.doesNotMatch(calls.find(([kind, agentId]) => kind === "prompt" && agentId === "agent-b")[2], /Skill: Review/);
-  assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-a")[2], ["microlink-plan"]);
+  assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-a")[2], ["vibestudio-plan"]);
   assert.deepEqual(calls.find(([kind, agentId]) => kind === "skill-groups" && agentId === "agent-b")[2], []);
-  assert.deepEqual(calls.find(([kind, , agentId]) => kind === "session" && agentId === "agent-a")[3], ["microlink-plan"]);
+  assert.deepEqual(calls.find(([kind, , agentId]) => kind === "session" && agentId === "agent-a")[3], ["vibestudio-plan"]);
   assert.ok(calls.findIndex(([kind]) => kind === "resolve") < calls.findIndex(([kind]) => kind === "session"));
 });
 

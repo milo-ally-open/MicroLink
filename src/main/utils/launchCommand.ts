@@ -254,7 +254,7 @@ function dedupeDirectories(directories: string[]): string[] {
 /**
  * Builds the environment for a Harness process. Harness-specific values win,
  * but PATH is merged rather than replaced so npm-installed launchers stay
- * discoverable even when MicroLink was started outside a terminal.
+ * discoverable even when VibeStudio was started outside a terminal.
  */
 export function buildLaunchEnvironment(
   base: NodeJS.ProcessEnv,

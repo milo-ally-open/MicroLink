@@ -28,7 +28,7 @@
 }
 
 @font-face {
-  font-family: "MicroLink Seti File Icons";
+  font-family: "VibeStudio Seti File Icons";
   src: url("../assets/file-icons/seti.woff") format("woff");
   font-style: normal;
   font-weight: normal;
@@ -223,7 +223,7 @@ body.is-panel-resizing .app-shell { transition: none; }
 .markdown-body li { padding-left: 2px; margin: 3px 0; }
 .markdown-body blockquote { margin: 9px 0; padding: 2px 0 2px 10px; color: #777773; border-left: 2px solid #c4c4c0; }
 .markdown-body a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 2px; }
-.file-type-icon { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; overflow: visible; font: normal 16px/1 "MicroLink Seti File Icons", sans-serif; text-align: center; text-shadow: none; -webkit-font-smoothing: antialiased; }
+.file-type-icon { display: inline-grid; place-items: center; flex: none; width: 20px; height: 20px; overflow: visible; font: normal 16px/1 "VibeStudio Seti File Icons", sans-serif; text-align: center; text-shadow: none; -webkit-font-smoothing: antialiased; }
 .file-type-icon.is-compact { width: 16px; height: 16px; font-size: 14px; }
 .markdown-body .markdown-file-reference { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 22px; padding: 2px 7px 2px 4px; overflow: hidden; vertical-align: middle; color: inherit; background: #f1f1ef; border: 1px solid #dededb; border-radius: 6px; font: inherit; line-height: 1.25; text-align: left; text-decoration: none; cursor: pointer; }
 .markdown-body .markdown-file-reference:hover { background: #e8e8e5; border-color: #c8c8c3; }
@@ -649,15 +649,15 @@ body.is-panel-resizing .app-shell { transition: none; }
 .inspector-start-cards { display: flex; width: min(100%, 420px); flex-direction: column; gap: 9px; }
 .inspector-start-card { display: flex; align-items: center; gap: 11px; padding: 12px 13px; color: #333330; text-align: left; background: #fff; border: 1px solid #e3e3df; border-radius: 10px; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
 .inspector-start-card:hover { background: #f8f8f6; border-color: #b9b9b4; }
-.microlink-plugin-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 18px; padding: 28px; overflow: auto; background: var(--panel-bg, #fbfbfa); color: var(--text-primary, #20201f); }
-.microlink-plugin-hosted-panel { overflow: hidden; }
-.microlink-plugin-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--panel-bg, #fbfbfa); }
-.microlink-plugin-header { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border, #e3e3df); }
-.microlink-plugin-header h2 { margin: 0 0 4px; font-size: 18px; }
-.microlink-plugin-header p, .microlink-plugin-content p { margin: 0; color: var(--text-muted, #777); white-space: pre-wrap; }
-.microlink-plugin-content { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 760px; line-height: 1.6; }
-.microlink-plugin-content h3 { margin: 8px 0 0; font-size: 15px; }
-.microlink-plugin-link { display: inline-flex; align-items: center; gap: 7px; }
+.vibestudio-plugin-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 18px; padding: 28px; overflow: auto; background: var(--panel-bg, #fbfbfa); color: var(--text-primary, #20201f); }
+.vibestudio-plugin-hosted-panel { overflow: hidden; }
+.vibestudio-plugin-frame { display: block; flex: 1; width: 100%; min-height: 0; border: 0; background: var(--panel-bg, #fbfbfa); }
+.vibestudio-plugin-header { display: flex; align-items: center; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border, #e3e3df); }
+.vibestudio-plugin-header h2 { margin: 0 0 4px; font-size: 18px; }
+.vibestudio-plugin-header p, .vibestudio-plugin-content p { margin: 0; color: var(--text-muted, #777); white-space: pre-wrap; }
+.vibestudio-plugin-content { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 760px; line-height: 1.6; }
+.vibestudio-plugin-content h3 { margin: 8px 0 0; font-size: 15px; }
+.vibestudio-plugin-link { display: inline-flex; align-items: center; gap: 7px; }
 .inspector-plugin-unavailable { padding: 24px; color: var(--text-muted, #777); }
 .plugin-directory-hint { color: var(--text-muted, #888); font-size: 11px; }
 .plugin-settings-list { margin-top: 18px; }
@@ -1672,3 +1672,6 @@ body.is-panel-resizing .app-shell { transition: none; }
 .question-note input { flex: 1; min-width: 0; min-height: 30px; padding: 5px 8px; color: #333330; background: #fff; border: 1px solid #dcdcd7; border-radius: 7px; outline: 0; font: 10px "Cascadia Mono", Consolas, monospace; }
 .question-note input:focus { border-color: #a5a5a0; }
 
+
+.plugin-refresh-spinning { animation: plugin-refresh-spin 0.8s linear infinite; }
+@keyframes plugin-refresh-spin { to { transform: rotate(360deg); } }

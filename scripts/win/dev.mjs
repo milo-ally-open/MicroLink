@@ -8,11 +8,11 @@ const scriptPath = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(scriptPath), "..", "..");
 const nodeModules = path.join(projectRoot, "node_modules");
 const electronViteCli = path.join(nodeModules, "electron-vite", "bin", "electron-vite.js");
-const defaultDevUserData = path.join(projectRoot, ".dev-microlink-data");
+const defaultDevUserData = path.join(projectRoot, ".dev-vibestudio-data");
 const legacyDevUserData = path.join(projectRoot, ".dev-user-data");
 const args = process.argv.slice(2);
-const restoreWatchMode = args[0] === "--microlink-restore-watch";
-const elevatedMode = args.includes("--microlink-dev-elevated");
+const restoreWatchMode = args[0] === "--vibestudio-restore-watch";
+const elevatedMode = args.includes("--vibestudio-dev-elevated");
 
 function diagnosticError(error) {
   const value = error instanceof Error ? error.stack || error.message : String(error);
@@ -45,21 +45,21 @@ function requestWindowsElevation() {
   const language = (Intl.DateTimeFormat().resolvedOptions().locale || "en").toLowerCase();
   const copy = language.startsWith("zh")
     ? {
-        title: "MicroLink 开发模式权限确认",
+        title: "VibeStudio 开发模式权限确认",
         message: "开发版将请求管理员权限。为避免 Electron 和 Harness 子进程被 Windows 降回低权限，启动器会临时提高项目 node_modules 中程序的完整性级别，并在退出时恢复。开发版及由它启动的 Agent 可以修改此账户有权限访问的文件；外部工具仍受自身 Windows 权限限制。\n\n是否继续？接下来 Windows 会显示 UAC 确认。"
       }
     : language.startsWith("ja")
       ? {
-          title: "MicroLink 開発モードの権限確認",
+          title: "VibeStudio 開発モードの権限確認",
           message: "開発版は管理者権限を要求します。Electron と Harness の子プロセスが Windows によって低い権限へ戻されないよう、プロジェクトの node_modules 内の実行ファイルの整合性レベルを一時的に引き上げ、終了時に復元します。開発版と起動した Agent は、このアカウントがアクセスできるファイルを変更できます。外部ツールはそれぞれの Windows 権限に従います。\n\n続行しますか？次に Windows の UAC 確認が表示されます。"
         }
       : {
-          title: "MicroLink development permission confirmation",
+          title: "VibeStudio development permission confirmation",
           message: "The development app will request Administrator access. To prevent Windows from lowering Electron and Harness child processes, executables in this project's node_modules will be temporarily raised to High Integrity and restored on exit. The app and Agents it starts can modify files this account can access; external tools remain subject to their own Windows permissions.\n\nContinue? Windows will show a UAC prompt next."
         };
   const encodedTitle = JSON.stringify(copy.title).replaceAll("'", "''");
   const encodedMessage = JSON.stringify(copy.message).replaceAll("'", "''");
-  const commandLine = `\"${scriptPath.replaceAll('"', '\\"')}\" --microlink-dev-elevated`;
+  const commandLine = `\"${scriptPath.replaceAll('"', '\\"')}\" --vibestudio-dev-elevated`;
   const source = `
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -96,7 +96,7 @@ $nativeSource = @'
 using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-public static class MicroLinkIntegrityLabel {
+public static class VibeStudioIntegrityLabel {
   [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetNamedSecurityInfoW")]
   private static extern uint GetNamedSecurityInfo(string name, uint objectType, uint securityInfo, IntPtr owner, IntPtr group, IntPtr dacl, out IntPtr sacl, out IntPtr securityDescriptor);
   [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "ConvertSecurityDescriptorToStringSecurityDescriptorW")]
@@ -122,7 +122,7 @@ Add-Type -TypeDefinition $nativeSource -ErrorAction Stop
 $root = __NODE_MODULES__
 $rows = @()
 foreach ($file in Get-ChildItem -LiteralPath $root -Filter '*.exe' -File -Recurse -ErrorAction Stop) {
-  $sddl = [MicroLinkIntegrityLabel]::Read($file.FullName)
+  $sddl = [VibeStudioIntegrityLabel]::Read($file.FullName)
   if ($sddl -match ';;;LW\)') { $level = 'Low' }
   elseif ($sddl -match ';;;ME\)') { $level = 'Medium' }
   elseif ($sddl -match ';;;MP\)') { $level = 'MediumPlus' }
@@ -190,7 +190,7 @@ async function restoreWatch(statePath, ownerPid) {
 
 function getIntegrityStatePath() {
   const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-  return path.join(localAppData, "MicroLink", "dev-integrity-restore.json");
+  return path.join(localAppData, "VibeStudio", "dev-integrity-restore.json");
 }
 
 async function prepareElevatedExecutables() {
@@ -200,7 +200,7 @@ async function prepareElevatedExecutables() {
   if (existsSync(statePath)) {
     const previousState = JSON.parse(readFileSync(statePath, "utf8"));
     if (isProcessAlive(Number(previousState.ownerPid))) {
-      throw new Error("An elevated MicroLink development session is already running. Close it before starting another one.");
+      throw new Error("An elevated VibeStudio development session is already running. Close it before starting another one.");
     }
     restoreIntegrityState(statePath, previousState);
   }
@@ -211,7 +211,7 @@ async function prepareElevatedExecutables() {
 
   const state = { ownerPid: process.pid, entries };
   writeFileSync(statePath, JSON.stringify(state), "utf8");
-  const watcher = spawn(process.execPath, [scriptPath, "--microlink-restore-watch", statePath, String(process.pid)], {
+  const watcher = spawn(process.execPath, [scriptPath, "--vibestudio-restore-watch", statePath, String(process.pid)], {
     cwd: projectRoot,
     detached: true,
     stdio: "ignore",
@@ -271,9 +271,9 @@ function findCompatibleNode() {
 }
 
 async function runDev() {
-  const devUserData = process.env.MICROLINK_DEV_USER_DATA || defaultDevUserData;
+  const devUserData = process.env.VIBESTUDIO_DEV_USER_DATA || defaultDevUserData;
   if (path.resolve(devUserData) === path.resolve(defaultDevUserData) &&
-      !existsSync(path.join(defaultDevUserData, "microlink.sqlite3")) && existsSync(legacyDevUserData)) {
+      !existsSync(path.join(defaultDevUserData, "vibestudio.sqlite3")) && existsSync(legacyDevUserData)) {
     cpSync(legacyDevUserData, defaultDevUserData, { recursive: true, force: false });
   }
 
@@ -302,7 +302,7 @@ async function runDev() {
   if (process.platform === "win32") viteArgs.push("--noSandbox");
   viteArgs.push("--", ...electronArgs);
 
-  const childEnvironment = { ...process.env, MICROLINK_DEV_USER_DATA: devUserData };
+  const childEnvironment = { ...process.env, VIBESTUDIO_DEV_USER_DATA: devUserData };
   if (compatibleNode) {
     const currentPath = childEnvironment.PATH || childEnvironment.Path || "";
     const otherDirectories = currentPath.split(path.delimiter).filter((directory) =>
@@ -340,7 +340,7 @@ async function main() {
   if (!existsSync(electronViteCli)) {
     const installCommand = process.platform === "win32" ? "npm.cmd ci" : "npm ci";
     const startCommand = process.platform === "win32" ? "npm.cmd run dev" : "npm run dev";
-    console.error(`Development dependencies are missing or incomplete. Close MicroLink, run \`${installCommand}\`, then retry \`${startCommand}\`.`);
+    console.error(`Development dependencies are missing or incomplete. Close VibeStudio, run \`${installCommand}\`, then retry \`${startCommand}\`.`);
     process.exitCode = 1;
     return;
   }
@@ -355,7 +355,7 @@ async function main() {
     if (process.platform === "win32") integrityState = await prepareElevatedExecutables();
     await runDev();
   } catch (error) {
-    console.error("Could not start MicroLink development mode:", diagnosticError(error));
+    console.error("Could not start VibeStudio development mode:", diagnosticError(error));
     process.exitCode = 1;
   } finally {
     if (integrityState?.statePath) {

@@ -4,6 +4,7 @@ export interface PluginCatalogPort {
   getSnapshot(): PluginCatalogSnapshot;
   subscribe(listener: (snapshot: PluginCatalogSnapshot) => void): () => void;
   setEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   getDirectory(): string;
 }

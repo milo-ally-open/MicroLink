@@ -27,7 +27,7 @@ function normalizeUrl(value: string): string {
 
 /**
  * One browser tab of the right inspector. Sign-in pages load here so every
- * login click shows a page inside MicroLink; an empty tab shows a small start
+ * login click shows a page inside VibeStudio; an empty tab shows a small start
  * page and lets the user type an address.
  */
 export function BrowserPanel({ url, code, onNavigate }: Props) {

@@ -21,8 +21,8 @@ interface ControlMessage {
   pluginTools?: PluginMcpToolDefinition[];
 }
 
-const apiEndpoint = process.env.MICROLINK_MCP_APPLICATION_API_ENDPOINT;
-const apiToken = process.env.MICROLINK_MCP_APPLICATION_API_TOKEN;
+const apiEndpoint = process.env.VIBESTUDIO_MCP_APPLICATION_API_ENDPOINT;
+const apiToken = process.env.VIBESTUDIO_MCP_APPLICATION_API_TOKEN;
 if (!apiEndpoint || !apiToken) throw new Error("MCP Host is missing its authenticated application API configuration.");
 
 // The parent process uses stdout as a line-delimited control channel.
@@ -40,12 +40,13 @@ const communication = new McpServerService({
 }, questions, workspaceTools, (context, pluginId, toolId, input) => api.invokePluginTool(context.registrationToken ?? "", pluginId, toolId, input), (context: WorkspaceMcpContext) => {
   const token = context.registrationToken ?? "";
   return {
-    list: () => api.invokePluginCatalogTool(token, "microlink_plugin_list", {}),
-    get: (pluginId) => api.invokePluginCatalogTool(token, "microlink_plugin_get", { plugin_id: pluginId }),
-    create: (input) => api.invokePluginCatalogTool(token, "microlink_plugin_create", { plugin_id: input.id, name: input.name, description: input.description }),
-    update: (input) => api.invokePluginCatalogTool(token, "microlink_plugin_update", { plugin_id: input.id, name: input.name, description: input.description }),
-    setEnabled: (pluginId, enabled) => api.invokePluginCatalogTool(token, "microlink_plugin_set_enabled", { plugin_id: pluginId, enabled }),
-    remove: (pluginId) => api.invokePluginCatalogTool(token, "microlink_plugin_remove", { plugin_id: pluginId })
+    list: () => api.invokePluginCatalogTool(token, "vibestudio_plugin_list", {}),
+    get: (pluginId) => api.invokePluginCatalogTool(token, "vibestudio_plugin_get", { plugin_id: pluginId }),
+    create: (input) => api.invokePluginCatalogTool(token, "vibestudio_plugin_create", { plugin_id: input.id, name: input.name, description: input.description }),
+    update: (input) => api.invokePluginCatalogTool(token, "vibestudio_plugin_update", { plugin_id: input.id, name: input.name, description: input.description }),
+    setEnabled: (pluginId, enabled) => api.invokePluginCatalogTool(token, "vibestudio_plugin_set_enabled", { plugin_id: pluginId, enabled }),
+    remove: (pluginId) => api.invokePluginCatalogTool(token, "vibestudio_plugin_remove", { plugin_id: pluginId }),
+    refresh: (pluginId) => api.invokePluginCatalogTool(token, "vibestudio_plugin_refresh", { plugin_id: pluginId })
   };
 });
 

@@ -5,7 +5,7 @@ import { useI18n } from "../i18n";
 import { FileTypeIcon } from "./FileTypeIcon";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|svg)$/i;
-const DIRECT_SOURCES = /^(data:image\/|https?:|microlink-image:)/i;
+const DIRECT_SOURCES = /^(data:image\/|https?:|vibestudio-image:)/i;
 
 /**
  * Markdown treats backslashes as escapes, so a Windows path like
@@ -27,7 +27,7 @@ export function normalizeMarkdownPaths(text: string): string {
  */
 export function safeUrlTransform(url: string): string {
   const trimmed = url.trim();
-  if (/^(https?:|mailto:|microlink-image:|file:)/i.test(trimmed)) return trimmed;
+  if (/^(https?:|mailto:|vibestudio-image:|file:)/i.test(trimmed)) return trimmed;
   if (/^data:image\//i.test(trimmed)) return trimmed;
   if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\")) return trimmed;
   if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return trimmed;
@@ -96,7 +96,7 @@ export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorks
     if (href.startsWith("#")) return;
     event.preventDefault();
     if (/^https:\/\//i.test(href)) {
-      await window.microlink.openExternal(href).catch(() => onToast(t("mediaLinkUnsupported")));
+      await window.vibestudio.openExternal(href).catch(() => onToast(t("mediaLinkUnsupported")));
       return;
     }
     if (/^http:\/\//i.test(href)) { onToast(t("mediaLinkUnsupported")); return; }
@@ -107,13 +107,13 @@ export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorks
       return;
     }
     if (IMAGE_EXTENSIONS.test(local)) {
-      const src = await window.microlink.previewWorkspaceImage(local).catch(() => null);
+      const src = await window.vibestudio.previewWorkspaceImage(local).catch(() => null);
       if (src) setPreview({ src, alt: String(children ?? "") });
       else onToast(t("mediaImageUnavailable"));
       return;
     }
     try {
-      await window.microlink.openWorkspacePath(local);
+      await window.vibestudio.openWorkspacePath(local);
       onToast(t("mediaPathOpened"));
     } catch {
       onToast(t("mediaImageUnavailable"));
@@ -146,7 +146,7 @@ export function MarkdownImage({ src, alt, node: _node, onToast, ...rest }: Markd
     const local = localPathFromHref(src);
     if (!local) { setResolved(null); setFailed(true); return; }
     let cancelled = false;
-    void window.microlink.previewWorkspaceImage(local).then((url) => {
+    void window.vibestudio.previewWorkspaceImage(local).then((url) => {
       if (cancelled) return;
       if (url) setResolved(url);
       else setFailed(true);
@@ -156,7 +156,7 @@ export function MarkdownImage({ src, alt, node: _node, onToast, ...rest }: Markd
 
   if (failed || !resolved) return <span className="markdown-image-fallback" title={src}>{alt || t("mediaImageUnavailable")}</span>;
   return <>
-    <img {...rest} src={resolved} alt={alt ?? ""} loading="lazy" onError={() => { setFailed(true); onToast(t("mediaImageUnavailable")); }} onClick={() => { if (resolved.startsWith("microlink-image:")) setPreview(resolved); }} />
+    <img {...rest} src={resolved} alt={alt ?? ""} loading="lazy" onError={() => { setFailed(true); onToast(t("mediaImageUnavailable")); }} onClick={() => { if (resolved.startsWith("vibestudio-image:")) setPreview(resolved); }} />
     {preview && <Lightbox src={preview} alt={alt ?? ""} onClose={() => setPreview(null)} />}
   </>;
 }

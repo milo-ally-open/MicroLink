@@ -6,7 +6,7 @@ import test from "node:test";
 import { CodexAcpBridgeService } from "../runtime/CodexAcpBridgeService.ts";
 
 test("does not advertise an incomplete or altered Codex ACP runtime", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-codex-runtime-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "vibestudio-codex-runtime-"));
   const nodeModules = path.join(root, "node_modules");
   const packageDirectory = path.join(nodeModules, "@agentclientprotocol", "codex-acp");
   await mkdir(path.join(packageDirectory, "dist"), { recursive: true });

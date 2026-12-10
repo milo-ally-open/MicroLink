@@ -38,7 +38,7 @@ export class PluginCatalogService {
   async initialize(): Promise<void> {
     await mkdir(this.directory, { recursive: true });
     const pluginRootInfo = await lstat(this.directory);
-    if (!pluginRootInfo.isDirectory() || pluginRootInfo.isSymbolicLink()) throw new Error("The MicroLink plugin development directory must be a regular directory.");
+    if (!pluginRootInfo.isDirectory() || pluginRootInfo.isSymbolicLink()) throw new Error("The VibeStudio plugin development directory must be a regular directory.");
     this.settings = parseStoredPluginSettings(await readFile(this.settingsFile, "utf8").then((text) => JSON.parse(text)).catch(() => null));
     this.stopRuntimeSubscription = this.runtime?.subscribe((event) => { if (event.type === "changed") this.publish(); }) ?? null;
     await this.refresh(true);
@@ -77,6 +77,15 @@ export class PluginCatalogService {
     return this.snapshot;
   }
 
+  /** Restart one plugin package and synchronously republish its UI, Skill, and MCP registrations. */
+  async refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
+    if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || !this.manifests.has(pluginId)) throw new Error("Plugin not found.");
+    this.dirtyPluginIds.add(pluginId);
+    this.refreshQueue = this.refreshQueue.then(() => this.refresh());
+    await this.refreshQueue;
+    return this.snapshot;
+  }
+
   async createPlugin(input: { id: string; name: string; description: string }): Promise<PluginCatalogSnapshot> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(input.id)) throw new Error("Plugin ID must use lowercase letters, numbers, and hyphens.");
     if (input.name.trim().length < 1 || input.name.trim().length > 80 || /[\r\n\u0000-\u001f]/.test(input.name) || input.description.length > 400) throw new Error("Plugin name or description is outside the allowed length.");
@@ -87,11 +96,11 @@ export class PluginCatalogService {
       const pluginName = input.name.trim();
       const pluginDescription = input.description.trim();
       const packageJson = {
-        name: `@microlink/${input.id}`,
+        name: `@vibestudio/${input.id}`,
         version: "0.1.0",
         type: "module",
         main: "index.mjs",
-        microlink: {
+        vibestudio: {
           apiVersion: 1,
           id: input.id,
           name: pluginName,
@@ -102,7 +111,7 @@ export class PluginCatalogService {
       };
       await writeFile(path.join(destination, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
       await writeFile(path.join(destination, "index.mjs"), `/**
- * MicroLink lifecycle adapter. Build any Node.js application structure you need
+ * VibeStudio lifecycle adapter. Build any Node.js application structure you need
  * beside this entry point; register MCP tools, Skills, or panels only when your
  * package needs those integrations.
  */
@@ -112,7 +121,7 @@ export async function activate(api) {
 }
 
 `, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "README.md"), `# ${pluginName}\n\n${pluginDescription}\n\nThis is a standard Node.js package hosted by MicroLink. Organize its source, dependencies, services, and optional UI however the application needs. Add MicroLink panels, MCP tools, or Skills only when the package needs to integrate those capabilities.\n`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "README.md"), `# ${pluginName}\n\n${pluginDescription}\n\nThis is a standard Node.js package hosted by VibeStudio. Organize its source, dependencies, services, and optional UI however the application needs. Add VibeStudio panels, MCP tools, or Skills only when the package needs to integrate those capabilities.\n`, { encoding: "utf8", flag: "wx" });
       this.settings.enabled[input.id] = true;
       await this.persistSettings();
       this.dirtyPluginIds.add(input.id);
@@ -134,12 +143,16 @@ export async function activate(api) {
     const packageInfo = await lstat(packagePath);
     if (!packageInfo.isFile() || packageInfo.isSymbolicLink() || await realpath(path.dirname(packagePath)) !== canonicalFolder) throw new Error("Plugin package manifest must remain a regular file inside its package directory.");
     const packageValue: unknown = JSON.parse(await readFile(packagePath, "utf8"));
-    if (!packageValue || typeof packageValue !== "object" || !("microlink" in packageValue) || !packageValue.microlink || typeof packageValue.microlink !== "object") throw new Error("Plugin package manifest is invalid.");
-    const manifest = packageValue.microlink as Record<string, unknown>;
+    if (!packageValue || typeof packageValue !== "object" || Array.isArray(packageValue)) throw new Error("Plugin package manifest is invalid.");
+    const packageRecord = packageValue as Record<string, unknown>;
+    const manifest = ("vibestudio" in packageRecord ? packageRecord.vibestudio : "microlink" in packageRecord ? packageRecord.microlink : undefined) as Record<string, unknown> | undefined;
+    if (!manifest) throw new Error("Plugin package manifest is invalid.");
     if (input.name !== undefined) manifest.name = input.name.trim();
     if (input.description !== undefined) manifest.description = input.description.trim();
     const tempPath = `${packagePath}.${process.pid}.tmp`;
-    await writeFile(tempPath, `${JSON.stringify(packageValue, null, 2)}\n`, "utf8");
+    if ("microlink" in packageRecord) delete packageRecord.microlink;
+    packageRecord.vibestudio = manifest;
+    await writeFile(tempPath, `${JSON.stringify(packageRecord, null, 2)}\n`, "utf8");
     await rename(tempPath, packagePath);
     this.dirtyPluginIds.add(input.id);
     await this.refresh();
@@ -320,7 +333,7 @@ async function installPluginDependencies(directory: string): Promise<void> {
   const readLocks = () => Promise.all(lockFiles.map(async (name) => [name, await readFile(path.join(directory, name), "utf8").catch(() => "")] as const));
   const locks = await readLocks();
   const fingerprint = createHash("sha256").update(JSON.stringify({ dependencies, locks })).digest("hex");
-  const markerPath = path.join(directory, ".microlink-dependencies.json");
+  const markerPath = path.join(directory, ".vibestudio-dependencies.json");
   const installedFingerprint = await readFile(markerPath, "utf8").then((text) => (JSON.parse(text) as { fingerprint?: unknown }).fingerprint).catch(() => null);
   if (installedFingerprint === fingerprint) return;
 

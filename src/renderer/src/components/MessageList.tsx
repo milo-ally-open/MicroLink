@@ -211,7 +211,7 @@ function ImageAttachment({ attachment }: { attachment: NonNullable<ChatMessage["
     let retryTimer = 0;
     const loadPreview = async (attempt = 0) => {
       try {
-        const url = await window.microlink.generatedImagePreview(attachment.path);
+        const url = await window.vibestudio.generatedImagePreview(attachment.path);
         if (!active) return;
         if (url) {
           setPreviewUrl(url);
@@ -245,8 +245,8 @@ function ImageAttachment({ attachment }: { attachment: NonNullable<ChatMessage["
               aria-label={copied ? t("copiedImage") : copyFailed ? t("copyFailed") : t("copyImage")}
               onClick={async () => {
                 try {
-                  if (previewUrl.startsWith("microlink-image://")) {
-                    await window.microlink.copyGeneratedImage(attachment.path);
+                  if (previewUrl.startsWith("vibestudio-image://")) {
+                    await window.vibestudio.copyGeneratedImage(attachment.path);
                     setCopied(true);
                     setCopyFailed(false);
                     window.clearTimeout(resetTimer.current);

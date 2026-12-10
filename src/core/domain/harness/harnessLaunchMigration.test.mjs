@@ -53,7 +53,7 @@ test("migrates the former npm-based DSH default to automatic Desktop discovery",
     ...deepseek,
     command: "E:\\NodeJS\\node-v24.22.3-win-x64\\node.exe",
     args: ["E:\\NodeJS\\npm-global\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js", "--profile", "acp"],
-    cwd: "E:\\workspace\\MicroLink",
+    cwd: "E:\\workspace\\VibeStudio",
     env: { DSH_HOME: "D:\\dsh-home" },
     launchMode: "manual",
     verification: { ok: true, checkedAt: 456 }
@@ -73,7 +73,7 @@ test("migrates the former npm-based DSH default to automatic Desktop discovery",
   assert.deepEqual(result.migrations[0].previousConfiguration, previous);
 });
 
-test("migrates the former DSH default when MicroLink appended its generated ACP patch", () => {
+test("migrates the former DSH default when VibeStudio appended its generated ACP patch", () => {
   const [codex, deepseek] = defaultHarnessConfigurations();
   const previous = {
     ...deepseek,
@@ -81,7 +81,7 @@ test("migrates the former DSH default when MicroLink appended its generated ACP 
     args: [
       "E:\\NodeJS\\npm-global\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js",
       "--profile", "acp", "--patch",
-      "C:\\Users\\Administrator\\AppData\\Roaming\\MicroLink\\dsh-acp-deepseek.user.patch.yml"
+      "C:\\Users\\Administrator\\AppData\\Roaming\\VibeStudio\\dsh-acp-deepseek.user.patch.yml"
     ],
     launchMode: "manual"
   };

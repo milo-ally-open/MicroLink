@@ -79,7 +79,7 @@ export class AttachmentUploads implements AttachmentTransferPort {
     const workspace = new WorkspaceService(upload.workspaceFolders);
     await workspace.setPaths(upload.workspaceFolders);
     const originalName = path.basename(upload.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().slice(0, 120) || "attachment";
-    const attachmentDirectory = path.join(workspace.path, ".microlink", "attachments");
+    const attachmentDirectory = path.join(workspace.path, ".vibestudio", "attachments");
     await mkdir(attachmentDirectory, { recursive: true });
     const savedPath = path.join(attachmentDirectory, `${randomUUID()}-${originalName}`);
     await workspace.writeBinaryFile(savedPath, bytes);

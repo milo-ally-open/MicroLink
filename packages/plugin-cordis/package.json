@@ -1,0 +1,19 @@
+{
+  "name": "@vibestudio/plugin-cordis",
+  "version": "0.1.0",
+  "description": "Optional Cordis lifecycle adapter for Vibe Studio Node.js plugins.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "./index.mjs",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "files": ["index.mjs", "index.d.ts", "README.md"],
+  "peerDependencies": {
+    "@cordisjs/core": "^3.18.1"
+  }
+}

@@ -68,6 +68,7 @@ const api: DesktopApi = {
   getStatus: () => ipcRenderer.invoke(IPC.status),
   listAgentSkills: (workspaceId: string, agentIds: AgentId[]) => ipcRenderer.invoke(IPC.agentSkills, workspaceId, agentIds),
   setPluginEnabled: (pluginId: string, enabled: boolean) => invokeIpc(IPC.pluginEnabled, pluginId, enabled),
+  refreshPlugin: (pluginId: string) => invokeIpc(IPC.pluginRefresh, pluginId),
   removePlugin: (pluginId: string) => invokeIpc(IPC.pluginRemove, pluginId),
   openPluginDirectory: () => invokeIpc(IPC.pluginDirectoryOpen),
   invokePluginAction: (pluginId: string, actionId: string, input: unknown) => invokeIpc(IPC.pluginAction, pluginId, actionId, input),
@@ -180,7 +181,7 @@ const api: DesktopApi = {
 
 const coreMethods: (keyof CoreClient)[] = [
   "connectCore", "disconnectCore", "loadAppData", "updateAppData", "getStatus", "listAgentSkills",
-  "setPluginEnabled", "removePlugin",
+  "setPluginEnabled", "refreshPlugin", "removePlugin",
   "prompt", "deleteConversation", "cancel", "cancelAgent", "configureAgents", "configureHarnesses",
   "refreshHarnessInstallations", "testHarnessConfiguration", "listAgentModels", "getAgentCapabilities",
   "authenticateAgent", "authenticateHarness", "startDeepSeekLogin", "getDeepSeekLoginState", "cancelDeepSeekLogin",
@@ -208,4 +209,4 @@ const desktopMethods: (keyof DesktopCapabilities)[] = [
 const desktopCapabilities = Object.fromEntries(desktopMethods.map((method) => [method, api[method]])) as DesktopCapabilities;
 
 contextBridge.exposeInMainWorld("core", coreClient);
-contextBridge.exposeInMainWorld("microlink", desktopCapabilities);
+contextBridge.exposeInMainWorld("vibestudio", desktopCapabilities);

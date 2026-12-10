@@ -110,7 +110,7 @@ export function BrowserDownloads() {
           <header>
             <strong>{t("downloadsTitle")}</strong>
             {items.some((item) => item.state !== "progressing") &&
-              <button type="button" className="downloads-clear" onClick={() => void window.microlink.clearDownloads()}>{t("downloadsClear")}</button>}
+              <button type="button" className="downloads-clear" onClick={() => void window.vibestudio.clearDownloads()}>{t("downloadsClear")}</button>}
           </header>
           {fallbackFolder && <p className="downloads-hint">{t("downloadsFallbackHint", { folder: fallbackFolder })}</p>}
           {locationHint && <p className="downloads-hint">{t("downloadPathHint", { path: locationHint })}</p>}
@@ -128,10 +128,10 @@ export function BrowserDownloads() {
                   </div>
                   <div className="downloads-actions">
                     {item.state === "progressing" &&
-                      <button type="button" aria-label={t("downloadCancel")} title={t("downloadCancel")} onClick={() => void window.microlink.cancelDownload(item.id)}><X size={12} /></button>}
+                      <button type="button" aria-label={t("downloadCancel")} title={t("downloadCancel")} onClick={() => void window.vibestudio.cancelDownload(item.id)}><X size={12} /></button>}
                     {item.state === "completed" && <>
                       <button type="button" aria-label={t("downloadShowInFolder")} title={t("downloadShowInFolder")} onClick={() => {
-                        void window.microlink.showDownloadInFolder(item.id).then((path) => {
+                        void window.vibestudio.showDownloadInFolder(item.id).then((path) => {
                           if (!path) return;
                           void navigator.clipboard?.writeText(path).catch(() => undefined);
                           setLocationHint(path);

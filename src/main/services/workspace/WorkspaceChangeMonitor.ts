@@ -180,9 +180,9 @@ export class WorkspaceChangeMonitor {
         state.pending.set(key, { kind, absolutePath, root, folderIndex });
       }
       if (state.timer) return;
-      state.timer = setTimeout(() => void this.flushChanges(state).catch((error: unknown) => console.warn("[MicroLink] Workspace change processing failed.", error)), 100);
+      state.timer = setTimeout(() => void this.flushChanges(state).catch((error: unknown) => console.warn("[VibeStudio] Workspace change processing failed.", error)), 100);
     });
-    state.watcher.on("error", (error) => console.warn("[MicroLink] Workspace file watcher error.", error));
+    state.watcher.on("error", (error) => console.warn("[VibeStudio] Workspace file watcher error.", error));
     return state;
   }
 
@@ -208,7 +208,7 @@ export class WorkspaceChangeMonitor {
     } finally {
       state.flushing = false;
       if ((state.pending.size || state.overflowFolders.size) && !state.timer && !state.closed) {
-        state.timer = setTimeout(() => void this.flushChanges(state).catch((error: unknown) => console.warn("[MicroLink] Workspace change processing failed.", error)), 0);
+        state.timer = setTimeout(() => void this.flushChanges(state).catch((error: unknown) => console.warn("[VibeStudio] Workspace change processing failed.", error)), 0);
       }
     }
   }
@@ -274,7 +274,7 @@ export class WorkspaceChangeMonitor {
     try {
       state.listener(change);
     } catch (error) {
-      console.warn("[MicroLink] Workspace change listener failed.", error);
+      console.warn("[VibeStudio] Workspace change listener failed.", error);
     }
   }
 
@@ -292,6 +292,6 @@ export class WorkspaceChangeMonitor {
     state.timer = null;
     state.pending.clear();
     state.overflowFolders.clear();
-    await state.watcher.close().catch((error: unknown) => console.warn("[MicroLink] Unable to close workspace file watcher.", error));
+    await state.watcher.close().catch((error: unknown) => console.warn("[VibeStudio] Unable to close workspace file watcher.", error));
   }
 }

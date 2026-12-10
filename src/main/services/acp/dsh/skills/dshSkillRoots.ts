@@ -2,7 +2,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import type { AgentConfiguration } from "../../../../../shared/contracts/agent.ts";
 import type { HarnessConfiguration } from "../../../../../shared/contracts/harness.ts";
-import { discoverMicroLinkPluginSkillRoots } from "../../../plugins/pluginManifest.ts";
+import { discoverVibeStudioPluginSkillRoots } from "../../../plugins/pluginManifest.ts";
 import { resolveDshAccountHome } from "../authentication/dshAccountHome.ts";
 import { readDeepSeekFilesystemSkillConfig } from "./dshInventory.ts";
 import { uniqueHarnessSkillRoots, type HarnessSkillRoot } from "../../host/HarnessSkillRoot.ts";
@@ -21,16 +21,16 @@ export async function dshSkillRoots(input: {
   const home = input.harness
     ? resolveDshAccountHome(input.harness, input.userDataPath).path
     : resolveDshAccountHome(undefined, input.userDataPath).path;
-  const bundledMicroLinkSkills = typeof process.resourcesPath === "string"
-    ? path.join(process.resourcesPath, "microlink-skills")
+  const bundledVibeStudioSkills = typeof process.resourcesPath === "string"
+    ? path.join(process.resourcesPath, "vibe-studio-skills")
     : path.resolve(process.cwd(), "assets", "bundled-skills");
   const roots: HarnessSkillRoot[] = [
-    { path: bundledMicroLinkSkills, source: "provider", identity: "microlink-bundled", sourceName: "MicroLink" },
+    { path: bundledVibeStudioSkills, source: "provider", identity: "vibestudio-bundled", sourceName: "VibeStudio" },
     { path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }
   ];
-  const microLinkPluginRoots = await discoverMicroLinkPluginSkillRoots(input.userDataPath);
-  roots.push(...microLinkPluginRoots.map((plugin) => ({
-    path: plugin.path, source: "microlink-plugin" as const, identity: `microlink-plugin:${plugin.id}@${plugin.version}`,
+  const pluginSkillRoots = await discoverVibeStudioPluginSkillRoots(input.userDataPath);
+  roots.push(...pluginSkillRoots.map((plugin) => ({
+    path: plugin.path, source: "vibestudio-plugin" as const, identity: `vibestudio-plugin:${plugin.id}@${plugin.version}`,
     sourceName: plugin.name, sourceVersion: plugin.version
   })));
 
@@ -38,15 +38,15 @@ export async function dshSkillRoots(input: {
   const configuredSkills = await readDeepSeekFilesystemSkillConfig({
     dshHome: home, args: input.harness?.args ?? [], cwd: dshCwd, environment: input.harness?.env
   });
-  const microlinkRoots = (root: HarnessSkillRoot) => root.identity === "microlink-bundled" || root.source === "microlink-plugin";
-  if (!configuredSkills.enabled) return uniqueHarnessSkillRoots(roots.filter(microlinkRoots));
-  if (!configuredSkills.includeDefaultRoots) roots.splice(0, roots.length, ...roots.filter(microlinkRoots));
+  const vibestudioRoots = (root: HarnessSkillRoot) => root.identity === "vibestudio-bundled" || root.source === "vibestudio-plugin";
+  if (!configuredSkills.enabled) return uniqueHarnessSkillRoots(roots.filter(vibestudioRoots));
+  if (!configuredSkills.includeDefaultRoots) roots.splice(0, roots.length, ...roots.filter(vibestudioRoots));
   if (configuredSkills.includeDefaultRoots) {
     const agentsHome = envValue(input.harness, "DSH_AGENTS_HOME") || process.env.DSH_AGENTS_HOME?.trim() || path.join(homedir(), ".agents");
     roots.push({ path: path.join(agentsHome, "skills"), source: "user", identity: `agents:${path.resolve(agentsHome)}` });
     for (const folder of input.workspaceFolders) {
       if (!path.isAbsolute(folder)) continue;
-      for (const relative of [".microlink/skills", ".dsh/skills", ".agents/skills", ".microlink/dsh/skills"]) {
+      for (const relative of [".vibestudio/skills", ".dsh/skills", ".agents/skills", ".vibestudio/dsh/skills"]) {
         const rootPath = path.resolve(folder, relative);
         roots.push({ path: rootPath, source: "workspace", identity: `workspace:${rootPath}` });
       }

@@ -1,17 +1,17 @@
-# MicroLink Plugin Renderer template library
+# Vibe Studio Plugin Renderer template library
 
-This reference is the default UI contract for every user-level MicroLink plugin panel. Read it before authoring panel markup or styles. The `microlink_plugin_create` scaffold is the starter implementation of these same rules.
+This reference is the default UI contract for every user-level Vibe Studio plugin panel. Read it before authoring panel markup or styles. The `vibe-studio_plugin_create` scaffold is the starter implementation of these same rules.
 
 ## Product language
 
-- Match MicroLink's restrained workbench style: clear hierarchy, compact labels, readable body text, neutral surfaces, thin borders, rounded cards, and deliberate whitespace.
+- Match Vibe Studio's restrained workbench style: clear hierarchy, compact labels, readable body text, neutral surfaces, thin borders, rounded cards, and deliberate whitespace.
 - Build a feature-specific information hierarchy, but express it with these shared visual patterns. Avoid decorative hero art, oversized headings, gradients, heavy shadows, arbitrary accent colors, and dense dashboard grids unless the user explicitly asks for them.
 - Reuse the same layout, spacing, typography, component shape, and interaction states in both light and dark themes. Only semantic token values change automatically; do not create separate theme layouts or plugin-specific theme controls.
 - Use system UI fonts and native form controls where practical. Keep labels, actions, and status text concise. Every interactive element needs a visible focus state and an accessible name.
 
 ## Shared tokens
 
-Use these semantic tokens instead of hard-coded presentation values in components. The paired colors follow the MicroLink shell's light and dark neutral palette through CSS `light-dark()`; this is one design system with two color-scheme values, not two designs.
+Use these semantic tokens instead of hard-coded presentation values in components. The paired colors follow the Vibe Studio shell's light and dark neutral palette through CSS `light-dark()`; this is one design system with two color-scheme values, not two designs.
 
 ```css
 :root {

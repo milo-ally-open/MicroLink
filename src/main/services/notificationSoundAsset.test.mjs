@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const assetPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../renderer/src/assets/notification-chime.wav");
 
-test("bundled MicroLink notification chime is an original, non-silent PCM WAV asset", async () => {
+test("bundled VibeStudio notification chime is an original, non-silent PCM WAV asset", async () => {
   const wav = await readFile(assetPath);
   assert.equal(wav.toString("ascii", 0, 4), "RIFF");
   assert.equal(wav.toString("ascii", 8, 12), "WAVE");

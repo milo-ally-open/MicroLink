@@ -12,7 +12,7 @@ import { ACP_CLIENT_CAPABILITIES, ACP_PROTOCOL_LABEL, ACP_PROTOCOL_VERSION, read
  */
 export const HARNESS_PROBE_TIMEOUT_MS = 20_000;
 
-const CLIENT_INFO = { name: "microlink", title: "MicroLink", version: "0.2.0" };
+const CLIENT_INFO = { name: "vibestudio", title: "VibeStudio", version: "0.2.0" };
 const MAX_LISTED_OPTIONS = 20;
 
 export interface HarnessProbeInput {
@@ -182,7 +182,7 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
       if (message.method === "session/request_permission") respond(message.id, { outcome: { outcome: "cancelled" } });
       else if (message.method === "elicitation/create") respond(message.id, { action: "decline" });
       else if (message.method === "fs/read_text_file" || message.method === "fs/write_text_file") {
-        respondError(message.id, "MicroLink 的连通测试不会读写文件。");
+        respondError(message.id, "VibeStudio 的连通测试不会读写文件。");
       } else respondError(message.id, `连通测试不支持 ${message.method}。`);
       return;
     }
@@ -285,7 +285,7 @@ export async function probeHarnessConfiguration(input: HarnessProbeInput): Promi
     if (!supportsAcpProtocolVersion(initialized.protocolVersion)) {
       throw new ProbeFailure(
         "protocol-mismatch",
-        `该服务使用 ACP 版本 ${String(initialized.protocolVersion)}，MicroLink 目前只支持 ${ACP_PROTOCOL_LABEL}。`,
+        `该服务使用 ACP 版本 ${String(initialized.protocolVersion)}，VibeStudio 目前只支持 ${ACP_PROTOCOL_LABEL}。`,
         "升级或降级这个 ACP 服务，使它支持 ACP v1。"
       );
     }

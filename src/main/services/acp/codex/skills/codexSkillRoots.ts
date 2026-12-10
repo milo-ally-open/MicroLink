@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { AgentConfiguration } from "../../../../../shared/contracts/agent.ts";
 import type { HarnessConfiguration } from "../../../../../shared/contracts/harness.ts";
-import { discoverMicroLinkPluginSkillRoots } from "../../../plugins/pluginManifest.ts";
+import { discoverVibeStudioPluginSkillRoots } from "../../../plugins/pluginManifest.ts";
 import { resolveCodexHome } from "../authentication/codexAccountHome.ts";
 import { readEnabledCodexPluginSkillRoots } from "./codexInventory.ts";
 import { uniqueHarnessSkillRoots, type HarnessSkillRoot } from "../../host/HarnessSkillRoot.ts";
@@ -19,15 +19,15 @@ export async function codexSkillRoots(input: {
 }): Promise<HarnessSkillRoot[]> {
   const home = resolveCodexHome(input.harness, input.userDataPath).path;
   const bundled = typeof process.resourcesPath === "string"
-    ? path.join(process.resourcesPath, "microlink-skills")
+    ? path.join(process.resourcesPath, "vibe-studio-skills")
     : path.resolve(process.cwd(), "assets", "bundled-skills");
   const roots: HarnessSkillRoot[] = [
-    { path: bundled, source: "provider", identity: "microlink-bundled", sourceName: "MicroLink" },
+    { path: bundled, source: "provider", identity: "vibestudio-bundled", sourceName: "VibeStudio" },
     { path: path.join(home, "skills"), source: "user", identity: `user:${path.resolve(home)}` }
   ];
-  const microLinkPluginRoots = await discoverMicroLinkPluginSkillRoots(input.userDataPath);
-  roots.push(...microLinkPluginRoots.map((plugin) => ({
-    path: plugin.path, source: "microlink-plugin" as const, identity: `microlink-plugin:${plugin.id}@${plugin.version}`,
+  const pluginSkillRoots = await discoverVibeStudioPluginSkillRoots(input.userDataPath);
+  roots.push(...pluginSkillRoots.map((plugin) => ({
+    path: plugin.path, source: "vibestudio-plugin" as const, identity: `vibestudio-plugin:${plugin.id}@${plugin.version}`,
     sourceName: plugin.name, sourceVersion: plugin.version
   })));
   const pluginCapability = !input.agent.capabilities || input.agent.capabilities.mode !== "custom" || input.agent.capabilities.plugins.includes("installed");
@@ -39,7 +39,7 @@ export async function codexSkillRoots(input: {
   })));
   for (const folder of input.workspaceFolders) {
     if (!path.isAbsolute(folder)) continue;
-    for (const relative of [".microlink/skills", ".agents/skills", ".codex/skills", ".microlink/codex/skills"]) {
+    for (const relative of [".vibestudio/skills", ".agents/skills", ".codex/skills", ".vibestudio/codex/skills"]) {
       const rootPath = path.resolve(folder, relative);
       roots.push({ path: rootPath, source: "workspace", identity: `workspace:${rootPath}` });
     }

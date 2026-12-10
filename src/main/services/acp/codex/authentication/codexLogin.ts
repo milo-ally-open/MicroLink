@@ -1,6 +1,6 @@
 /**
  * The Codex CLI prints the device-code instructions on stdout, with ANSI
- * colors. MicroLink needs the authorization URL and the one-time code to open a
+ * colors. VibeStudio needs the authorization URL and the one-time code to open a
  * browser window and show the code next to it.
  */
 const ANSI_PATTERN = /\u001b\[[0-9;]*m/g;

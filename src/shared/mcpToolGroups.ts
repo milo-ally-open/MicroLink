@@ -1,29 +1,29 @@
-/** Canonical Agent-facing MicroLink MCP groups and their corresponding Skills. */
-export const MICROLINK_MCP_TOOL_GROUPS = [
-  { id: "microlink-plan", skillId: "microlink-plan", tools: [
+/** Canonical Agent-facing VibeStudio MCP groups and their corresponding Skills. */
+export const VIBESTUDIO_MCP_TOOL_GROUPS = [
+  { id: "vibe-studio-plan", skillId: "vibe-studio-plan", tools: [
     "list_agents", "send_message", "ask_user_question",
     "workspace_todo_create", "workspace_todo_list", "workspace_todo_get", "workspace_todo_update",
     "workspace_todo_reopen", "workspace_todo_delete"
   ] },
-  { id: "microlink-execute", skillId: "microlink-execute", tools: [
+  { id: "vibe-studio-execute", skillId: "vibe-studio-execute", tools: [
     "workspace_todo_claim_next", "workspace_todo_complete", "workspace_todo_release"
   ] },
-  { id: "microlink-remote", skillId: "microlink-remote", tools: [
+  { id: "vibe-studio-remote", skillId: "vibe-studio-remote", tools: [
     "workspace_remote_list_directory", "workspace_remote_read_file", "workspace_remote_write_file", "workspace_remote_exec"
   ] },
-  { id: "microlink-plugin", skillId: "microlink-plugin", tools: [
-    "microlink_plugin_list", "microlink_plugin_get", "microlink_plugin_create", "microlink_plugin_update", "microlink_plugin_set_enabled", "microlink_plugin_remove"
+  { id: "vibe-studio-plugin", skillId: "vibe-studio-plugin", tools: [
+    "vibestudio_plugin_list", "vibestudio_plugin_get", "vibestudio_plugin_create", "vibestudio_plugin_update", "vibestudio_plugin_set_enabled", "vibestudio_plugin_remove", "vibestudio_plugin_refresh"
   ] }
 ] as const;
 
-export const MICROLINK_MCP_TOOLS = MICROLINK_MCP_TOOL_GROUPS.flatMap((group) => group.tools);
-export type MicrolinkMcpToolId = (typeof MICROLINK_MCP_TOOLS)[number];
-export type WorkspaceMcpGroupId = (typeof MICROLINK_MCP_TOOL_GROUPS)[number]["id"];
+export const VIBESTUDIO_MCP_TOOLS = VIBESTUDIO_MCP_TOOL_GROUPS.flatMap((group) => group.tools);
+export type VibeStudioMcpToolId = (typeof VIBESTUDIO_MCP_TOOLS)[number];
+export type WorkspaceMcpGroupId = (typeof VIBESTUDIO_MCP_TOOL_GROUPS)[number]["id"];
 
 /** Kept as a compatibility export while older call sites migrate to the group registry. */
-export const WORKSPACE_MCP_TOOLS = MICROLINK_MCP_TOOLS;
-export type WorkspaceMcpToolId = MicrolinkMcpToolId;
-export const DEFAULT_WORKSPACE_MCP_TOOLS = MICROLINK_MCP_TOOLS;
+export const WORKSPACE_MCP_TOOLS = VIBESTUDIO_MCP_TOOLS;
+export type WorkspaceMcpToolId = VibeStudioMcpToolId;
+export const DEFAULT_WORKSPACE_MCP_TOOLS = VIBESTUDIO_MCP_TOOLS;
 
 /** Skills add workflow guidance; tool visibility remains complete for every Agent. */
 export function workspaceMcpToolsForSkillGroups(
@@ -34,8 +34,8 @@ export function workspaceMcpToolsForSkillGroups(
   return communicationEnabled ? [...new Set(baseTools)] : [];
 }
 
-export const WORKSPACE_MCP_TOOL_GROUPS = MICROLINK_MCP_TOOL_GROUPS.map((group) => ({
+export const WORKSPACE_MCP_TOOL_GROUPS = VIBESTUDIO_MCP_TOOL_GROUPS.map((group) => ({
   id: group.id,
-  name: group.id.replace(/^microlink-/, "MicroLink ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+  name: group.id.replace(/^vibe-studio-/, "Vibe Studio ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
   toolIds: group.tools
 }));

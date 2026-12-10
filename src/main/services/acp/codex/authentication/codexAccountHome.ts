@@ -13,9 +13,9 @@ export function resolveCodexHome(harness: HarnessConfiguration | undefined, user
   const standardHome = path.join(homedir(), ".codex");
   const legacyHome = path.join(userDataPath, "codex-home");
   if (existsSync(path.join(standardHome, "auth.json"))) return { path: standardHome, source: "user-profile" };
-  if (existsSync(path.join(legacyHome, "auth.json"))) return { path: legacyHome, source: "microlink-legacy" };
+  if (existsSync(path.join(legacyHome, "auth.json"))) return { path: legacyHome, source: "vibestudio-legacy" };
   if (isDirectory(standardHome)) return { path: standardHome, source: "user-profile" };
-  if (isDirectory(legacyHome)) return { path: legacyHome, source: "microlink-legacy" };
+  if (isDirectory(legacyHome)) return { path: legacyHome, source: "vibestudio-legacy" };
   return { path: standardHome, source: "user-profile" };
 }
 

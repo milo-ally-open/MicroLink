@@ -7,10 +7,10 @@ import { resolveCodexHome } from "../../codex/authentication/codexAccountHome.ts
 import { resolveDshAccountHome } from "../../dsh/authentication/dshAccountHome.ts";
 
 test("Harness account homes reuse explicit, inherited, and existing signed-in profiles without copying credentials", async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), "microlink-harness-home-"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "vibestudio-harness-home-"));
   const originalEnvironment = Object.fromEntries(["HOME", "USERPROFILE", "CODEX_HOME", "DSH_HOME"].map((key) => [key, process.env[key]]));
   const profile = path.join(root, "profile");
-  const userData = path.join(root, "microlink-data");
+  const userData = path.join(root, "vibestudio-data");
   const legacy = path.join(userData, "codex-home");
   const explicit = path.join(root, "explicit-codex");
   const inherited = path.join(root, "inherited-dsh");
@@ -48,14 +48,14 @@ test("Harness account homes reuse explicit, inherited, and existing signed-in pr
       path: inherited, source: "environment"
     });
 
-    // With no standard profile, the recognized MicroLink legacy profile remains usable.
+    // With no standard profile, the recognized VibeStudio legacy profile remains usable.
     const emptyProfile = path.join(root, "empty-profile");
     await mkdir(emptyProfile, { recursive: true });
     process.env.HOME = emptyProfile;
     process.env.USERPROFILE = emptyProfile;
     delete process.env.DSH_HOME;
     assert.deepEqual(resolveCodexHome(undefined, userData), {
-      path: legacy, source: "microlink-legacy"
+      path: legacy, source: "vibestudio-legacy"
     });
   } finally {
     for (const [key, value] of Object.entries(originalEnvironment)) {

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePluginManifest } from "./pluginManifest.ts";
 
-const packageFields = { name: "@microlink/tg-learning", version: "0.2.0", main: "index.mjs" };
+const packageFields = { name: "@vibestudio/tg-learning", version: "0.2.0", main: "index.mjs" };
 const manifest = {
   apiVersion: 1,
   packageContractVersion: 1,

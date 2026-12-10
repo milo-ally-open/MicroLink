@@ -48,7 +48,7 @@ export interface AgentPromptMessages {
   };
 }
 
-const legacyChineseDefaultPrompt = `你在“MicroLink”共享聊天中的身份是 {{agent_name}}，角色是 {{agent_role}}。职责说明：{{agent_description}}
+const legacyChineseDefaultPrompt = `你在“VibeStudio”共享聊天中的身份是 {{agent_name}}，角色是 {{agent_role}}。职责说明：{{agent_description}}
 
 当前用户的称呼是“{{user_name}}”。请用这个称呼识别并称呼用户。
 
@@ -63,7 +63,7 @@ const promptMessages: Record<AppLanguage, AgentPromptMessages> = {
     responseLanguage: "English",
     responseLanguageInstruction: "Respond in English unless the user explicitly asks for another language.",
     defaultUserName: "Local user",
-    defaultAgentPrompt: `You are {{agent_name}} in MicroLink's shared chat. Your role is {{agent_role}}. Description: {{agent_description}}.
+    defaultAgentPrompt: `You are {{agent_name}} in VibeStudio's shared chat. Your role is {{agent_role}}. Description: {{agent_description}}.
 
 The user's preferred name is "{{user_name}}". Address them by this name when natural. Respond in {{response_language}} unless the user explicitly asks for another language.
 
@@ -71,7 +71,7 @@ Use the shared chat context to answer the user's current request. The current wo
 
 Workspace folders and ACP-declared access scope:
 {{workspace_folders}}
-Use absolute paths for these folders. MicroLink's local filesystem tools only allow access within the declared local workspace scope; other local access is determined by the Harness policy. For remote roots listed here, use the MicroLink remote workspace tools with the exact connection ID and path.`,
+Use absolute paths for these folders. VibeStudio's local filesystem tools only allow access within the declared local workspace scope; other local access is determined by the Harness policy. For remote roots listed here, use the VibeStudio remote workspace tools with the exact connection ID and path.`,
     sharedContext: {
       userName: "Current user name: \"{name}\". Recognize this as the user's preferred name.",
       attachmentPath: "Attachment path ({name}): {path}",
@@ -82,14 +82,14 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
     workspaceScope: {
       cwd: "Primary working directory: {path}",
       additional: "Additional directories declared to the Harness through ACP:",
-      undeclared: "These directories were not declared through ACP. Access depends on the Harness policy and is not granted by MicroLink:",
-      noLocalFolders: "No local folders are linked to this workspace. The Harness startup directory is only an ACP bootstrap directory; use the linked remote roots and MicroLink remote workspace tools for project files.",
-      remoteFolders: "Remote folders linked to this workspace (available through MicroLink's remote workspace tools):",
+      undeclared: "These directories were not declared through ACP. Access depends on the Harness policy and is not granted by VibeStudio:",
+      noLocalFolders: "No local folders are linked to this workspace. The Harness startup directory is only an ACP bootstrap directory; use the linked remote roots and VibeStudio remote workspace tools for project files.",
+      remoteFolders: "Remote folders linked to this workspace (available through VibeStudio's remote workspace tools):",
       remoteFolder: "- Connection ID: {connection_id}; absolute remote path: {path}",
       remoteInstruction: "Pass the listed connection ID and absolute path exactly to workspace_remote_* tools. These are remote POSIX paths, not local filesystem paths. Do not reuse local folders or paths from another workspace."
     },
     workspaceRoster: {
-      header: "[MicroLink workspace members]",
+      header: "[VibeStudio workspace members]",
       workspace: "Workspace: {name}",
       member: "- {name} (Agent ID: {id}){current}",
       currentAgent: " (current Agent)",
@@ -97,13 +97,13 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
       task: "[Current task]"
     },
     relay: {
-      received: "You received a collaboration message from {name} in this MicroLink chat (message ID: {id}).",
+      received: "You received a collaboration message from {name} in this VibeStudio chat (message ID: {id}).",
       process: "Please handle or answer it directly. Your reply will appear in the shared chat. You may use send_message to ask another workspace member for help.",
       message: "[Collaboration message]"
     },
     tools: {
       listAgents: "List other configured Agents assigned to this workspace and their live connection status. Each prompt already includes the workspace roster and Agent IDs; do not call this only to discover names. Use it when live status is needed or when the user explicitly asks. Offline Agents can be started on demand with send_message.",
-      sendMessage: "Send a collaboration message to another configured Agent in this MicroLink group chat. The message automatically appears as a chat bubble showing its sender and recipient, and the user can see it. After success, do not send a separate user-facing confirmation or repeat the message unless the user explicitly asks. Offline recipients are started on demand; messages queue while they are busy.",
+      sendMessage: "Send a collaboration message to another configured Agent in this VibeStudio group chat. The message automatically appears as a chat bubble showing its sender and recipient, and the user can see it. After success, do not send a separate user-facing confirmation or repeat the message unless the user explicitly asks. Offline recipients are started on demand; messages queue while they are busy.",
       askUserQuestion: "Ask the current user a question and wait for their answer. Use this when a user choice or missing information is needed. The tool remains pending until the user responds, so do not guess. Provide options when useful; set allow_custom to true to accept a typed answer.",
       questionSkipped: "The user skipped the question.",
       todoCreate: "Create a task shared by all chats in the current workspace.",
@@ -136,7 +136,7 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
     responseLanguage: "简体中文",
     responseLanguageInstruction: "除非用户明确要求使用其他语言，否则请使用简体中文回复。",
     defaultUserName: "本机用户",
-    defaultAgentPrompt: `你是 MicroLink 共享聊天中的 {{agent_name}}，角色是 {{agent_role}}。职责说明：{{agent_description}}。
+    defaultAgentPrompt: `你是 VibeStudio 共享聊天中的 {{agent_name}}，角色是 {{agent_role}}。职责说明：{{agent_description}}。
 
 用户希望被称为“{{user_name}}”。自然交流时使用这个称呼。除非用户明确要求使用其他语言，否则请用{{response_language}}回复。
 
@@ -144,7 +144,7 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
 
 工作区文件夹及通过 ACP 声明的访问范围：
 {{workspace_folders}}
-请使用这些文件夹的绝对路径。MicroLink 本地文件工具只允许访问已声明的本地工作区范围；其他本地访问权限由 Harness 策略决定。对于这里列出的远程目录，请使用 MicroLink 远程工作区工具，并原样传入连接 ID 和路径。`,
+请使用这些文件夹的绝对路径。VibeStudio 本地文件工具只允许访问已声明的本地工作区范围；其他本地访问权限由 Harness 策略决定。对于这里列出的远程目录，请使用 VibeStudio 远程工作区工具，并原样传入连接 ID 和路径。`,
     sharedContext: {
       userName: '当前用户名称：“{name}”。请将其作为用户希望使用的称呼。',
       attachmentPath: "附件路径（{name}）：{path}",
@@ -155,14 +155,14 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
     workspaceScope: {
       cwd: "主工作目录：{path}",
       additional: "已通过 ACP 声明给 Harness 的附加目录：",
-      undeclared: "以下目录没有通过 ACP 声明；能否访问由 Harness 策略决定，MicroLink 不视为已授权：",
-      noLocalFolders: "此工作区未关联本地文件夹。Harness 启动目录仅用于启动 ACP 会话；项目文件请使用下方关联的远程目录和 MicroLink 远程工作区工具。",
-      remoteFolders: "当前工作区关联的远程文件夹（通过 MicroLink 远程工作区工具访问）：",
+      undeclared: "以下目录没有通过 ACP 声明；能否访问由 Harness 策略决定，VibeStudio 不视为已授权：",
+      noLocalFolders: "此工作区未关联本地文件夹。Harness 启动目录仅用于启动 ACP 会话；项目文件请使用下方关联的远程目录和 VibeStudio 远程工作区工具。",
+      remoteFolders: "当前工作区关联的远程文件夹（通过 VibeStudio 远程工作区工具访问）：",
       remoteFolder: "- 连接 ID：{connection_id}；远程绝对路径：{path}",
       remoteInstruction: "调用 workspace_remote_* 工具时，必须原样使用这里列出的连接 ID 和绝对路径。这些是远程 POSIX 路径，不是本地文件路径。不要复用本地文件夹或其他工作区中的路径。"
     },
     workspaceRoster: {
-      header: "【MicroLink 当前工作区成员信息】",
+      header: "【VibeStudio 当前工作区成员信息】",
       workspace: "工作区：{name}",
       member: "- {name}（Agent ID：{id}）{current}",
       currentAgent: "（当前 Agent）",
@@ -170,13 +170,13 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
       task: "【本轮任务】"
     },
     relay: {
-      received: "你收到一条来自 MicroLink 会话中 {name} 的协作消息（消息 ID：{id}）。",
+      received: "你收到一条来自 VibeStudio 会话中 {name} 的协作消息（消息 ID：{id}）。",
       process: "请直接处理或回答。你的回复会显示在共享聊天记录中。如需其他工作区成员协助，可以使用 send_message。",
       message: "【协作消息】"
     },
     tools: {
       listAgents: "列出当前工作区中其他已配置 Agent 及其实时连接状态。每轮提示词已提供成员名单和 Agent ID；不要仅为查询成员名单而调用本工具。只有需要实时连接状态或用户明确要求名单时才调用。离线 Agent 可以通过 send_message 按需启动。",
-      sendMessage: "向当前 MicroLink 群聊中的另一位已配置 Agent 发送协作消息。消息会自动显示为带发送者和接收者的群聊气泡，用户也能看到。发送成功后，不要再向用户单独确认“已发送”或复述消息，除非用户明确要求。对方离线时会按需启动，忙碌时消息会排队。",
+      sendMessage: "向当前 VibeStudio 群聊中的另一位已配置 Agent 发送协作消息。消息会自动显示为带发送者和接收者的群聊气泡，用户也能看到。发送成功后，不要再向用户单独确认“已发送”或复述消息，除非用户明确要求。对方离线时会按需启动，忙碌时消息会排队。",
       askUserQuestion: "向当前用户提问并等待回答。需要用户做选择或补充信息时使用；工具会一直等待，直到用户回复，因此不要自行猜测。适合时提供选项；allow_custom 为 true 时用户也可以自行输入。",
       questionSkipped: "用户跳过了这个问题。",
       todoCreate: "创建一项对当前工作区内所有会话共享的待办事项。",
@@ -209,7 +209,7 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
     responseLanguage: "日本語",
     responseLanguageInstruction: "ユーザーが別の言語を明示しない限り、日本語で回答してください。",
     defaultUserName: "ローカルユーザー",
-    defaultAgentPrompt: `あなたは MicroLink の共有チャットに参加する {{agent_name}} です。役割: {{agent_role}}。説明: {{agent_description}}。
+    defaultAgentPrompt: `あなたは VibeStudio の共有チャットに参加する {{agent_name}} です。役割: {{agent_role}}。説明: {{agent_description}}。
 
 ユーザーの希望する呼び名は「{{user_name}}」です。自然な場面でこの名前を使ってください。ユーザーが別の言語を明示しない限り、{{response_language}}で回答してください。
 
@@ -217,7 +217,7 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
 
 ワークスペースのフォルダーと ACP で宣言されたアクセス範囲:
 {{workspace_folders}}
-これらのフォルダーには絶対パスを使ってください。MicroLink のローカルファイルツールは宣言されたローカル範囲内のみアクセスできます。それ以外のローカルアクセスは Harness のポリシーに従います。ここに記載されたリモートルートには、正確な接続 ID とパスを指定して MicroLink のリモートワークスペースツールを使ってください。`,
+これらのフォルダーには絶対パスを使ってください。VibeStudio のローカルファイルツールは宣言されたローカル範囲内のみアクセスできます。それ以外のローカルアクセスは Harness のポリシーに従います。ここに記載されたリモートルートには、正確な接続 ID とパスを指定して VibeStudio のリモートワークスペースツールを使ってください。`,
     sharedContext: {
       userName: '現在のユーザー名: 「{name}」。ユーザーの希望する呼び名として認識してください。',
       attachmentPath: "添付ファイルのパス（{name}）: {path}",
@@ -228,14 +228,14 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
     workspaceScope: {
       cwd: "メイン作業ディレクトリ: {path}",
       additional: "ACP を通じて Harness に宣言された追加ディレクトリ:",
-      undeclared: "次のディレクトリは ACP で宣言されていません。アクセス可否は Harness のポリシーに従い、MicroLink は許可済みと見なしません:",
-      noLocalFolders: "このワークスペースにはローカルフォルダーがリンクされていません。Harness の起動ディレクトリは ACP セッション起動用です。プロジェクトファイルには以下のリモートルートと MicroLink のリモートワークスペースツールを使用してください。",
-      remoteFolders: "このワークスペースにリンクされたリモートフォルダー（MicroLink のリモートワークスペースツールから利用可能）:",
+      undeclared: "次のディレクトリは ACP で宣言されていません。アクセス可否は Harness のポリシーに従い、VibeStudio は許可済みと見なしません:",
+      noLocalFolders: "このワークスペースにはローカルフォルダーがリンクされていません。Harness の起動ディレクトリは ACP セッション起動用です。プロジェクトファイルには以下のリモートルートと VibeStudio のリモートワークスペースツールを使用してください。",
+      remoteFolders: "このワークスペースにリンクされたリモートフォルダー（VibeStudio のリモートワークスペースツールから利用可能）:",
       remoteFolder: "- 接続 ID: {connection_id}; リモート絶対パス: {path}",
       remoteInstruction: "workspace_remote_* ツールには、ここに記載された接続 ID と絶対パスをそのまま渡してください。これはリモートの POSIX パスであり、ローカルパスではありません。他のワークスペースのパスを再利用しないでください。"
     },
     workspaceRoster: {
-      header: "【MicroLink 現在のワークスペースメンバー】",
+      header: "【VibeStudio 現在のワークスペースメンバー】",
       workspace: "ワークスペース: {name}",
       member: "- {name}（Agent ID: {id}）{current}",
       currentAgent: "（現在の Agent）",
@@ -243,13 +243,13 @@ Use absolute paths for these folders. MicroLink's local filesystem tools only al
       task: "【現在のタスク】"
     },
     relay: {
-      received: "MicroLink チャットで {name} から協力メッセージ（ID: {id}）を受け取りました。",
+      received: "VibeStudio チャットで {name} から協力メッセージ（ID: {id}）を受け取りました。",
       process: "直接対応または回答してください。返信は共有チャットに表示されます。他のワークスペースメンバーの協力が必要な場合は send_message を使えます。",
       message: "【協力メッセージ】"
     },
     tools: {
       listAgents: "現在のワークスペースに所属する他の設定済み Agent とリアルタイム接続状態を一覧表示します。各ターンのプロンプトにメンバー一覧と Agent ID が含まれるため、名前を知るだけの目的で呼び出さないでください。リアルタイム状態が必要な場合またはユーザーが明示的に要求した場合に使ってください。オフラインの Agent は send_message で必要に応じて起動できます。",
-      sendMessage: "この MicroLink グループチャット内の別の設定済み Agent に協力メッセージを送ります。送信内容は送信者と宛先を示すチャットバブルとして自動表示され、ユーザーも確認できます。成功後、ユーザーが明示的に求めない限り、別途「送信しました」と報告したり内容を繰り返したりしないでください。オフラインの宛先は必要に応じて起動し、処理中はメッセージをキューに入れます。",
+      sendMessage: "この VibeStudio グループチャット内の別の設定済み Agent に協力メッセージを送ります。送信内容は送信者と宛先を示すチャットバブルとして自動表示され、ユーザーも確認できます。成功後、ユーザーが明示的に求めない限り、別途「送信しました」と報告したり内容を繰り返したりしないでください。オフラインの宛先は必要に応じて起動し、処理中はメッセージをキューに入れます。",
       askUserQuestion: "現在のユーザーに質問して回答を待ちます。選択や不足情報が必要な場合に使ってください。ユーザーが回答するまでツールは保留されるため、推測しないでください。必要なら選択肢を提示し、allow_custom が true の場合は自由入力を受け付けます。",
       questionSkipped: "ユーザーは質問をスキップしました。",
       todoCreate: "現在のワークスペース内の全チャットで共有されるタスクを作成します。",

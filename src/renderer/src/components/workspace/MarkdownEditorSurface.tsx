@@ -154,11 +154,11 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
     };
     imagePreviewCacheRef.current.clear();
     const proxyImageUrl = (source: string): Promise<string> | string => {
-      if (/^(?:https?:|data:image\/|blob:|microlink-image:)/i.test(source)) return source;
+      if (/^(?:https?:|data:image\/|blob:|vibestudio-image:)/i.test(source)) return source;
       const isFileUrl = /^file:\/\//i.test(source);
       const isAbsolutePath = /^[a-zA-Z]:[\\/]/.test(source) || source.startsWith("\\\\");
       if (isFileUrl || isAbsolutePath) {
-        return window.microlink.previewWorkspaceImage(isFileUrl ? fileUrlToPath(source) : source).then((url) => {
+        return window.vibestudio.previewWorkspaceImage(isFileUrl ? fileUrlToPath(source) : source).then((url) => {
           if (url) return url;
           onErrorRef.current(t("workbenchMarkdownImageUnavailable"));
           return "";
@@ -259,7 +259,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
     };
     const proxyImageElement = (image: HTMLImageElement) => {
       const source = image.getAttribute("src")?.trim() ?? "";
-      if (!source || /^(?:https?:|data:image\/|blob:|microlink-image:)/i.test(source)) return;
+      if (!source || /^(?:https?:|data:image\/|blob:|vibestudio-image:)/i.test(source)) return;
       if (image.dataset.workspaceImageSource === source && image.dataset.workspaceImageResolved === "pending") return;
       image.dataset.workspaceImageSource = source;
       image.dataset.workspaceImageResolved = "pending";
@@ -373,7 +373,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
       if (!disposed) refreshImagePrompt();
     };
     const recoverEditor = async (firstError: unknown) => {
-      console.warn("[MicroLink] Markdown editor startup failed; retrying with optional UI features disabled.", firstError);
+      console.warn("[VibeStudio] Markdown editor startup failed; retrying with optional UI features disabled.", firstError);
       try {
         const failedEditor = editor;
         await failedEditor?.destroy().catch(() => undefined);
@@ -394,7 +394,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
         host.replaceChildren();
         if (!disposed) {
           const detail = recoveryError instanceof Error ? recoveryError.message : String(recoveryError);
-          console.error("[MicroLink] Markdown editor recovery failed.", recoveryError);
+          console.error("[VibeStudio] Markdown editor recovery failed.", recoveryError);
           onErrorRef.current(`${t("workbenchMarkdownEditorInitFailed")} (${detail})`);
           setFailed(true);
         }
@@ -430,7 +430,7 @@ export function MarkdownEditorSurface({ fileName, workspaceId, folderIndex, rela
       releaseHostSlot();
       if (disposed) return;
       const detail = error instanceof Error ? error.message : String(error);
-      console.error("[MicroLink] Markdown editor setup failed.", error);
+      console.error("[VibeStudio] Markdown editor setup failed.", error);
       onErrorRef.current(`${t("workbenchMarkdownEditorInitFailed")} (${detail})`);
       setFailed(true);
     });

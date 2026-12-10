@@ -42,7 +42,7 @@ export class McpToolApplicationError extends Error {
   constructor(code: string, message: string) { super(message); this.code = code; this.name = "McpToolApplicationError"; }
 }
 
-/** Core use cases for MicroLink MCP tools. Transport adapters authenticate and parse; policy and execution stay here. */
+/** Core use cases for VibeStudio MCP tools. Transport adapters authenticate and parse; policy and execution stay here. */
 export class McpToolApplicationService {
   private readonly dependencies: McpToolApplicationDependencies;
 
@@ -122,12 +122,13 @@ export class McpToolApplicationService {
         });
         return { text: answer ?? prompts.questionSkipped };
       }
-      case "microlink_plugin_list":
-      case "microlink_plugin_get":
-      case "microlink_plugin_create":
-      case "microlink_plugin_update":
-      case "microlink_plugin_set_enabled":
-      case "microlink_plugin_remove":
+      case "vibestudio_plugin_list":
+      case "vibestudio_plugin_get":
+      case "vibestudio_plugin_create":
+      case "vibestudio_plugin_update":
+      case "vibestudio_plugin_set_enabled":
+      case "vibestudio_plugin_remove":
+      case "vibestudio_plugin_refresh":
         throw new McpToolApplicationError("INVALID_MCP_ROUTE", "Plugin catalog tools must be handled by the plugin management group.");
     }
   }

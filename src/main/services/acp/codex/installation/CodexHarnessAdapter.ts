@@ -45,7 +45,7 @@ export class CodexHarnessAdapter implements HarnessAdapter {
       this.bridgeEntryPath = await this.bridge.getInstalledEntry();
       if (!this.bridgeEntryPath) return {
         ...base, state: "bridgeMissing", source: "path", executablePath, ...(version ? { version } : {}),
-        detail: "The packaged Codex ACP runtime is missing or incomplete. Reinstall MicroLink from its installer."
+        detail: "The packaged Codex ACP runtime is missing or incomplete. Reinstall VibeStudio from its installer."
       };
       const compatible = isSupportedVersion(version);
       return {

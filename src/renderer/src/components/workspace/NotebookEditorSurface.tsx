@@ -160,10 +160,10 @@ export function NotebookEditorSurface({ fileName, content, revision, zoomPercent
 
   const metadata = objectValue(notebook.root.metadata);
   const kernelSpec = objectValue(metadata.kernelspec);
-  const microlinkMetadata = objectValue(metadata.microlink);
-  const selectedKernel = useMemo(() => kernels.find((kernel) => kernel.id === microlinkMetadata.kernelId)
-    ?? kernels.find((kernel) => kernel.name === kernelSpec.name && (kernel.source !== "wsl" || kernel.distribution === microlinkMetadata.kernelDistribution)),
-  [kernels, microlinkMetadata.kernelId, microlinkMetadata.kernelDistribution, kernelSpec.name]);
+  const vibestudioMetadata = objectValue(metadata.vibestudio);
+  const selectedKernel = useMemo(() => kernels.find((kernel) => kernel.id === vibestudioMetadata.kernelId)
+    ?? kernels.find((kernel) => kernel.name === kernelSpec.name && (kernel.source !== "wsl" || kernel.distribution === vibestudioMetadata.kernelDistribution)),
+  [kernels, vibestudioMetadata.kernelId, vibestudioMetadata.kernelDistribution, kernelSpec.name]);
   const editorZoom = { zoom: zoomPercent / 100 } as CSSProperties;
 
   const commit = useCallback((root: JsonObject, cells: EditableCell[]) => {
@@ -209,14 +209,14 @@ export function NotebookEditorSurface({ fileName, content, revision, zoomPercent
   function selectKernel(kernel: WorkspaceNotebookKernel) {
     const nextMetadata: JsonObject = { ...metadata, kernelspec: { display_name: kernel.displayName, language: kernel.language, name: kernel.name } };
     if (kernel.source === "wsl") {
-      nextMetadata.microlink = { ...microlinkMetadata, kernelId: kernel.id, kernelSource: "wsl", kernelDistribution: kernel.distribution };
+      nextMetadata.vibestudio = { ...vibestudioMetadata, kernelId: kernel.id, kernelSource: "wsl", kernelDistribution: kernel.distribution };
     } else {
-      const custom = { ...microlinkMetadata };
+      const custom = { ...vibestudioMetadata };
       delete custom.kernelId;
       delete custom.kernelSource;
       delete custom.kernelDistribution;
-      if (Object.keys(custom).length) nextMetadata.microlink = custom;
-      else delete nextMetadata.microlink;
+      if (Object.keys(custom).length) nextMetadata.vibestudio = custom;
+      else delete nextMetadata.vibestudio;
     }
     commit({ ...notebook.root, metadata: nextMetadata }, notebook.cells);
   }

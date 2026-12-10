@@ -51,6 +51,7 @@ import { resolvePluginRelativePath } from "./services/plugins/pluginManifest";
 import { PluginRuntimeService } from "./services/plugins/PluginRuntimeService";
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
+app.setName("Vibe Studio");
 let mainWindow: BrowserWindow | null = null;
 let manager: AcpManager | null = null;
 let core: CoreService | null = null;
@@ -74,8 +75,8 @@ const MAX_IMAGE_THUMBNAIL_CACHE_BYTES = 64 * 1024 * 1024;
 const MAX_IMAGE_THUMBNAIL_CACHE_ENTRIES = 64;
 let packagedUserDataReady: Promise<void> = Promise.resolve();
 // Isolated package smoke tests use a disposable user-data directory and must
-// coexist with the user's already-running installed MicroLink instance.
-const hasSingleInstanceLock = process.env.MICROLINK_PACKAGE_SMOKE_TEST === "1"
+// coexist with the user's already-running installed Vibe Studio instance.
+const hasSingleInstanceLock = process.env.VIBESTUDIO_PACKAGE_SMOKE_TEST === "1"
   ? true
   : app.requestSingleInstanceLock();
 let showWindowAfterStartup = false;
@@ -106,7 +107,7 @@ async function collectUserDataManifest(root: string): Promise<Map<string, string
 }
 
 async function preparePortableUserData(target: string, legacyPaths: string[]): Promise<void> {
-  const migrationMarker = path.join(target, ".microlink-portable-data.json");
+  const migrationMarker = path.join(target, ".vibestudio-portable-data.json");
   const legacyPath = legacyPaths.find((candidate) => existsSync(candidate));
   await mkdir(target, { recursive: true });
 
@@ -114,9 +115,9 @@ async function preparePortableUserData(target: string, legacyPaths: string[]): P
     if (legacyPath) {
       try {
         await rm(legacyPath, { recursive: true, force: false });
-        console.info(`Removed the already-migrated MicroLink data copy from ${legacyPath}.`);
+        console.info(`Removed the already-migrated Vibe Studio data copy from ${legacyPath}.`);
       } catch (error) {
-        console.warn(`MicroLink is using ${target}, but the old data copy remains at ${legacyPath}.`, error);
+        console.warn(`Vibe Studio is using ${target}, but the old data copy remains at ${legacyPath}.`, error);
       }
     }
     return;
@@ -138,9 +139,9 @@ async function preparePortableUserData(target: string, legacyPaths: string[]): P
   if (legacyPath) {
     try {
       await rm(legacyPath, { recursive: true, force: false });
-      console.info(`Migrated MicroLink data from ${legacyPath} to ${target}; verified the copy and removed the old data directory.`);
+      console.info(`Migrated Vibe Studio data from ${legacyPath} to ${target}; verified the copy and removed the old data directory.`);
     } catch (error) {
-      console.warn(`MicroLink data is active at ${target}, but the old data copy could not be removed from ${legacyPath}.`, error);
+      console.warn(`Vibe Studio data is active at ${target}, but the old data copy could not be removed from ${legacyPath}.`, error);
     }
   }
 }
@@ -164,10 +165,13 @@ function cacheImageThumbnail(key: string, data: Buffer): void {
 }
 
 protocol.registerSchemesAsPrivileged([{
-  scheme: "microlink-image",
+  scheme: "vibestudio-image",
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }, {
-  scheme: "microlink-file",
+  scheme: "vibestudio-file",
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+}, {
+  scheme: "vibestudio-plugin",
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
 }, {
   scheme: "microlink-plugin",
@@ -175,19 +179,19 @@ protocol.registerSchemesAsPrivileged([{
 }]);
 
 if (!app.isPackaged) {
-  const defaultDevelopmentUserData = path.join(app.getAppPath(), ".dev-microlink-data");
-  const developmentUserData = process.env.MICROLINK_DEV_USER_DATA?.trim() || defaultDevelopmentUserData;
-  const legacyDevelopmentData = path.join(app.getAppPath(), ".dev-user-data");
+  const defaultDevelopmentUserData = path.join(app.getAppPath(), ".dev-vibestudio-data");
+  const developmentUserData = process.env.VIBESTUDIO_DEV_USER_DATA?.trim() || defaultDevelopmentUserData;
+  const legacyDevelopmentData = path.join(app.getAppPath(), ".dev-microlink-data");
   if (path.resolve(developmentUserData) === path.resolve(defaultDevelopmentUserData) &&
-      !existsSync(path.join(developmentUserData, "microlink.sqlite3")) && existsSync(legacyDevelopmentData)) {
+      !existsSync(path.join(developmentUserData, "vibestudio.sqlite3")) && existsSync(legacyDevelopmentData)) {
     cpSync(legacyDevelopmentData, developmentUserData, { recursive: true, force: false });
   }
   mkdirSync(developmentUserData, { recursive: true });
   app.setPath("userData", developmentUserData);
-} else if (process.env.MICROLINK_PACKAGE_SMOKE_TEST === "1" && process.env.MICROLINK_PACKAGE_SMOKE_DATA?.trim()) {
+} else if (process.env.VIBESTUDIO_PACKAGE_SMOKE_TEST === "1" && process.env.VIBESTUDIO_PACKAGE_SMOKE_DATA?.trim()) {
   // Isolate package boot validation from the current user's real data and skip
   // legacy-data migration/removal during automated install smoke tests.
-  const smokeDataPath = path.resolve(process.env.MICROLINK_PACKAGE_SMOKE_DATA);
+  const smokeDataPath = path.resolve(process.env.VIBESTUDIO_PACKAGE_SMOKE_DATA);
   packagedUserDataReady = Promise.resolve();
   app.setPath("userData", smokeDataPath);
   app.setPath("sessionData", path.join(smokeDataPath, "Session Data"));
@@ -240,10 +244,10 @@ function updatePendingCounts(event?: CoreEvent): void {
 function buildTrayMenu(): Electron.Menu {
   const language = stateRepository?.loadAppData()?.language ?? "zh-CN";
   const copy = language === "en"
-    ? { open: "Open MicroLink", approvals: (count: number) => `Pending approvals (${count})`, questions: (count: number) => `Waiting for answers (${count})`, background: "Keep running in background", quit: "Quit MicroLink" }
+    ? { open: "Open Vibe Studio", approvals: (count: number) => `Pending approvals (${count})`, questions: (count: number) => `Waiting for answers (${count})`, background: "Keep running in background", quit: "Quit Vibe Studio" }
     : language === "ja"
-      ? { open: "MicroLink を開く", approvals: (count: number) => `承認待ち（${count}）`, questions: (count: number) => `回答待ち（${count}）`, background: "バックグラウンドで実行", quit: "MicroLink を終了" }
-      : { open: "打开 MicroLink", approvals: (count: number) => `待处理审批（${count}）`, questions: (count: number) => `等待回答（${count}）`, background: "退出到后台运行", quit: "彻底退出 MicroLink" };
+      ? { open: "Vibe Studio を開く", approvals: (count: number) => `承認待ち（${count}）`, questions: (count: number) => `回答待ち（${count}）`, background: "バックグラウンドで実行", quit: "Vibe Studio を終了" }
+      : { open: "打开 Vibe Studio", approvals: (count: number) => `待处理审批（${count}）`, questions: (count: number) => `等待回答（${count}）`, background: "退出到后台运行", quit: "彻底退出 Vibe Studio" };
   return Menu.buildFromTemplate([
     { label: copy.open, click: () => showMainWindow() },
     { type: "separator" },
@@ -293,7 +297,7 @@ async function playNotificationSound(sound: ReturnType<DesktopNotificationServic
     const data = await readFile(audioPath);
     mainWindow.webContents.send(IPC.notificationSound, `data:${mime};base64,${data.toString("base64")}`);
   } catch (error) {
-    console.warn("Could not play the configured MicroLink notification sound:", diagnosticError(error));
+    console.warn("Could not play the configured Vibe Studio notification sound:", diagnosticError(error));
   }
 }
 
@@ -302,10 +306,10 @@ function showDesktopNotification(message: import("./services/desktopNotification
   const avatar = message.avatar?.startsWith("data:image/") ? nativeImage.createFromDataURL(message.avatar) : nativeImage.createEmpty();
   const fallbackIconPath = app.isPackaged ? path.join(process.resourcesPath, "app-icon.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico");
   const notification = new Notification({
-    title: `MicroLink · ${message.title}`,
+    title: `Vibe Studio · ${message.title}`,
     body: message.body,
     // The default Web/Windows notification sound is intentionally suppressed;
-    // all MicroLink notification sounds are played from our bundled audio file.
+    // all Vibe Studio notification sounds are played from our bundled audio file.
     silent: true,
     icon: avatar.isEmpty() ? fallbackIconPath : avatar
   });
@@ -321,7 +325,7 @@ function createTray(): void {
     : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico");
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
-  tray.setToolTip("MicroLink");
+  tray.setToolTip("Vibe Studio");
   tray.setContextMenu(buildTrayMenu());
   tray.on("click", () => showMainWindow());
   tray.on("double-click", () => showMainWindow());
@@ -335,7 +339,7 @@ function createWindow(): void {
     minHeight: 680,
     backgroundColor: "#f7f7f5",
     show: false,
-    title: "MicroLink",
+    title: "Vibe Studio",
     webPreferences: {
       preload: path.join(currentDirectory, "../preload/index.cjs"),
       contextIsolation: true,
@@ -356,7 +360,7 @@ function createWindow(): void {
   let recoveryResetTimer: NodeJS.Timeout | undefined;
   window.once("ready-to-show", () => window.show());
   window.webContents.on("did-finish-load", () => {
-    console.info("MicroLink renderer ready.");
+    console.info("Vibe Studio renderer ready.");
     window.show();
     if (recoveryResetTimer) clearTimeout(recoveryResetTimer);
     recoveryResetTimer = setTimeout(() => { rendererRecoveryAttempts = 0; }, 30_000);
@@ -417,13 +421,13 @@ app.whenReady().then(async () => {
     await packagedUserDataReady;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error("Could not prepare MicroLink's installation-local data directory.", error);
-    dialog.showErrorBox("MicroLink data migration failed", `MicroLink could not move its data into the installation folder. The original data was kept safe.\n\n${message}`);
+    console.error("Could not prepare Vibe Studio's installation-local data directory.", error);
+    dialog.showErrorBox("Vibe Studio data migration failed", `Vibe Studio could not move its data into the installation folder. The original data was kept safe.\n\n${message}`);
     app.quit();
     return;
   }
   await mkdir(app.getPath("userData"), { recursive: true });
-  app.setAppUserModelId("com.microlink.desktop");
+  app.setAppUserModelId("com.vibestudio.desktop");
   desktopNotifications = new DesktopNotificationService(
     path.join(app.getPath("userData"), "notification-preferences.json"),
     showDesktopNotification,
@@ -439,11 +443,11 @@ app.whenReady().then(async () => {
   ipcMain.handle(IPC.notificationSoundPreview, () => playNotificationSound(desktopNotifications?.getPreferences().sound));
   // The renderer reports the persisted shell theme over `IPC.setTheme`; the
   // native frame, dialogs and embedded pages follow it from there.
-  console.info("MicroLink Electron main ready.");
-  protocol.handle("microlink-image", async (request) => {
+  console.info("Vibe Studio Electron main ready.");
+  protocol.handle("vibestudio-image", async (request) => {
     try {
       const url = new URL(request.url);
-      const preview = url.protocol === "microlink-image:" && url.hostname === "preview"
+      const preview = url.protocol === "vibestudio-image:" && url.hostname === "preview"
         ? await desktopRuntime?.resolveImagePreview(url.pathname.replace(/^\//, ""))
         : null;
       if (!preview) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -476,9 +480,9 @@ app.whenReady().then(async () => {
       return new Response(null, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
   });
-  protocol.handle("microlink-file", async (request) => {
+  protocol.handle("vibestudio-file", async (request) => {
     const url = new URL(request.url);
-    const target = url.protocol === "microlink-file:" && url.hostname === "preview"
+    const target = url.protocol === "vibestudio-file:" && url.hostname === "preview"
       ? await workspaceFiles?.resolvePreviewToken(url.pathname.replace(/^\//, ""))
       : null;
     if (!target) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -617,18 +621,19 @@ app.whenReady().then(async () => {
     events: applicationEvents
   });
   const applicationApi = new McpApplicationApiService(() => {
-    if (!core) throw new Error("MicroLink Core is not ready.");
+    if (!core) throw new Error("Vibe Studio Core is not ready.");
     return core;
   }, new JsonlMcpAuditLog(path.join(app.getPath("userData"), "logs", "mcp-audit.jsonl")), (pluginId, toolId, input) => pluginRuntime.invokeTool(pluginId, toolId, input), async (toolId, input) => {
     if (!pluginCatalog) throw new Error("Plugin catalog is unavailable.");
     const pluginId = input.plugin_id as string;
     switch (toolId) {
-      case "microlink_plugin_list": return pluginCatalog.getSnapshot();
-      case "microlink_plugin_get": return pluginCatalog.getPlugin(pluginId);
-      case "microlink_plugin_create": return pluginCatalog.createPlugin({ id: pluginId, name: input.name as string, description: input.description as string });
-      case "microlink_plugin_update": return pluginCatalog.updatePlugin({ id: pluginId, name: input.name as string | undefined, description: input.description as string | undefined });
-      case "microlink_plugin_set_enabled": return pluginCatalog.setEnabled(pluginId, input.enabled as boolean);
-      case "microlink_plugin_remove": return pluginCatalog.removePlugin(pluginId);
+      case "vibestudio_plugin_list": return pluginCatalog.getSnapshot();
+      case "vibestudio_plugin_get": return pluginCatalog.getPlugin(pluginId);
+      case "vibestudio_plugin_create": return pluginCatalog.createPlugin({ id: pluginId, name: input.name as string, description: input.description as string });
+      case "vibestudio_plugin_update": return pluginCatalog.updatePlugin({ id: pluginId, name: input.name as string | undefined, description: input.description as string | undefined });
+      case "vibestudio_plugin_set_enabled": return pluginCatalog.setEnabled(pluginId, input.enabled as boolean);
+      case "vibestudio_plugin_remove": return pluginCatalog.removePlugin(pluginId);
+      case "vibestudio_plugin_refresh": return pluginCatalog.refreshPlugin(pluginId);
       default: throw new Error(`Unknown plugin catalog tool '${toolId}'.`);
     }
   });
@@ -661,7 +666,7 @@ app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
     collaboration, conversations, communication, questions, permissions, runtime, installations: harnessInstallations
   });
-  pluginCatalog = new PluginCatalogService(userDataPath, app.isPackaged ? path.join(process.resourcesPath, "microlink-plugins") : path.join(applicationRoot, "assets", "bundled-plugins"), pluginRuntime);
+  pluginCatalog = new PluginCatalogService(userDataPath, app.isPackaged ? path.join(process.resourcesPath, "vibe-studio-plugins") : path.join(applicationRoot, "assets", "bundled-plugins"), pluginRuntime);
   await pluginCatalog.initialize();
   const pluginFrameAncestor = (() => {
     try {
@@ -669,13 +674,13 @@ app.whenReady().then(async () => {
       return origin.startsWith("http://") || origin.startsWith("https://") ? origin : "file:";
     } catch { return "file:"; }
   })();
-  protocol.handle("microlink-plugin", async (request) => {
+  const servePluginAsset = async (request: Request): Promise<Response> => {
     try {
       const url = new URL(request.url);
       const pluginId = url.hostname;
       const descriptor = pluginCatalog?.getSnapshot().plugins.find((plugin) => plugin.id === pluginId && plugin.enabled && plugin.status === "running");
       const root = pluginCatalog?.getPluginDirectory(pluginId);
-      if (url.protocol !== "microlink-plugin:" || !descriptor || !root) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      if ((url.protocol !== "vibestudio-plugin:" && url.protocol !== "microlink-plugin:") || !descriptor || !root) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
       const relativePath = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
       const target = resolvePluginRelativePath(root, relativePath);
       const info = await lstat(target);
@@ -689,7 +694,9 @@ app.whenReady().then(async () => {
       const contentSecurityPolicy = `default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors ${pluginFrameAncestor}`;
       return new Response(new Uint8Array(content), { headers: { "Content-Type": mime, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": contentSecurityPolicy } });
     } catch { return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } }); }
-  });
+  };
+  protocol.handle("vibestudio-plugin", servePluginAsset);
+  protocol.handle("microlink-plugin", servePluginAsset);
   pluginCatalog.subscribe(() => {
     manager?.sessions.invalidateSkillCatalog();
     void communication.updatePluginTools(pluginRuntime.listTools());
@@ -701,7 +708,7 @@ app.whenReady().then(async () => {
     { workspaceTodos, remoteWorkspace, workspaceFiles, permissions, mcpTools, plugins: pluginCatalog }
   );
   await manager.initialize();
-  console.info("MicroLink Agent services ready.");
+  console.info("Vibe Studio Agent services ready.");
   const initialSnapshot = core.getSnapshot();
   for (const request of initialSnapshot.pendingPermissions) pendingApprovals.set(request.approvalId, request.roomId);
   for (const request of initialSnapshot.pendingQuestions) pendingQuestions.set(request.questionId, request.roomId);
@@ -716,14 +723,14 @@ app.whenReady().then(async () => {
   registerRemoteWorkspaceIpcHandlers(core);
   createWindow();
   if (showWindowAfterStartup) showMainWindow();
-  console.info("MicroLink window created.");
+  console.info("Vibe Studio window created.");
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
     else showMainWindow();
   });
 }).catch((error: unknown) => {
-  console.error("MicroLink startup failed:", diagnosticError(error));
+  console.error("Vibe Studio startup failed:", diagnosticError(error));
   app.quit();
 });
 

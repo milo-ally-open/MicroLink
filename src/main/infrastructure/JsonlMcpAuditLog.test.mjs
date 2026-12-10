@@ -6,7 +6,7 @@ import test from "node:test";
 import { JsonlMcpAuditLog } from "./JsonlMcpAuditLog.ts";
 
 test("MCP audit log appends scoped metadata without request or result content", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "microlink-mcp-audit-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "vibestudio-mcp-audit-"));
   const logDirectory = path.join(directory, "logs");
   const logPath = path.join(logDirectory, "mcp-audit.jsonl");
   const audit = new JsonlMcpAuditLog(logPath);

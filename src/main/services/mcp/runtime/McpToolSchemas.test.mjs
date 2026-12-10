@@ -30,22 +30,22 @@ test("each MCP tool belongs to exactly one Skill group while remaining discovera
   const grouped = WORKSPACE_MCP_TOOL_GROUPS.flatMap(({ toolIds }) => [...toolIds]);
   assert.equal(new Set(grouped).size, grouped.length);
   assert.deepEqual(new Set(grouped), new Set(WORKSPACE_MCP_TOOLS));
-  assert.deepEqual(WORKSPACE_MCP_TOOL_GROUPS.map(({ id }) => id), ["microlink-plan", "microlink-execute", "microlink-remote", "microlink-plugin"]);
+  assert.deepEqual(WORKSPACE_MCP_TOOL_GROUPS.map(({ id }) => id), ["vibe-studio-plan", "vibe-studio-execute", "vibe-studio-remote", "vibe-studio-plugin"]);
 });
 
 test("Skill selection never hides enabled Workspace MCP tools from Agents", () => {
   const expected = [...DEFAULT_WORKSPACE_MCP_TOOLS];
   const selections = [
     [],
-    ["microlink-plan"],
-    ["microlink-execute"],
-    ["microlink-remote"],
-    ["microlink-plugin"],
-    ["microlink-plan", "microlink-execute", "microlink-remote", "microlink-plugin"]
+    ["vibe-studio-plan"],
+    ["vibe-studio-execute"],
+    ["vibe-studio-remote"],
+    ["vibe-studio-plugin"],
+    ["vibe-studio-plan", "vibe-studio-execute", "vibe-studio-remote", "vibe-studio-plugin"]
   ];
 
   for (const selectedSkillGroups of selections) {
     assert.deepEqual(workspaceMcpToolsForSkillGroups(DEFAULT_WORKSPACE_MCP_TOOLS, selectedSkillGroups, true), expected);
   }
-  assert.deepEqual(workspaceMcpToolsForSkillGroups(DEFAULT_WORKSPACE_MCP_TOOLS, ["microlink-plan"], false), []);
+  assert.deepEqual(workspaceMcpToolsForSkillGroups(DEFAULT_WORKSPACE_MCP_TOOLS, ["vibe-studio-plan"], false), []);
 });

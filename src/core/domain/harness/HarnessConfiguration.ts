@@ -12,7 +12,7 @@ const MAX_ENV_VALUE_LENGTH = 4096;
 /** The product currently supports only these two installed Harness adapters. */
 export function defaultHarnessConfigurations(): HarnessConfiguration[] {
   return [
-    { id: "codex", name: "Codex", description: "连接本机安装的 Codex。MicroLink 会管理所需的 ACP 适配器。", command: "codex-acp", args: [], cwd: "", env: {}, capabilityProfile: "codex", launchMode: "auto", builtIn: true },
+    { id: "codex", name: "Codex", description: "连接本机安装的 Codex。VibeStudio 会管理所需的 ACP 适配器。", command: "codex-acp", args: [], cwd: "", env: {}, capabilityProfile: "codex", launchMode: "auto", builtIn: true },
     { id: "deepseek", name: "DeepSeek Harness", description: "连接本机安装的 DeepSeek Harness ACP profile。", command: "dsh", args: ["--profile", "acp"], cwd: "", env: {}, capabilityProfile: "deepseek", launchMode: "auto", builtIn: true }
   ];
 }

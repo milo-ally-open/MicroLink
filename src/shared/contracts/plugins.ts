@@ -1,12 +1,13 @@
 /** Public contract shared by package plugins, Electron Main, and the Renderer. */
-export type PluginIconId = "puzzle" | "globe" | "folder" | "terminal" | "sparkles" | "file";
+/** A built-in icon, a short user-designed glyph/emoji, or an in-package icon asset path. */
+export type PluginIcon = string;
 
 /** A package panel can provide its own sandboxed web entry or use a first-party host surface. */
 export interface PluginPanelDefinition {
   id: string;
   title: string;
   description: string;
-  icon: PluginIconId;
+  icon: PluginIcon;
   entry?: string;
   /** Host-provided renderer adapter selected by the corresponding first-party package. */
   hostView?: "browser" | "terminal";
@@ -20,7 +21,7 @@ export interface PluginMcpGroup {
   toolIds: string[];
 }
 
-/** Metadata is stored in package.json#microlink; executable code is package.json#main. */
+/** Metadata is stored in package.json#vibestudio; executable code is package.json#main. */
 export interface PluginManifest {
   apiVersion: 1;
   /** Enables strict package-level renderer/backend/MCP contract checks for new package scaffolds. */
@@ -29,13 +30,13 @@ export interface PluginManifest {
   name: string;
   version: string;
   description: string;
-  icon: PluginIconId;
+  icon: PluginIcon;
   main: string;
   panels: PluginPanelDefinition[];
   skillsDirectory?: string;
   mcpGroups?: PluginMcpGroup[];
   dependencies?: string[];
-  /** HTTPS origins this plugin may request the trusted MicroLink Browser view to open. */
+  /** HTTPS origins this plugin may request the trusted VibeStudio Browser view to open. */
   browserOrigins?: string[];
   builtIn?: boolean;
 }

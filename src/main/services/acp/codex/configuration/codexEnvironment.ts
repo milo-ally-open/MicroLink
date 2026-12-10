@@ -36,7 +36,7 @@ export function applyCodexEnvironment(environment: NodeJS.ProcessEnv, agent: Cod
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("CODEX_CONFIG 须为 JSON 对象。");
       config = parsed as Record<string, unknown>;
     } catch {
-      throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并 MicroLink 设置。");
+      throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并 VibeStudio 设置。");
     }
   }
   const capabilities = agent?.capabilities;

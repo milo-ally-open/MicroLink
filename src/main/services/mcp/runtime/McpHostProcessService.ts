@@ -168,8 +168,8 @@ export class McpHostProcessService implements AgentToolServerPort {
       env: {
         ...mcpHostEnvironment(),
         ...(this.nodeRuntime!.source === "electron" ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-        MICROLINK_MCP_APPLICATION_API_ENDPOINT: api.endpoint,
-        MICROLINK_MCP_APPLICATION_API_TOKEN: api.token
+        VIBESTUDIO_MCP_APPLICATION_API_ENDPOINT: api.endpoint,
+        VIBESTUDIO_MCP_APPLICATION_API_TOKEN: api.token
       },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
@@ -185,7 +185,7 @@ export class McpHostProcessService implements AgentToolServerPort {
         try { message = JSON.parse(line); } catch { return; }
         if (message.type === "ready" && message.protocolVersion !== 1) {
           clearTimeout(timeout);
-          reject(new Error("MCP Host control protocol version is incompatible with this MicroLink build."));
+          reject(new Error("MCP Host control protocol version is incompatible with this VibeStudio build."));
           return;
         }
         if (message.type === "ready" && typeof message.endpoint === "string") {

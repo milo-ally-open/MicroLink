@@ -10,7 +10,7 @@ export interface DeepSeekFilesystemSkillConfig {
   bundledSkillDir?: string;
 }
 
-/** Bundles registered in the `acp` profile manifest dsh writes for MicroLink. */
+/** Bundles registered in the `acp` profile manifest dsh writes for VibeStudio. */
 export async function readDeepSeekProfileBundles(dshHome: string): Promise<string[]> {
   try {
     const manifest = JSON.parse(await readFile(path.join(dshHome, "profiles", "acp", "package.json"), "utf8")) as {

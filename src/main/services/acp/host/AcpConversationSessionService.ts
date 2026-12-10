@@ -140,13 +140,13 @@ export class AcpConversationSessionService implements AgentSessionPort {
       ? workspaceAssociations.filter((folder) => folder.kind === "local").map((folder) => folder.path)
       : workspaceFolders;
     if (!workspaceAssociations.length) throw new Error("Add a local or remote folder to this workspace before messaging an Agent.");
-    // The user-level MicroLink plugin folder is a dedicated ACP workspace root.
+    // The user-level VibeStudio plugin folder is a dedicated ACP workspace root.
     // This lets an Agent author plugins without granting access to the rest of userData.
     const pluginDevelopmentRoot = path.join(this.dependencies.userDataPath, "plugins");
     const scopedLocalFolders = [...new Set([...localFolders, pluginDevelopmentRoot])];
     const scopedAssociations: WorkspaceFolderAssociation[] = [
       ...workspaceAssociations,
-      { id: "microlink-plugin-development", kind: "local", path: pluginDevelopmentRoot }
+      { id: "vibestudio-plugin-development", kind: "local", path: pluginDevelopmentRoot }
     ];
     const sessionWorkspace = new WorkspaceService(scopedLocalFolders);
     await sessionWorkspace.setPaths(scopedLocalFolders);

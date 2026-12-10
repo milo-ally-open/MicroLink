@@ -42,7 +42,7 @@ input.on("line", (line) => {
 `;
 
 async function createServerFixture() {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "microlink-acp-probe-"));
+  const directory = await mkdtemp(path.join(os.tmpdir(), "vibestudio-acp-probe-"));
   const serverPath = path.join(directory, "mock-acp-server.mjs");
   await writeFile(serverPath, acpServerSource, "utf8");
   return { directory, serverPath };
@@ -115,7 +115,7 @@ test("missing external ACP command produces an actionable missing-command report
   const fixture = await createServerFixture();
   try {
     const report = await probeHarnessConfiguration({
-      harness: makeHarness("microlink-command-that-does-not-exist", []),
+      harness: makeHarness("vibestudio-command-that-does-not-exist", []),
       workspace: fixture.directory,
       baseDirectory: fixture.directory,
       searchDirectories: [],

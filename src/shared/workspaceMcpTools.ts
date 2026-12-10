@@ -5,4 +5,4 @@ export {
   WORKSPACE_MCP_TOOL_GROUPS,
   workspaceMcpToolsForSkillGroups
 } from "./mcpToolGroups.ts";
-export type { WorkspaceMcpToolId, MicrolinkMcpToolId, WorkspaceMcpGroupId } from "./mcpToolGroups.ts";
+export type { WorkspaceMcpToolId, VibeStudioMcpToolId, WorkspaceMcpGroupId } from "./mcpToolGroups.ts";

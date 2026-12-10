@@ -75,7 +75,7 @@ export function SettingsWorkbench(props: Props) {
     setAvatar(props.profile.avatar);
     setSection(props.initialSection);
     setError("");
-    void window.microlink.getNotificationPreferences().then(setPreferences).catch((reason: unknown) => setNotificationError(errorText(reason)));
+    void window.vibestudio.getNotificationPreferences().then(setPreferences).catch((reason: unknown) => setNotificationError(errorText(reason)));
   }, [props.open, props.profile, props.initialSection]);
 
   if (!props.open) return null;
@@ -98,10 +98,10 @@ export function SettingsWorkbench(props: Props) {
     props.onClose();
   };
 
-  const updateNotifications = async (patch: Parameters<typeof window.microlink.updateNotificationPreferences>[0]) => {
+  const updateNotifications = async (patch: Parameters<typeof window.vibestudio.updateNotificationPreferences>[0]) => {
     try {
       setNotificationError("");
-      const next = await window.microlink.updateNotificationPreferences(patch);
+      const next = await window.vibestudio.updateNotificationPreferences(patch);
       setPreferences(next);
     } catch (reason) { setNotificationError(errorText(reason)); }
   };
@@ -129,7 +129,7 @@ export function SettingsWorkbench(props: Props) {
     if (section === "notifications") return <div className="settings-workbench-content">
       <SectionHeading title={t("settingsNotificationsTitle")} description={t("settingsNotificationsDescription")} />
       <div className="settings-card-list">{(Object.keys(categoryLabels) as NotificationCategory[]).map((category) => <label className="settings-toggle-row" key={category}><span><b>{t(categoryLabels[category])}</b><small>{t(categoryDescriptions[category])}</small></span><input type="checkbox" checked={preferences?.enabled[category] ?? true} disabled={!preferences} onChange={(event) => void updateNotifications({ enabled: { [category]: event.target.checked } })} /></label>)}</div>
-      <div className="settings-notification-sound"><div><b><Volume2 size={15} />{t("settingsSound")}</b><small>{preferences?.sound.mode === "custom" ? t("settingsSoundCustom", { name: preferences.sound.path.split(/[\\/]/).pop() ?? "" }) : preferences?.sound.mode === "none" ? t("settingsSoundMuted") : t("settingsSoundDefault")}</small></div><div className="settings-actions"><button className="secondary-button" onClick={() => void window.microlink.previewNotificationSound().catch((reason: unknown) => setNotificationError(errorText(reason)))}><Volume2 size={14} />{t("settingsPreview")}</button><button className="secondary-button" onClick={() => void window.microlink.chooseNotificationSound().then((next) => { if (next) setPreferences(next); }).catch((reason: unknown) => setNotificationError(errorText(reason)))}>{t("settingsChooseAudio")}</button><button className="secondary-button" onClick={() => void updateNotifications({ sound: { mode: "default" } })}>{t("settingsRestoreSound")}</button><button className="secondary-button" onClick={() => void updateNotifications({ sound: { mode: "none" } })}><VolumeX size={14} />{t("settingsMute")}</button></div></div>
+      <div className="settings-notification-sound"><div><b><Volume2 size={15} />{t("settingsSound")}</b><small>{preferences?.sound.mode === "custom" ? t("settingsSoundCustom", { name: preferences.sound.path.split(/[\\/]/).pop() ?? "" }) : preferences?.sound.mode === "none" ? t("settingsSoundMuted") : t("settingsSoundDefault")}</small></div><div className="settings-actions"><button className="secondary-button" onClick={() => void window.vibestudio.previewNotificationSound().catch((reason: unknown) => setNotificationError(errorText(reason)))}><Volume2 size={14} />{t("settingsPreview")}</button><button className="secondary-button" onClick={() => void window.vibestudio.chooseNotificationSound().then((next) => { if (next) setPreferences(next); }).catch((reason: unknown) => setNotificationError(errorText(reason)))}>{t("settingsChooseAudio")}</button><button className="secondary-button" onClick={() => void updateNotifications({ sound: { mode: "default" } })}>{t("settingsRestoreSound")}</button><button className="secondary-button" onClick={() => void updateNotifications({ sound: { mode: "none" } })}><VolumeX size={14} />{t("settingsMute")}</button></div></div>
       {notificationError && <div className="form-error">{notificationError}</div>}
     </div>;
 
@@ -144,7 +144,7 @@ export function SettingsWorkbench(props: Props) {
       <div className="settings-actions plugin-create-actions"><div className="plugin-agent-picker"><ChoicePicker id="plugin-create-agent" value={pluginAgentId} options={[{ value: "", name: t("settingsPluginChooseAgent") }, ...props.pluginAgents.map((agent) => ({ value: agent.id, name: agent.name }))]} onChange={setPluginAgentId} /></div><button className="secondary-button" disabled={!pluginAgentId} onClick={() => { void props.onCreatePluginWithAgent(pluginAgentId); props.onClose(); }}><Sparkles size={14} />{t("settingsPluginAskAgent")}</button></div>
       <div className="settings-card-list plugin-settings-list">{props.pluginCatalog.plugins.length ? props.pluginCatalog.plugins.map((plugin) => <div className="settings-toggle-row plugin-settings-row" key={plugin.id}>
         <span><b>{plugin.name} <small className="plugin-version">v{plugin.version}</small>{plugin.builtIn && <small className="plugin-version"> · {language.startsWith("zh") ? "内置" : language.startsWith("ja") ? "組み込み" : "Built-in"}</small>}</b><small>{plugin.description || plugin.id}</small>{plugin.mcpGroups?.map((group) => <small className="plugin-mcp-group" key={group.id}><b>MCP · {group.name}</b>{group.description ? ` — ${group.description}` : ""}<br />{group.toolIds.join(" · ")}</small>)}{plugin.error && <small className="plugin-error">{plugin.error}</small>}</span>
-        {plugin.builtIn ? <span className="plugin-settings-lock">{language.startsWith("zh") ? "随 MicroLink 管理" : language.startsWith("ja") ? "MicroLink が管理" : "Managed by MicroLink"}</span> : <div className="plugin-settings-controls"><label className="plugin-switch"><input type="checkbox" checked={plugin.enabled} disabled={plugin.status === "invalid"} onChange={(event) => void props.onSetPluginEnabled(plugin.id, event.target.checked).catch((reason: unknown) => setPluginError(errorText(reason)))} /><span /></label><button type="button" className="icon-button" title={t("settingsPluginEdit")} aria-label={`${t("settingsPluginEdit")}: ${plugin.name}`} onClick={() => void props.onOpenPluginFolder(plugin.id).catch((reason: unknown) => setPluginError(errorText(reason)))}><FolderOpen size={15} /></button><button type="button" className="icon-button plugin-remove-button" title={t("settingsPluginDelete")} aria-label={`${t("settingsPluginDelete")}: ${plugin.name}`} onClick={() => props.onRequestDeletePlugin(plugin.id)}><Trash2 size={15} /></button></div>}
+        {plugin.builtIn ? <span className="plugin-settings-lock">{language.startsWith("zh") ? "随 Vibe Studio 管理" : language.startsWith("ja") ? "Vibe Studio が管理" : "Managed by Vibe Studio"}</span> : <div className="plugin-settings-controls"><label className="plugin-switch"><input type="checkbox" checked={plugin.enabled} disabled={plugin.status === "invalid"} onChange={(event) => void props.onSetPluginEnabled(plugin.id, event.target.checked).catch((reason: unknown) => setPluginError(errorText(reason)))} /><span /></label><button type="button" className="icon-button" title={t("settingsPluginEdit")} aria-label={`${t("settingsPluginEdit")}: ${plugin.name}`} onClick={() => void props.onOpenPluginFolder(plugin.id).catch((reason: unknown) => setPluginError(errorText(reason)))}><FolderOpen size={15} /></button><button type="button" className="icon-button plugin-remove-button" title={t("settingsPluginDelete")} aria-label={`${t("settingsPluginDelete")}: ${plugin.name}`} onClick={() => props.onRequestDeletePlugin(plugin.id)}><Trash2 size={15} /></button></div>}
       </div>) : <div className="settings-empty-state">{t("settingsNoPlugins")}</div>}</div>
       {pluginError && <div className="form-error">{pluginError}</div>}
     </div>;
@@ -157,7 +157,7 @@ export function SettingsWorkbench(props: Props) {
 
   return <div className="modal-backdrop settings-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) props.onClose(); }}>
     <section className="settings-workbench modal-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-      <header className="modal-header settings-workbench-header"><div><span className="eyebrow">MICROLINK</span><h2 id="settings-title">{t("settingsTitle")}</h2><p>{t("settingsDescription")}</p></div><button type="button" className="icon-button" onClick={props.onClose} aria-label={t("close")}><X size={17} /></button></header>
+      <header className="modal-header settings-workbench-header"><div><span className="eyebrow">VIBE STUDIO</span><h2 id="settings-title">{t("settingsTitle")}</h2><p>{t("settingsDescription")}</p></div><button type="button" className="icon-button" onClick={props.onClose} aria-label={t("close")}><X size={17} /></button></header>
       <div className="settings-workbench-layout"><nav className="settings-workbench-nav" aria-label={t("settingsNavLabel")}>{sections.map(({ id, icon: Icon, label }) => <button key={id} className={section === id ? "active" : ""} onClick={() => setSection(id)}><Icon size={16} />{t(label)}</button>)}</nav><div className="settings-workbench-main">{content()}</div></div>
     </section>
   </div>;

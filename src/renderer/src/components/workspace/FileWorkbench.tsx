@@ -742,7 +742,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         if (fileRequestId.current === currentFileRequestId) {
           const message = error instanceof Error ? error.message : String(error);
           setFileError(message);
-          if (/changed outside MicroLink/i.test(message)) setExternalChange(true);
+          if (/changed outside VibeStudio/i.test(message)) setExternalChange(true);
         }
       } finally {
         if (fileRequestId.current === currentFileRequestId) setSaving(false);

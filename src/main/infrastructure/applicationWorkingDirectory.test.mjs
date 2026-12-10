@@ -6,7 +6,7 @@ import test from "node:test";
 import { resolveApplicationWorkingDirectory } from "./applicationWorkingDirectory.ts";
 
 test("keeps an existing application directory as the child process cwd", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "microlink-app-root-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "vibestudio-app-root-"));
   try {
     assert.equal(resolveApplicationWorkingDirectory(root), root);
   } finally {
@@ -15,7 +15,7 @@ test("keeps an existing application directory as the child process cwd", () => {
 });
 
 test("uses the physical parent directory for an app.asar application path", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "microlink-asar-root-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "vibestudio-asar-root-"));
   const resources = path.join(root, "resources");
   const archive = path.join(resources, "app.asar");
   try {
@@ -28,7 +28,7 @@ test("uses the physical parent directory for an app.asar application path", () =
 });
 
 test("does not treat an Electron app.asar virtual mount as a physical application directory", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "microlink-asar-mount-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "vibestudio-asar-mount-"));
   const resources = path.join(root, "resources");
   const archiveMount = path.join(resources, "app.asar");
   try {

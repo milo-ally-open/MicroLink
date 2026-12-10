@@ -57,7 +57,7 @@ export function AppSidebar(props: Props) {
     <aside className={`sidebar ${props.isOpen ? "is-open" : "is-closed"}`} aria-hidden={!props.isOpen} inert={!props.isOpen}>
       <div className="brand-row">
         <img className="brand-mark-image" src={brandMarkUrl} alt="" />
-        <div className="brand-copy"><strong>MicroLink</strong><small>{t("workspaceSubtitle")}</small></div>
+        <div className="brand-copy"><strong>VibeStudio</strong><small>{t("workspaceSubtitle")}</small></div>
         <span className="brand-version">0.3</span>
       </div>
 

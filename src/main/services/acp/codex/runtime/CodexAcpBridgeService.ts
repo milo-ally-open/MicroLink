@@ -15,7 +15,7 @@ const REQUIRED_RUNTIME_PACKAGES = [
   "zod"
 ] as const;
 
-/** Resolves the complete, build-pinned ACP adapter shipped with MicroLink. */
+/** Resolves the complete, build-pinned ACP adapter shipped with VibeStudio. */
 export class CodexAcpBridgeService {
   private readonly nodeModulesPath: string | undefined;
 

@@ -1,8 +1,8 @@
 {
-  "name": "microlink-codex-acp-runtime",
+  "name": "vibestudio-codex-acp-runtime",
   "version": "1.0.0",
   "private": true,
-  "description": "Pinned runtime dependencies for the Codex ACP adapter shipped with MicroLink.",
+  "description": "Pinned runtime dependencies for the Codex ACP adapter shipped with VibeStudio.",
   "dependencies": {
     "@agentclientprotocol/codex-acp": "2.13.0"
   }

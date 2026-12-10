@@ -177,7 +177,7 @@ export class AcpSessionRuntime {
         type: "agent_error",
         roomId: connection.roomId,
         agentId: connection.agentId,
-        message: `MicroLink MCP Host exited (code ${exitCode ?? "unknown"}). Send another message to reconnect.`
+        message: `VibeStudio MCP Host exited (code ${exitCode ?? "unknown"}). Send another message to reconnect.`
       });
     }
   }

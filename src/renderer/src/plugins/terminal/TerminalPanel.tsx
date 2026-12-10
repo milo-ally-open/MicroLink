@@ -61,7 +61,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
     const text = terminal.getSelection();
     if (!text) return;
     try {
-      await window.microlink.writeTerminalClipboard(text);
+      await window.vibestudio.writeTerminalClipboard(text);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -70,7 +70,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
 
   const pasteClipboard = useCallback(async (terminal: Terminal) => {
     try {
-      const text = await window.microlink.readTerminalClipboard();
+      const text = await window.vibestudio.readTerminalClipboard();
       if (text) terminal.paste(text);
       setError("");
     } catch (cause) {
@@ -84,7 +84,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
     readyIdsRef.current.delete(id);
     creatingIdsRef.current.delete(id);
     terminal?.dispose();
-    await window.microlink.closeTerminal(id).catch(() => undefined);
+    await window.vibestudio.closeTerminal(id).catch(() => undefined);
     const next = tabsRef.current.filter((tab) => tab.id !== id);
     updateTabs(next);
     if (activeIdRef.current === id) {
@@ -105,7 +105,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
   }, [t, updateTabs]);
 
   useEffect(() => {
-    const stopData = window.microlink.onTerminalData(({ sessionId, data }) => {
+    const stopData = window.vibestudio.onTerminalData(({ sessionId, data }) => {
       const current = terminalsRef.current.get(sessionId);
       if (!current) return;
 
@@ -120,7 +120,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
         }
       });
     });
-    const stopExit = window.microlink.onTerminalExit(({ sessionId, exitCode }) => {
+    const stopExit = window.vibestudio.onTerminalExit(({ sessionId, exitCode }) => {
       const terminal = terminalsRef.current.get(sessionId)?.terminal;
       terminal?.writeln(`\r\n\x1b[90m${t("terminalExited", { code: exitCode })}\x1b[0m`);
       readyIdsRef.current.delete(sessionId);
@@ -173,11 +173,11 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
         }
         return true;
       });
-      terminal.onData((data) => void window.microlink.writeTerminal(tab.id, data).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))));
+      terminal.onData((data) => void window.vibestudio.writeTerminal(tab.id, data).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))));
       terminal.onResize(({ cols, rows }) => {
-        if (readyIdsRef.current.has(tab.id)) void window.microlink.resizeTerminal(tab.id, cols, rows).catch(() => undefined);
+        if (readyIdsRef.current.has(tab.id)) void window.vibestudio.resizeTerminal(tab.id, cols, rows).catch(() => undefined);
       });
-      void window.microlink.createTerminal(tab.id, cwdRef.current).then((session) => {
+      void window.vibestudio.createTerminal(tab.id, cwdRef.current).then((session) => {
         readyIdsRef.current.add(tab.id);
         updateTabs(tabsRef.current.map((item) => item.id === tab.id ? { ...item, title: session.shellName, starting: false } : item));
         const current = terminalsRef.current.get(tab.id);
@@ -206,7 +206,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
       if (!current) return;
       try {
         current.fit.fit();
-        if (readyIdsRef.current.has(activeId)) void window.microlink.resizeTerminal(activeId, current.terminal.cols, current.terminal.rows).catch(() => undefined);
+        if (readyIdsRef.current.has(activeId)) void window.vibestudio.resizeTerminal(activeId, current.terminal.cols, current.terminal.rows).catch(() => undefined);
       } catch { /* No grid is available while the panel is hidden or has no size. */ }
     };
     const frame = requestAnimationFrame(() => {
@@ -233,7 +233,7 @@ export function TerminalPanel({ dock = "bottom", open, theme, cwd, height, onHei
   useEffect(() => () => {
     for (const [id, instance] of terminalsRef.current) {
       instance.terminal.dispose();
-      void window.microlink.closeTerminal(id).catch(() => undefined);
+      void window.vibestudio.closeTerminal(id).catch(() => undefined);
     }
     terminalsRef.current.clear();
   }, []);

@@ -7,8 +7,8 @@ import test from "node:test";
 import { SqliteDatabase } from "./SqliteDatabase.ts";
 
 test("database upgrade preserves legacy local folders and applies the remote workspace schema atomically", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "microlink-schema-migration-"));
-  const databasePath = path.join(directory, "microlink.sqlite3");
+  const directory = await mkdtemp(path.join(tmpdir(), "vibestudio-schema-migration-"));
+  const databasePath = path.join(directory, "vibestudio.sqlite3");
   const legacy = new DatabaseSync(databasePath);
   legacy.exec(`
     CREATE TABLE app_workspaces (

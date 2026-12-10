@@ -13,9 +13,9 @@ export function resolveDshAccountHome(harness: HarnessConfiguration | undefined,
   const standardHome = path.join(homedir(), ".dsh");
   const legacyHome = path.join(userDataPath, "dsh-home");
   if (existsSync(path.join(standardHome, ".credentials.yaml"))) return { path: standardHome, source: "user-profile" };
-  if (existsSync(path.join(legacyHome, ".credentials.yaml"))) return { path: legacyHome, source: "microlink-legacy" };
+  if (existsSync(path.join(legacyHome, ".credentials.yaml"))) return { path: legacyHome, source: "vibestudio-legacy" };
   if (isDirectory(standardHome)) return { path: standardHome, source: "user-profile" };
-  if (isDirectory(legacyHome)) return { path: legacyHome, source: "microlink-legacy" };
+  if (isDirectory(legacyHome)) return { path: legacyHome, source: "vibestudio-legacy" };
   return { path: standardHome, source: "user-profile" };
 }
 

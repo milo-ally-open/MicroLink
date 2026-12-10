@@ -101,7 +101,7 @@ export class CodexUsageAdapter {
       });
 
       await request("initialize", {
-        clientInfo: { name: "microlink", title: "MicroLink", version: "1.0.0" },
+        clientInfo: { name: "vibestudio", title: "VibeStudio", version: "1.0.0" },
         capabilities: { experimentalApi: false }
       });
       notify("initialized");

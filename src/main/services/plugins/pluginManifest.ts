@@ -1,15 +1,15 @@
 import { lstat, readFile, realpath, readdir } from "node:fs/promises";
 import path from "node:path";
-import type { PluginDescriptor, PluginIconId, PluginManifest, PluginMcpGroup, PluginPanelDefinition } from "../../../shared/contracts/plugins.ts";
+import type { PluginDescriptor, PluginIcon, PluginManifest, PluginMcpGroup, PluginPanelDefinition } from "../../../shared/contracts/plugins.ts";
 
 export const MAX_PLUGIN_MANIFEST_BYTES = 64 * 1024;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const BUILT_IN_PLUGIN_IDS = new Set(["browser", "terminal"]);
 export const RESERVED_PLUGIN_IDS = BUILT_IN_PLUGIN_IDS;
-const ICONS = new Set<PluginIconId>(["puzzle", "globe", "folder", "terminal", "sparkles", "file"]);
+export const BUILT_IN_PLUGIN_ICONS = new Set(["puzzle", "globe", "folder", "terminal", "sparkles", "file"]);
 
 export interface StoredPluginSettings { enabled: Record<string, boolean> }
-export interface MicroLinkPluginSkillRoot { path: string; id: string; name: string; version: string }
+export interface VibeStudioPluginSkillRoot { path: string; id: string; name: string; version: string }
 
 export function parsePluginManifest(value: unknown, packageFields?: { name?: unknown; version?: unknown; main?: unknown }, trustedBuiltIn = false): PluginManifest {
   if (!isRecord(value) || value.apiVersion !== 1 || typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
@@ -18,7 +18,7 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
       !isBoundedText(value.name, 1, 80) || !isBoundedText(packageFields?.version, 1, 40) || !isBoundedText(value.description, 0, 400) ||
       !isIcon(value.icon) || (value.panels !== undefined && (!Array.isArray(value.panels) || value.panels.length > 12)) ||
       !isBoundedText(packageFields?.main, 1, 240) || !isRelativePath(packageFields!.main as string)) {
-    throw new Error("Plugin package is invalid. Check package.json name, version, main and microlink metadata.");
+    throw new Error("Plugin package is invalid. Check package.json name, version, main and vibestudio metadata.");
   }
   const panels = Array.isArray(value.panels) ? value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn)) : [];
   if (new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Plugin panel IDs must be unique within the plugin.");
@@ -46,13 +46,13 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
 }
 
 function parseBrowserOrigins(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > 16) throw new Error("microlink.browserOrigins must be an array of at most 16 HTTPS origins.");
+  if (!Array.isArray(value) || value.length > 16) throw new Error("vibestudio.browserOrigins must be an array of at most 16 HTTPS origins.");
   const origins = value.map((item) => {
-    if (typeof item !== "string" || item.length > 256) throw new Error("microlink.browserOrigins must contain HTTPS origins.");
+    if (typeof item !== "string" || item.length > 256) throw new Error("vibestudio.browserOrigins must contain HTTPS origins.");
     let url: URL;
-    try { url = new URL(item); } catch { throw new Error("microlink.browserOrigins must contain valid HTTPS origins."); }
+    try { url = new URL(item); } catch { throw new Error("vibestudio.browserOrigins must contain valid HTTPS origins."); }
     if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-      throw new Error("microlink.browserOrigins entries must be HTTPS origins without credentials, paths, queries, or fragments.");
+      throw new Error("vibestudio.browserOrigins entries must be HTTPS origins without credentials, paths, queries, or fragments.");
     }
     return url.origin;
   });
@@ -61,7 +61,7 @@ function parseBrowserOrigins(value: unknown): string[] {
 
 function parseDependencies(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > 32 || value.some((item) => typeof item !== "string" || !ID_PATTERN.test(item))) {
-    throw new Error("microlink.dependencies must contain valid plugin IDs.");
+    throw new Error("vibestudio.dependencies must contain valid plugin IDs.");
   }
   return [...new Set(value as string[])];
 }
@@ -115,9 +115,13 @@ export async function readPluginManifest(pluginDirectory: string, expectedId: st
   const resolvedFile = await realpath(manifestFile);
   if (path.dirname(resolvedFile) !== root) throw new Error("Plugin package manifest must stay inside its plugin folder.");
   const packageJson: unknown = JSON.parse(await readFile(resolvedFile, "utf8"));
-  if (!isRecord(packageJson) || !isRecord(packageJson.microlink)) throw new Error("package.json must declare a microlink metadata object.");
+  if (!isRecord(packageJson)) throw new Error("package.json must declare plugin metadata.");
+  // Read packages authored before the Vibe Studio rebrand; new and updated
+  // packages use the canonical `vibestudio` field.
+  const metadata = isRecord(packageJson.vibestudio) ? packageJson.vibestudio : packageJson.microlink;
+  if (!isRecord(metadata)) throw new Error("package.json must declare a vibestudio metadata object.");
   const packageMain = typeof packageJson.main === "string" ? packageJson.main : "";
-  const manifest = parsePluginManifest(packageJson.microlink, { name: packageJson.name, version: packageJson.version, main: packageMain }, trustedBuiltIn);
+  const manifest = parsePluginManifest(metadata, { name: packageJson.name, version: packageJson.version, main: packageMain }, trustedBuiltIn);
   if (manifest.id !== expectedId) throw new Error(`Plugin folder ID '${expectedId}' must match manifest ID '${manifest.id}'.`);
   const mainPath = resolvePluginRelativePath(root, manifest.main);
   const mainInfo = await lstat(mainPath).catch(() => null);
@@ -130,6 +134,13 @@ export async function readPluginManifest(pluginDirectory: string, expectedId: st
     if (!entryInfo?.isFile() || entryInfo.isSymbolicLink()) throw new Error(`Panel entry '${panel.entry}' must be a regular package file.`);
     const realEntry = await realpath(entry);
     if (!realEntry.startsWith(`${root}${path.sep}`)) throw new Error("Plugin panel entry escapes its package folder.");
+  }
+  for (const icon of [manifest.icon, ...manifest.panels.map((panel) => panel.icon)]) if (isPluginIconAssetPath(icon)) {
+    const iconPath = resolvePluginRelativePath(root, icon);
+    const iconInfo = await lstat(iconPath).catch(() => null);
+    if (!iconInfo?.isFile() || iconInfo.isSymbolicLink()) throw new Error(`Plugin icon '${icon}' must be a regular file inside the package.`);
+    const realIcon = await realpath(iconPath);
+    if (!realIcon.startsWith(`${root}${path.sep}`)) throw new Error("Plugin icon escapes its package folder.");
   }
   if (manifest.skillsDirectory) {
     const skillsRoot = resolvePluginRelativePath(root, manifest.skillsDirectory);
@@ -148,10 +159,10 @@ export function parseStoredPluginSettings(value: unknown): StoredPluginSettings 
 }
 
 /** Shared user-level plugin Skills are visible to each supported Harness without merging their private Skill roots. */
-export async function discoverMicroLinkPluginSkillRoots(userDataPath: string): Promise<MicroLinkPluginSkillRoot[]> {
+export async function discoverVibeStudioPluginSkillRoots(userDataPath: string): Promise<VibeStudioPluginSkillRoot[]> {
   const roots = [path.join(userDataPath, "plugins"), bundledPluginRoot()];
   const settings = parseStoredPluginSettings(await readFile(path.join(userDataPath, "plugins.json"), "utf8").then((text) => JSON.parse(text)).catch(() => null));
-  const result: MicroLinkPluginSkillRoot[] = [];
+  const result: VibeStudioPluginSkillRoot[] = [];
   for (const root of roots) for (const folder of await listPluginDirectories(root, root === roots[1] ? new Set<string>() : RESERVED_PLUGIN_IDS)) {
     const id = path.basename(folder);
     if (settings.enabled[id] === false) continue;
@@ -180,13 +191,14 @@ export async function listPluginDirectories(root: string, reserved = RESERVED_PL
 
 export function bundledPluginRoot(): string {
   return typeof process.resourcesPath === "string"
-    ? path.join(process.resourcesPath, "microlink-plugins")
+    ? path.join(process.resourcesPath, "vibe-studio-plugins")
     : path.resolve(process.cwd(), "assets", "bundled-plugins");
 }
 
 function isRelativePath(value: string): boolean {
   return value.length > 0 && value.length <= 240 && !path.isAbsolute(value) && !/^[a-zA-Z]:/.test(value) && !value.split(/[\\/]+/).some((part) => part === ".." || part === "");
 }
-function isIcon(value: unknown): value is PluginIconId { return typeof value === "string" && ICONS.has(value as PluginIconId); }
+function isIcon(value: unknown): value is PluginIcon { return typeof value === "string" && value.length > 0 && value.length <= 240 && !/[\u0000-\u001f]/.test(value) && (BUILT_IN_PLUGIN_ICONS.has(value) || !isPluginIconAssetPath(value) || isRelativePath(value)); }
+export function isPluginIconAssetPath(value: string): boolean { return /[\\/]/.test(value) || /\.(?:svg|png|jpe?g|webp)$/i.test(value); }
 function isBoundedText(value: unknown, min: number, max: number): value is string { return typeof value === "string" && value.length >= min && value.length <= max && !value.includes("\0"); }
 function isRecord(value: unknown): value is Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value); }

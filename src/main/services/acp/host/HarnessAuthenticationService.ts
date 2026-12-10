@@ -39,14 +39,14 @@ export class HarnessAuthenticationService {
     const definition = this.dependencies.getAgentDefinition(agentId);
     const agent = this.dependencies.getAgent(agentId);
     if (!definition || !agent) throw new Error("找不到该 Agent。");
-    if (agent.harnessProfile !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
+    if (agent.harnessProfile !== "codex") throw new Error("该 Harness 不需要在VibeStudio中进行 OAuth 登录。");
     await this.authenticateDefinition(definition, agent, agent.harnessId);
   }
 
   async authenticateHarness(harnessId: HarnessId): Promise<void> {
     const harness = this.dependencies.getHarness(harnessId);
     if (!harness) throw new Error("找不到该 Harness 配置。");
-    if (capabilityProfileOf(harness.capabilityProfile) !== "codex") throw new Error("该 Harness 不需要在MicroLink中进行 OAuth 登录。");
+    if (capabilityProfileOf(harness.capabilityProfile) !== "codex") throw new Error("该 Harness 不需要在VibeStudio中进行 OAuth 登录。");
     const template = agentTemplateForHarness(harness);
     const { harnessName: _harnessName, harnessProfile: _harnessProfile, ...definition } = template;
     await this.authenticateDefinition(definition, this.configuredAgent(definition, harness), harness.id);

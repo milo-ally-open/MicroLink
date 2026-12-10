@@ -18,6 +18,7 @@ export interface DesktopApi {
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   openPluginDirectory(pluginId?: string): Promise<void>;
   invokePluginAction(pluginId: string, actionId: string, input: unknown): Promise<unknown>;
@@ -111,7 +112,7 @@ export interface DesktopApi {
 declare global {
   interface Window {
     core: CoreClient;
-    microlink: DesktopCapabilities;
+    vibestudio: DesktopCapabilities;
   }
 }
 
@@ -125,6 +126,7 @@ export interface CoreClient {
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
+  refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   removePlugin(pluginId: string): Promise<PluginCatalogSnapshot>;
   prompt(request: PromptRequest): Promise<{ accepted: true }>;
   deleteConversation(roomId: string): Promise<void>;
@@ -182,6 +184,7 @@ export type DesktopCapabilities = Pick<DesktopApi,
   | "chooseHarnessDirectory"
   | "openExternal"
   | "openPluginDirectory"
+  | "refreshPlugin"
   | "invokePluginAction"
   | "generatedImagePreview"
   | "previewWorkspaceImage"

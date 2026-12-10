@@ -1,19 +1,19 @@
 ---
-name: MicroLink Plan
+name: Vibe Studio Plan
 description: Coordinate a scoped plan with the user and workspace Agents, then maintain clear shared todos without executing implementation work.
-microlink-mcp-group: microlink-plan
+vibe-studio-mcp-group: vibe-studio-plan
 ---
 
-# MicroLink Plan
+# Vibe Studio Plan
 
-Use this Skill when the user asks to plan, investigate, split, or coordinate work that should be carried out by one or more Agents. Use the MicroLink Plan MCP group for collaboration, user questions, and workspace todo planning. This is a planning workflow, not an implementation permission.
+Use this Skill when the user asks to plan, investigate, split, or coordinate work that should be carried out by one or more Agents. Use the Vibe Studio Plan MCP group for collaboration, user questions, and workspace todo planning. This is a planning workflow, not an implementation permission.
 
 ## Operating rules
 
 1. Treat the user's latest request and corrections as authoritative. Read the shared chat context before proposing work; do not ask again for information already supplied.
 2. Keep planning within the requested scope. Separate discovery, decisions, implementation, and verification so each todo has a concrete outcome.
-3. Do not use Harness-native file or shell tools while this Plan Skill is active. Use only the tools registered by the MicroLink Plan group. If an implementation detail requires repository inspection, ask the user to switch this Agent to an appropriate execution setup or delegate the inspection to an Agent that has the required capabilities.
-4. Do not claim, complete, release, or otherwise change execution state of todos. Planning tools can create and revise the plan; the MicroLink Execute Skill owns todo claiming and completion.
+3. Do not use Harness-native file or shell tools while this Plan Skill is active. Use only the tools registered by the Vibe Studio Plan group. If an implementation detail requires repository inspection, ask the user to switch this Agent to an appropriate execution setup or delegate the inspection to an Agent that has the required capabilities.
+4. Do not claim, complete, release, or otherwise change execution state of todos. Planning tools can create and revise the plan; the Vibe Studio Execute Skill owns todo claiming and completion.
 5. Do not claim that a task is implemented or verified merely because a todo was created or discussed.
 6. Ask the user only for decisions that materially change the plan. Use `ask_user_question`, wait for the answer, and then update the plan rather than guessing.
 
@@ -65,4 +65,4 @@ Read [the Plan MCP tool guide](./mcp-tools.md) for exact tool inputs, outputs, a
 - Report the plan in dependency order and identify decisions awaiting the user or another Agent.
 - Distinguish research findings from assumptions and proposed work.
 - State plainly that execution has not happened when only planning tools were used.
-- When the plan is ready, explain which todo(s) can be selected with MicroLink Execute. Do not begin implementation under this Skill.
+- When the plan is ready, explain which todo(s) can be selected with Vibe Studio Execute. Do not begin implementation under this Skill.

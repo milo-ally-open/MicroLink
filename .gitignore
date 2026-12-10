@@ -1,12 +1,13 @@
 # Dependencies and copied runtime assets
 /node_modules/
+**/node_modules/
 /src/renderer/public/zrimo/
 /.pnpm-store/
 /npm-cache/
 
 # Local application state, credentials, and developer-specific configuration
 /.dev-user-data/
-/.dev-microlink-data/
+/.dev-vibestudio-data/
 /.dev-remote-browser-data/
 /.agents.json
 /.vscode/
@@ -22,22 +23,22 @@
 *.db-shm
 *.db-wal
 
-# Keep project Skills trackable while ignoring other local .microlink state
-/.microlink/*
-!/.microlink/skills/
-/.microlink/skills/*
-!/.microlink/skills/**/
-!/.microlink/skills/**/SKILL.md
-!/.microlink/skills/**/mcp-tools.md
-!/.microlink/codex/
-!/.microlink/dsh/
-/.microlink/codex/*
-/.microlink/dsh/*
-!/.microlink/codex/skills/
-!/.microlink/dsh/skills/
+# Keep project Skills trackable while ignoring other local .vibestudio state
+/.vibestudio/*
+!/.vibestudio/skills/
+/.vibestudio/skills/*
+!/.vibestudio/skills/**/
+!/.vibestudio/skills/**/SKILL.md
+!/.vibestudio/skills/**/mcp-tools.md
+!/.vibestudio/codex/
+!/.vibestudio/dsh/
+/.vibestudio/codex/*
+/.vibestudio/dsh/*
+!/.vibestudio/codex/skills/
+!/.vibestudio/dsh/skills/
 
 # User-generated workspace attachments
-**/.microlink/attachments/
+**/.vibestudio/attachments/
 
 # Generated builds, runtime binaries, installers, and packaging output
 /dist/

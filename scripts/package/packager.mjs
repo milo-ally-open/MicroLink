@@ -24,7 +24,7 @@ const configurations = {
     arch: "x64",
     output: "win",
     args: ["--win", "nsis", "--x64"],
-    artifact: /^MicroLink-.*-setup-x64\.exe$/i,
+    artifact: /^Vibe-Studio-.*-setup-x64\.exe$/i,
     minimumArtifactBytes: 100 * 1024 * 1024
   },
   mac: {
@@ -32,7 +32,7 @@ const configurations = {
     arch: process.arch,
     output: "mac",
     args: ["--mac", "dmg", `--${process.arch}`],
-    artifact: /^MicroLink-.*-(x64|arm64)\.dmg$/i,
+    artifact: /^Vibe-Studio-.*-(x64|arm64)\.dmg$/i,
     minimumArtifactBytes: 50 * 1024 * 1024
   },
   linux: {
@@ -40,7 +40,7 @@ const configurations = {
     arch: process.arch,
     output: "linux",
     args: ["--linux", "AppImage", "deb", `--${process.arch}`],
-    artifact: /^MicroLink-.*\.(AppImage|deb)$/i,
+    artifact: /^Vibe-Studio-.*\.(AppImage|deb)$/i,
     minimumArtifactBytes: 50 * 1024 * 1024
   }
 };
@@ -83,7 +83,7 @@ function addSignalHandlers() {
 function assertSupportedNode() {
   const [major, minor, patch] = process.versions.node.split(".").map(Number);
   const meetsFloor = major > 24 || (major === 24 && (minor > 22 || (minor === 22 && patch >= 3)));
-  if (!meetsFloor) throw new Error(`Use Node.js 24.22.3 or later to package MicroLink. Current: ${process.versions.node}.`);
+  if (!meetsFloor) throw new Error(`Use Node.js 24.22.3 or later to package VibeStudio. Current: ${process.versions.node}.`);
 }
 
 function runCommand(executable, args, label, options = {}) {
@@ -199,7 +199,7 @@ async function removeFreshBuildStaging(platform, releaseDirectory, packageManife
     }
     try {
       const marker = platform === "mac"
-        ? path.join(target, "MicroLink.app", "Contents", "Resources", "app.asar")
+        ? path.join(target, "VibeStudio.app", "Contents", "Resources", "app.asar")
         : path.join(target, "resources", "app.asar");
       const markerInfo = await stat(marker);
       if (markerInfo.mtimeMs >= startedAt - 2000) {
@@ -271,10 +271,10 @@ async function findResourceDirectory(root, depth = 0) {
 
 async function findAppExecutable(root, resourcesPath, platform) {
   const candidates = platform === "darwin"
-    ? [path.join(path.dirname(resourcesPath), "MacOS", "MicroLink")]
+    ? [path.join(path.dirname(resourcesPath), "MacOS", "VibeStudio")]
     : platform === "win32"
-      ? [path.join(path.dirname(resourcesPath), "MicroLink.exe")]
-      : [path.join(path.dirname(resourcesPath), "microlink"), path.join(path.dirname(resourcesPath), "MicroLink")];
+      ? [path.join(path.dirname(resourcesPath), "VibeStudio.exe")]
+      : [path.join(path.dirname(resourcesPath), "vibestudio"), path.join(path.dirname(resourcesPath), "VibeStudio")];
   for (const candidate of candidates) if (await fileExists(candidate)) return candidate;
   // AppImage and Debian layouts may place the executable next to the bundle's
   // outer directory; search only a few levels to avoid traversing resources.
@@ -287,7 +287,7 @@ async function findAppExecutable(root, resourcesPath, platform) {
     catch { continue; }
     for (const entry of entries) {
       const target = path.join(directory, entry.name);
-      if (entry.isFile() && (entry.name === "MicroLink.exe" || entry.name === "MicroLink" || entry.name === "microlink")) {
+      if (entry.isFile() && (entry.name === "VibeStudio.exe" || entry.name === "VibeStudio" || entry.name === "vibestudio")) {
         const siblingResources = path.join(directory, "resources", "app.asar");
         if (await fileExists(siblingResources)) return target;
       } else if (entry.isDirectory() && entry.name !== "resources" && entry.name !== "node_modules") {
@@ -295,7 +295,7 @@ async function findAppExecutable(root, resourcesPath, platform) {
       }
     }
   }
-  throw new Error(`Could not find the MicroLink executable beside packaged resources at ${resourcesPath}.`);
+  throw new Error(`Could not find the VibeStudio executable beside packaged resources at ${resourcesPath}.`);
 }
 
 async function assertPackagedElectronRuntime(executable, resourcesPath) {
@@ -315,14 +315,14 @@ async function assertPackagedElectronRuntime(executable, resourcesPath) {
 }
 
 async function runApplicationBootSmokeOnce(executable, workingRoot, platform, attempt) {
-  const isolatedData = await mkdtemp(path.join(os.tmpdir(), "microlink-package-smoke-data-"));
-  const smokeEnv = { ...process.env, MICROLINK_PACKAGE_SMOKE_TEST: "1", MICROLINK_PACKAGE_SMOKE_DATA: isolatedData };
+  const isolatedData = await mkdtemp(path.join(os.tmpdir(), "vibestudio-package-smoke-data-"));
+  const smokeEnv = { ...process.env, VIBESTUDIO_PACKAGE_SMOKE_TEST: "1", VIBESTUDIO_PACKAGE_SMOKE_DATA: isolatedData };
   const command = platform === "linux" && !process.env.DISPLAY
     ? "xvfb-run"
     : executable;
   const loggingArgs = ["--enable-logging=stderr"];
   const args = command === "xvfb-run" ? ["-a", executable, ...loggingArgs] : loggingArgs;
-  log(`\n> Launch packaged MicroLink and wait for renderer readiness (attempt ${attempt})\n`);
+  log(`\n> Launch packaged VibeStudio and wait for renderer readiness (attempt ${attempt})\n`);
   const child = spawn(command, args, { cwd: workingRoot, env: smokeEnv, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
   activeChildren.add(child);
   let output = "";
@@ -337,7 +337,7 @@ async function runApplicationBootSmokeOnce(executable, workingRoot, platform, at
       const text = chunk.toString();
       output = `${output}${text}`.slice(-16_000);
       log(text);
-      if (!settled && output.includes("MicroLink renderer ready.")) {
+      if (!settled && output.includes("Vibe Studio renderer ready.")) {
         settled = true;
         clearTimeout(timeout);
         resolve();
@@ -378,7 +378,7 @@ async function runApplicationBootSmokeOnce(executable, workingRoot, platform, at
       }
     }
     activeChildren.delete(child);
-    await removeTemporaryTree(isolatedData, "microlink-package-smoke-data-");
+    await removeTemporaryTree(isolatedData, "vibestudio-package-smoke-data-");
   }
 }
 
@@ -413,28 +413,28 @@ async function runWindowsInstallerSmoke(installerPath) {
     "HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall"
   ];
   const hasExistingRegistration = uninstallRoots.some((root) => {
-    const result = spawnSync("reg.exe", ["query", root, "/s", "/f", "MicroLink"], { encoding: "utf8", windowsHide: true });
-    return result.status === 0 && /DisplayName\s+REG_SZ\s+MicroLink(?:\s|$)/im.test(result.stdout || "");
+    const result = spawnSync("reg.exe", ["query", root, "/s"], { encoding: "utf8", windowsHide: true });
+    return result.status === 0 && /DisplayName\s+REG_SZ\s+(?:Vibe Studio|MicroLink)(?:\s|$)/im.test(result.stdout || "");
   });
   if (hasExistingRegistration && process.env.CI !== "true") {
-    log("A MicroLink install is already registered on this computer. To preserve its uninstall entry and shortcuts, extracting the generated NSIS payload into an isolated temporary directory; clean CI installs and uninstalls the exact installer.\n");
+    log("A VibeStudio install is already registered on this computer. To preserve its uninstall entry and shortcuts, extracting the generated NSIS payload into an isolated temporary directory; clean CI installs and uninstalls the exact installer.\n");
     await runWindowsInstallerArchiveSmoke(installerPath);
     return;
   }
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "microlink-package-e2e-"));
+  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "vibestudio-package-e2e-"));
   const installDirectory = path.join(temporaryRoot, "installed-app");
   try {
     await runCommand(installerPath, ["/S", `/D=${installDirectory}`], "Silently install generated Windows installer into isolated temporary directory", { timeoutMs: 15 * 60_000 });
     await validateInstalledBundle(installDirectory, "win32");
-    const uninstaller = path.join(installDirectory, "Uninstall MicroLink.exe");
+    const uninstaller = path.join(installDirectory, "Uninstall VibeStudio.exe");
     if (await fileExists(uninstaller)) await runCommand(uninstaller, ["/S"], "Uninstall Windows packaging smoke-test copy", { timeoutMs: 3 * 60_000 });
   } finally {
-    await removeTemporaryTree(temporaryRoot, "microlink-package-e2e-");
+    await removeTemporaryTree(temporaryRoot, "vibestudio-package-e2e-");
   }
 }
 
 async function runWindowsInstallerArchiveSmoke(installerPath) {
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "microlink-package-e2e-"));
+  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "vibestudio-package-e2e-"));
   try {
     const sevenZipModulePath = path.join(projectRoot, "node_modules", "app-builder-lib", "out", "toolsets", "7zip.js");
     const sevenZipModule = await import(pathToFileURL(sevenZipModulePath).href);
@@ -444,12 +444,12 @@ async function runWindowsInstallerArchiveSmoke(installerPath) {
     await runCommand(sevenZipPath, ["x", "-bd", installerPath, `-o${temporaryRoot}`, "-y"], "Extract generated NSIS payload without changing installation state", { timeoutMs: 5 * 60_000 });
     await validateInstalledBundle(temporaryRoot, "win32", temporaryRoot);
   } finally {
-    await removeTemporaryTree(temporaryRoot, "microlink-package-e2e-");
+    await removeTemporaryTree(temporaryRoot, "vibestudio-package-e2e-");
   }
 }
 
 async function runMacDmgSmoke(dmgPath) {
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "microlink-package-e2e-"));
+  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "vibestudio-package-e2e-"));
   const mountPath = path.join(temporaryRoot, "mounted-dmg");
   await mkdir(mountPath);
   let attached = false;
@@ -458,16 +458,16 @@ async function runMacDmgSmoke(dmgPath) {
     attached = true;
     const entries = await readdir(mountPath, { withFileTypes: true });
     const appBundle = entries.find((entry) => entry.isDirectory() && entry.name.endsWith(".app"));
-    if (!appBundle) throw new Error("Generated macOS DMG does not contain a MicroLink .app bundle.");
+    if (!appBundle) throw new Error("Generated macOS DMG does not contain a VibeStudio .app bundle.");
     await validateInstalledBundle(path.join(mountPath, appBundle.name), "darwin", temporaryRoot);
   } finally {
     if (attached) await runCommand("hdiutil", ["detach", mountPath, "-force"], "Detach macOS DMG smoke-test volume", { timeoutMs: 60_000 }).catch((error) => log(`${safeError(error)}\n`));
-    await removeTemporaryTree(temporaryRoot, "microlink-package-e2e-");
+    await removeTemporaryTree(temporaryRoot, "vibestudio-package-e2e-");
   }
 }
 
 async function runLinuxArtifactSmoke(artifactPath, kind) {
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "microlink-package-e2e-"));
+  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), "vibestudio-package-e2e-"));
   try {
     let packageRoot;
     if (kind === "deb") {
@@ -480,7 +480,7 @@ async function runLinuxArtifactSmoke(artifactPath, kind) {
     }
     await validateInstalledBundle(packageRoot, "linux", temporaryRoot);
   } finally {
-    await removeTemporaryTree(temporaryRoot, "microlink-package-e2e-");
+    await removeTemporaryTree(temporaryRoot, "vibestudio-package-e2e-");
   }
 }
 
@@ -495,7 +495,7 @@ async function writeArtifactMetadata(artifact, packageManifest, packageLockHash,
   await writeFile(`${artifact.path}.sha256`, `${hash}  ${artifact.name}\n`, "ascii");
   const platformName = platform === "win" ? "Windows NSIS" : platform === "mac" ? "macOS DMG" : "Linux AppImage/DEB";
   const info = [
-    "Product: MicroLink",
+    "Product: Vibe Studio",
     `Version: ${packageManifest.version}`,
     `Target: ${platformName} ${process.arch}`,
     "Node.js runtime: Electron-bundled Node mode (RunAsNode fuse enabled)",
@@ -534,7 +534,7 @@ export async function packagePlatform(platform) {
   const logPath = path.join(logsDirectory, `package-${platform}-${config.arch}-${timestamp}.log`);
   currentLogPath = logPath;
   logStream = createWriteStream(logPath, { flags: "wx" });
-  log(`MicroLink ${platform} package pipeline\nNode ${process.versions.node} · ${process.platform} ${process.arch}\nDetailed log: ${logPath}\n`);
+  log(`VibeStudio ${platform} package pipeline\nNode ${process.versions.node} · ${process.platform} ${process.arch}\nDetailed log: ${logPath}\n`);
   addSignalHandlers();
 
   const codexStageExists = await fileExists(path.join(projectRoot, "build", "codex-acp-runtime"));
