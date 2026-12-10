@@ -19,7 +19,7 @@ const platformOptions = {
       createDesktopShortcut: true,
       createStartMenuShortcut: true,
       shortcutName: "MicroLink",
-      runAfterFinish: false,
+      runAfterFinish: true,
       deleteAppDataOnUninstall: false,
       include: "scripts/win/installer.nsh"
     }

@@ -70,12 +70,16 @@ export class McpHostProcessService implements AgentToolServerPort {
     }
     this.applicationApi.register(token, context, pluginTools);
     this.registrations.set(registrationId, { token, context, pluginTools });
+    const currentPluginTools = (): PluginMcpToolDefinition[] => this.registrations.get(registrationId)?.pluginTools ?? pluginTools;
     let disposed = false;
     return {
       mcpServers: mcpServers.map((server) => ({ ...server, url: endpoint })),
       updateTools: async (nextTools) => {
         if (disposed) throw new Error("MCP session registration has expired.");
-        const normalized = [...new Set([...nextTools, ...pluginTools.map(({ pluginId, id }) => `plugin_${pluginId.replaceAll("-", "_")}__${id.replaceAll("-", "_")}`)])];
+        // Plugin tools can be registered after this ACP session starts. Read the
+        // live registration instead of the initial snapshot captured above, or
+        // the next Skill/tool-group update silently disables freshly-added tools.
+        const normalized = [...new Set([...nextTools, ...currentPluginTools().map(({ pluginId, id }) => `plugin_${pluginId.replaceAll("-", "_")}__${id.replaceAll("-", "_")}`)])];
         await this.request("update-tools", { registrationId, enabledTools: normalized });
         this.applicationApi.updateTools(token, normalized);
         context.enabledTools = normalized;

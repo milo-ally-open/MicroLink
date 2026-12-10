@@ -168,6 +168,17 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   assert.equal(recoveredCall.status, 200);
   assert.equal((await recoveredCall.json()).ok, true, "A newly registered session should work after Host recovery.");
 
+  const recoveredClient = new Client({ name: "microlink-plugin-mcp-test", version: "1.0.0" }, {
+    listChanged: { tools: { onChanged: (_error, tools) => { if (tools?.some(({ name }) => name === "plugin_sample_plugin__echo_tool")) pluginToolRefreshResolver?.(tools); } } }
+  });
+  clients.push(recoveredClient);
+  await recoveredClient.connect(new StreamableHTTPClientTransport(new URL(recovered.mcpServers[0].url), { requestInit: { headers: { Authorization: recoveredAuthorization } } }));
+  assert.equal(recoveredClient.getServerCapabilities()?.tools?.listChanged, true, JSON.stringify(recoveredClient.getServerCapabilities()));
+  // MCP clients establish their notification SSE stream immediately after the
+  // initialized notification; wait for that GET before simulating a later edit.
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  let pluginToolRefreshResolver;
+  const pluginToolRefresh = new Promise((resolve) => { pluginToolRefreshResolver = resolve; });
   pluginTools = [{
     id: "echo-tool",
     pluginId: "sample-plugin",
@@ -176,13 +187,16 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
     inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"], additionalProperties: false }
   }];
   await host.updatePluginTools(pluginTools);
-  const recoveredClient = new Client({ name: "microlink-plugin-mcp-test", version: "1.0.0" });
-  clients.push(recoveredClient);
-  await recoveredClient.connect(new StreamableHTTPClientTransport(new URL(recovered.mcpServers[0].url), { requestInit: { headers: { Authorization: recoveredAuthorization } } }));
   const pluginToolName = "plugin_sample_plugin__echo_tool";
+  const notifiedTools = await Promise.race([pluginToolRefresh, new Promise((_, reject) => setTimeout(() => reject(new Error("The active MCP client did not receive tools/list_changed.")), 3000))]);
+  assert.equal(notifiedTools.some(({ name }) => name === pluginToolName), true, "A connected Agent MCP client must be notified as soon as plugin tools are added.");
   assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), true, "Enabled plugin MCP tools should be registered in the active session.");
   const pluginResult = JSON.parse((await recoveredClient.callTool({ name: pluginToolName, arguments: { message: "hello" } })).content[0].text);
   assert.deepEqual(pluginResult, { pluginId: "sample-plugin", toolId: "echo-tool", received: { message: "hello" } });
+  await recovered.updateTools(["workspace_todo_list"]);
+  assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), true, "A later Skill/tool-group update must not disable plugin tools registered after the ACP session started.");
+  const pluginResultAfterGroupUpdate = JSON.parse((await recoveredClient.callTool({ name: pluginToolName, arguments: { message: "still live" } })).content[0].text);
+  assert.deepEqual(pluginResultAfterGroupUpdate, { pluginId: "sample-plugin", toolId: "echo-tool", received: { message: "still live" } });
   pluginTools = [];
   await host.updatePluginTools(pluginTools);
   assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), false, "Disabling/removing a plugin should remove its tool from active sessions.");

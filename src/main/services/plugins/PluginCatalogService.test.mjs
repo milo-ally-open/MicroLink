@@ -130,7 +130,7 @@ test("plugin startup rejects MCP tools that do not match the declared MCP group"
   assert.deepEqual(runtime.listTools(), []);
 });
 
-test("plugin catalog MCP creation scaffolds a paired Renderer/backend package and hot-starts it", async (t) => {
+test("plugin catalog creates a minimal Node.js package without forcing a Renderer, MCP group, or Skill", async (t) => {
   const userData = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-mcp-crud-"));
   const bundled = await mkdtemp(path.join(os.tmpdir(), "microlink-plugin-mcp-bundled-"));
   t.after(async () => { await rm(userData, { recursive: true, force: true }); await rm(bundled, { recursive: true, force: true }); });
@@ -143,24 +143,15 @@ test("plugin catalog MCP creation scaffolds a paired Renderer/backend package an
   const plugin = created.plugins.find(({ id }) => id === "agent-notes");
   assert.equal(plugin?.enabled, true, "new packages hot-start when created");
   assert.equal(plugin?.status, "running", JSON.stringify(plugin));
-  assert.deepEqual(plugin?.panels.map(({ entry }) => entry), ["renderer/index.html"]);
-  assert.deepEqual(plugin?.mcpGroups?.map(({ id, toolIds }) => [id, toolIds]), [["core", ["get-status"]]]);
+  assert.deepEqual(plugin?.panels, []);
+  assert.equal(plugin?.mcpGroups, undefined);
   const packageRoot = path.join(userData, "plugins", "agent-notes");
   const packageManifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
   const backend = await readFile(path.join(packageRoot, "index.mjs"), "utf8");
-  const panelHtml = await readFile(path.join(packageRoot, "renderer", "index.html"), "utf8");
-  const panelScript = await readFile(path.join(packageRoot, "renderer", "index.js"), "utf8");
-  const skill = await readFile(path.join(packageRoot, "skills", "agent-notes", "SKILL.md"), "utf8");
-  assert.equal(packageManifest.microlink.panels[0].entry, "renderer/index.html");
-  assert.equal(packageManifest.microlink.packageContractVersion, 1);
-  assert.match(backend, /api\.registerAction\("get-status"/);
-  assert.match(backend, /api\.registerTool\([\s\S]*id: "get-status"/);
-  assert.match(panelHtml, /renderer|<script type="module" src="\.\/index\.js"/);
-  assert.match(panelScript, /type: "invoke-action"[\s\S]*actionId: "get-status"/);
-  assert.match(skill, /microlink-mcp-group: agent-notes\/core/);
-  assert.match(skill, /get-status/);
-  assert.deepEqual(await runtime.invokeAction("agent-notes", "get-status", {}), { pluginId: "agent-notes", status: "ready" });
-  assert.deepEqual(await runtime.invokeTool("agent-notes", "get-status", {}), { pluginId: "agent-notes", status: "ready" });
+  assert.equal(packageManifest.microlink.panels, undefined);
+  assert.equal(packageManifest.microlink.mcpGroups, undefined);
+  assert.match(backend, /export async function activate\(api\)/);
+  assert.match(backend, /api\.log\("info"/);
   const updated = await catalog.updatePlugin({ id: "agent-notes", description: "A refreshed note panel." });
   assert.equal(updated.plugins.find(({ id }) => id === "agent-notes")?.description, "A refreshed note panel.");
   assert.equal((await catalog.getPlugin("agent-notes")).name, "Agent Notes");
@@ -171,11 +162,11 @@ test("plugin catalog MCP creation scaffolds a paired Renderer/backend package an
 test("plugin package manifests validate executable entries, panels, and Skill MCP associations", () => {
   const pkg = packageJson();
   assert.equal(parsePluginManifest(pkg.microlink, pkg).main, "index.mjs");
+  assert.deepEqual(parsePluginManifest({ ...pkg.microlink, panels: undefined, mcpGroups: undefined }, pkg).panels, [], "MicroLink UI and Agent tools are optional package contributions.");
   assert.deepEqual(parsePluginManifest(pkg.microlink, pkg).mcpGroups[0].toolIds, ["sample-tool"]);
   assert.throws(() => parsePluginManifest(pkg.microlink, { ...pkg, main: "../outside.mjs" }), /main/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, skillsDirectory: "../outside" }, pkg), /relative path/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, panels: [{ ...pkg.microlink.panels[0], entry: "../outside.html" }] }, pkg), /Panel entry/);
-  assert.throws(() => parsePluginManifest({ ...pkg.microlink, packageContractVersion: 1, panels: [] }, pkg), /at least one Renderer panel/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, panels: [{ id: "browser", title: "Browser", description: "", icon: "globe", hostView: "browser" }] }, pkg), /hostView/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, mcpGroups: [{ id: "planning", name: "Planning", description: "", toolIds: ["not valid"] }] }, pkg), /tool IDs/);
   assert.throws(() => parsePluginManifest({ ...pkg.microlink, mcpGroups: [pkg.microlink.mcpGroups[0], { ...pkg.microlink.mcpGroups[0], id: "another-group" }] }, pkg), /exactly one MCP group/);

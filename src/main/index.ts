@@ -238,38 +238,20 @@ function updatePendingCounts(event?: CoreEvent): void {
 }
 
 function buildTrayMenu(): Electron.Menu {
-  const preferences = desktopNotifications?.getPreferences();
-  const categoryItems: Array<[NotificationCategory, string]> = [
-    ["permission", "权限审批"], ["question", "Agent 提问"], ["complete", "任务完成"], ["failure", "任务失败"]
-  ];
+  const language = stateRepository?.loadAppData()?.language ?? "zh-CN";
+  const copy = language === "en"
+    ? { open: "Open MicroLink", approvals: (count: number) => `Pending approvals (${count})`, questions: (count: number) => `Waiting for answers (${count})`, background: "Keep running in background", quit: "Quit MicroLink" }
+    : language === "ja"
+      ? { open: "MicroLink を開く", approvals: (count: number) => `承認待ち（${count}）`, questions: (count: number) => `回答待ち（${count}）`, background: "バックグラウンドで実行", quit: "MicroLink を終了" }
+      : { open: "打开 MicroLink", approvals: (count: number) => `待处理审批（${count}）`, questions: (count: number) => `等待回答（${count}）`, background: "退出到后台运行", quit: "彻底退出 MicroLink" };
   return Menu.buildFromTemplate([
-    { label: "打开 MicroLink", click: () => showMainWindow() },
+    { label: copy.open, click: () => showMainWindow() },
     { type: "separator" },
-    { label: `待处理审批（${pendingApprovals.size}）`, enabled: pendingApprovals.size > 0, click: () => showMainWindow(pendingApprovals.values().next().value) },
-    { label: `等待回答（${pendingQuestions.size}）`, enabled: pendingQuestions.size > 0, click: () => showMainWindow(pendingQuestions.values().next().value) },
+    { label: copy.approvals(pendingApprovals.size), enabled: pendingApprovals.size > 0, click: () => showMainWindow(pendingApprovals.values().next().value) },
+    { label: copy.questions(pendingQuestions.size), enabled: pendingQuestions.size > 0, click: () => showMainWindow(pendingQuestions.values().next().value) },
     { type: "separator" },
-    {
-      label: "通知类型",
-      submenu: categoryItems.map(([category, label]) => ({
-        label, type: "checkbox" as const, checked: preferences?.enabled[category] ?? true,
-        click: async (item: Electron.MenuItem) => {
-          await desktopNotifications?.update({ enabled: { [category]: item.checked } as Partial<Record<NotificationCategory, boolean>> });
-          updatePendingCounts();
-        }
-      }))
-    },
-    {
-      label: "提示音",
-      submenu: [
-        { label: "默认音效", type: "radio", checked: preferences?.sound.mode === "default", click: async () => { await desktopNotifications?.update({ sound: { mode: "default" } }); updatePendingCounts(); } },
-        { label: "静音", type: "radio", checked: preferences?.sound.mode === "none", click: async () => { await desktopNotifications?.update({ sound: { mode: "none" } }); updatePendingCounts(); } },
-        { label: "选择自定义音频…", click: () => { void chooseCustomNotificationSound(); } },
-        { label: "试听当前音效", enabled: preferences?.sound.mode !== "none", click: () => { void playNotificationSound(preferences?.sound); } }
-      ]
-    },
-    { type: "separator" },
-    { label: "退出到后台运行", click: () => mainWindow?.hide() },
-    { label: "彻底退出 MicroLink", click: () => { isQuitting = true; app.quit(); } }
+    { label: copy.background, click: () => mainWindow?.hide() },
+    { label: copy.quit, click: () => { isQuitting = true; app.quit(); } }
   ]);
 }
 
@@ -728,7 +710,7 @@ app.whenReady().then(async () => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.downloadsEvent, items);
   });
   browserPlugin.register();
-  registerIpcHandlers(core, electronDesktop, pluginCatalog);
+  registerIpcHandlers(core, electronDesktop, pluginCatalog, () => updatePendingCounts());
   registerWorkspaceTodoIpcHandlers(core);
   terminalPlugin.register();
   registerRemoteWorkspaceIpcHandlers(core);

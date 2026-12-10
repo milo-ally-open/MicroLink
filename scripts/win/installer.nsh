@@ -1,6 +1,10 @@
 !include "nsProcess.nsh"
 !include "getProcessInfo.nsh"
 
+; electron-builder hides install details by default. Override it at script
+; scope so users can see the detailed progress log during installation.
+ShowInstDetails show
+
 Var pid
 
 ; Use the conventional per-user app directory for a first install. Windows may

@@ -16,12 +16,11 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
       (value.packageContractVersion !== undefined && value.packageContractVersion !== 1) ||
       !isBoundedText(packageFields?.name, 1, 214) ||
       !isBoundedText(value.name, 1, 80) || !isBoundedText(packageFields?.version, 1, 40) || !isBoundedText(value.description, 0, 400) ||
-      !isIcon(value.icon) || !Array.isArray(value.panels) || value.panels.length > 12 ||
+      !isIcon(value.icon) || (value.panels !== undefined && (!Array.isArray(value.panels) || value.panels.length > 12)) ||
       !isBoundedText(packageFields?.main, 1, 240) || !isRelativePath(packageFields!.main as string)) {
     throw new Error("Plugin package is invalid. Check package.json name, version, main and microlink metadata.");
   }
-  const panels = value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn));
-  if (value.packageContractVersion === 1 && panels.length === 0) throw new Error("A package-contract-v1 plugin must declare at least one Renderer panel.");
+  const panels = Array.isArray(value.panels) ? value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn)) : [];
   if (new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Plugin panel IDs must be unique within the plugin.");
   const mcpGroups = value.mcpGroups === undefined ? [] : parseMcpGroups(value.mcpGroups);
   const browserOrigins = value.browserOrigins === undefined ? undefined : parseBrowserOrigins(value.browserOrigins);

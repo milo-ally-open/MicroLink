@@ -26,7 +26,7 @@ function stopWorkspaceWatchesFor(webContentsId: number): void {
  */
 const coreConnections = new Map<number, { id: string; stop: () => void }>();
 
-export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort, plugins?: PluginCatalogService): void {
+export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort, plugins?: PluginCatalogService, onLanguageChanged?: () => void): void {
   ipcMain.handle(IPC.coreConnect, (event, connectionId) => {
     if (typeof connectionId !== "string" || connectionId.length < 1 || connectionId.length > 128) throw new Error("Invalid Core connection ID.");
     coreConnections.get(event.sender.id)?.stop();
@@ -50,7 +50,12 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort,
     stopWorkspaceWatchesFor(event.sender.id);
   });
   ipcMain.handle(IPC.loadAppData, () => core.loadApplicationData());
-  ipcMain.handle(IPC.appDataCommand, (_event, command) => core.updateApplicationData(requireApplicationDataCommand(command, core.loadApplicationData(), "Invalid application data command.")));
+  ipcMain.handle(IPC.appDataCommand, (_event, command) => {
+    const validated = requireApplicationDataCommand(command, core.loadApplicationData(), "Invalid application data command.");
+    const updated = core.updateApplicationData(validated);
+    if (validated.type === "set-language") onLanguageChanged?.();
+    return updated;
+  });
   ipcMain.handle(IPC.status, () => core.getStatus());
   ipcMain.handle(IPC.agentSkills, (_event, workspaceId, agentIds) => {
     if (typeof workspaceId !== "string" || !/^[a-zA-Z0-9_-]{1,180}$/.test(workspaceId) || !Array.isArray(agentIds) || agentIds.length > 20 || agentIds.some((id) => typeof id !== "string" || id.length > 180)) throw new Error("Invalid Agent Skill catalog request.");

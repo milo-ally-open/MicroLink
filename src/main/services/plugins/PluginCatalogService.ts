@@ -1,4 +1,6 @@
 import { lstat, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
 import type { PluginCatalogSnapshot, PluginDescriptor, PluginManifest } from "../../../shared/contracts/plugins.ts";
@@ -84,7 +86,6 @@ export class PluginCatalogService {
     try {
       const pluginName = input.name.trim();
       const pluginDescription = input.description.trim();
-      const htmlText = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
       const packageJson = {
         name: `@microlink/${input.id}`,
         version: "0.1.0",
@@ -92,131 +93,26 @@ export class PluginCatalogService {
         main: "index.mjs",
         microlink: {
           apiVersion: 1,
-          packageContractVersion: 1,
           id: input.id,
           name: pluginName,
           description: pluginDescription,
           icon: "puzzle",
-          panels: [{ id: "main", title: pluginName, description: pluginDescription, icon: "puzzle", entry: "renderer/index.html" }],
-          skillsDirectory: "skills",
-          mcpGroups: [{ id: "core", name: `${pluginName} Core`, description: `Agent operations provided by ${pluginName}.`, toolIds: ["get-status"] }],
           dependencies: []
         }
       };
       await writeFile(path.join(destination, "package.json"), `${JSON.stringify(packageJson, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-      await mkdir(path.join(destination, "renderer"));
-      await mkdir(path.join(destination, "skills", input.id), { recursive: true });
-      await writeFile(path.join(destination, "index.mjs"), `export function activate(api) {
-  api.registerAction("get-status", async () => ({ pluginId: api.pluginId, status: "ready" }));
-
-  api.registerTool({
-    id: "get-status",
-    name: "Get plugin status",
-    description: ${JSON.stringify(`Check that the ${pluginName} plugin backend is running.`)},
-    inputSchema: { type: "object", properties: {}, additionalProperties: false }
-  }, async () => ({ pluginId: api.pluginId, status: "ready" }));
+      await writeFile(path.join(destination, "index.mjs"), `/**
+ * MicroLink lifecycle adapter. Build any Node.js application structure you need
+ * beside this entry point; register MCP tools, Skills, or panels only when your
+ * package needs those integrations.
+ */
+export async function activate(api) {
+  api.log("info", "${pluginName.replaceAll("\"", "\\\"")} started");
+  return async () => {};
 }
+
 `, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "renderer", "index.html"), `<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light dark" />
-    <title>${htmlText(pluginName)}</title>
-    <link rel="stylesheet" href="./style.css" />
-  </head>
-  <body>
-    <main>
-      <p class="eyebrow">MICROLINK PLUGIN</p>
-      <h1>${htmlText(pluginName)}</h1>
-      <p class="description">${htmlText(pluginDescription)}</p>
-      <section class="status-card" aria-live="polite">
-        <span class="status-dot"></span>
-        <span id="status">Checking plugin backend…</span>
-      </section>
-    </main>
-    <script type="module" src="./index.js"></script>
-  </body>
-</html>
-`, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "renderer", "index.js"), `const status = document.querySelector("#status");
-const requestId = crypto.randomUUID();
-
-window.addEventListener("message", (event) => {
-  if (event.source !== window.parent) return;
-  const message = event.data;
-  if (message?.channel !== "microlink-plugin" || message.id !== requestId) return;
-  status.textContent = message.ok ? "Backend connected · " + message.result.status : "Backend unavailable · " + message.error;
-});
-
-window.parent.postMessage({
-  channel: "microlink-plugin",
-  type: "invoke-action",
-  id: requestId,
-  actionId: "get-status",
-  input: {}
-}, "*");
-`, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "renderer", "style.css"), `:root {
-  color-scheme: light dark;
-  font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
-  color: var(--ml-ink);
-  background: var(--ml-canvas);
-  --ml-canvas: light-dark(#f7f7f5, #0b0b0a);
-  --ml-surface: light-dark(#ffffff, #171716);
-  --ml-ink: light-dark(#171716, #f1f1ef);
-  --ml-muted: light-dark(#777773, #a4a4a0);
-  --ml-line: light-dark(#e6e6e2, #343432);
-  --ml-radius-card: 12px;
-  --ml-radius-control: 8px;
-  --ml-space-2: 8px;
-  --ml-space-3: 12px;
-  --ml-space-4: 16px;
-  --ml-space-5: 24px;
-}
-* { box-sizing: border-box; }
-body { min-width: 0; min-height: 100vh; margin: 0; padding: clamp(16px, 3vw, 28px); color: var(--ml-ink); background: var(--ml-canvas); }
-main { width: min(100%, 760px); margin: 0 auto; }
-.eyebrow { margin: 0 0 var(--ml-space-2); color: var(--ml-muted); font-size: 11px; letter-spacing: .08em; }
-h1 { margin: 0; font-size: 22px; line-height: 1.25; font-weight: 600; }
-.description { margin: var(--ml-space-2) 0 0; color: var(--ml-muted); }
-.status-card { display: flex; align-items: center; gap: var(--ml-space-3); margin-top: var(--ml-space-5); padding: var(--ml-space-4); border: 1px solid var(--ml-line); border-radius: var(--ml-radius-card); background: var(--ml-surface); }
-.status-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--ml-muted); }
-button, input, select, textarea { color: inherit; font: inherit; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--ml-muted); outline-offset: 2px; }
-@media (max-width: 520px) { body { padding: 16px; } }
-`, { encoding: "utf8", flag: "wx" });
-      const skillName = pluginName.replaceAll(":", "-");
-      await writeFile(path.join(destination, "skills", input.id, "SKILL.md"), `---
-name: ${skillName}
-description: Use the ${skillName} plugin's MCP tools to operate its renderer-backed feature.
-microlink-mcp-group: ${input.id}/core
----
-
-# ${skillName}
-
-Use this Skill when a task requires the ${pluginName} plugin. First inspect the available tools in the ${input.id}/core group and read each tool description and input schema. Use only those tools for this plugin's backend operations. The plugin renderer is a human-facing view of the same feature; do not assume that displaying data in the panel performs an Agent operation.
-
-## Workflow
-
-1. Check the current plugin state and relevant data with the plugin's read/status tools.
-2. Validate required identifiers and values before changing state.
-3. Call the narrowest matching MCP tool and inspect its complete result.
-4. Report what changed, including any operation that failed. Do not claim success without a successful tool result.
-
-## Tool group
-
-The ${input.id}/core group is declared in package.json under microlink.mcpGroups. Its initial tool is get-status. Keep this Skill aligned with that group's registered tool IDs and schemas when the package changes.
-`, { encoding: "utf8", flag: "wx" });
-      await writeFile(path.join(destination, "README.md"), `# ${pluginName}
-
-${pluginDescription}
-
-This MicroLink plugin is a complete Node.js package with a backend entry point (index.mjs), a sandboxed Renderer panel (renderer/), and an Agent Skill linked to its MCP tool group (skills/${input.id}/SKILL.md).
-
-The starter status action and MCP tool demonstrate the Renderer-to-backend boundary. Add feature logic to the backend and call it from the panel only through registered actions. Add Agent operations as MCP tools, then update the matching MCP group and Skill together. Never use Node, Electron, or direct IPC from the Renderer.
-`, { encoding: "utf8", flag: "wx" });
+      await writeFile(path.join(destination, "README.md"), `# ${pluginName}\n\n${pluginDescription}\n\nThis is a standard Node.js package hosted by MicroLink. Organize its source, dependencies, services, and optional UI however the application needs. Add MicroLink panels, MCP tools, or Skills only when the package needs to integrate those capabilities.\n`, { encoding: "utf8", flag: "wx" });
       this.settings.enabled[input.id] = true;
       await this.persistSettings();
       this.dirtyPluginIds.add(input.id);
@@ -377,7 +273,7 @@ The starter status action and MCP tool demonstrate the Renderer-to-backend bound
       if (cycleNodes.has(id)) continue;
       const root = this.pluginRoots.get(id);
       if (!root) continue;
-      try { await this.runtime.activate(manifest, root); this.runtimeErrors.delete(id); }
+      try { await installPluginDependencies(root); await this.runtime.activate(manifest, root); this.runtimeErrors.delete(id); }
       catch (error) { this.runtimeErrors.set(id, error instanceof Error ? error.message : String(error)); }
     }
   }
@@ -408,4 +304,44 @@ The starter status action and MCP tool demonstrate the Renderer-to-backend bound
     await writeFile(tempFile, `${JSON.stringify(this.settings, null, 2)}\n`, "utf8");
     await rename(tempFile, this.settingsFile);
   }
+}
+
+/** Install package dependencies before activation, and again only when dependency metadata changes. */
+async function installPluginDependencies(directory: string): Promise<void> {
+  const packageValue = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8")) as Record<string, unknown>;
+  const dependencyFields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+  const dependencies = Object.fromEntries(dependencyFields.map((key) => [key, packageValue[key] ?? {}]));
+  if (!dependencyFields.some((key) => {
+    const value = packageValue[key];
+    return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length > 0;
+  })) return;
+
+  const lockFiles = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"];
+  const readLocks = () => Promise.all(lockFiles.map(async (name) => [name, await readFile(path.join(directory, name), "utf8").catch(() => "")] as const));
+  const locks = await readLocks();
+  const fingerprint = createHash("sha256").update(JSON.stringify({ dependencies, locks })).digest("hex");
+  const markerPath = path.join(directory, ".microlink-dependencies.json");
+  const installedFingerprint = await readFile(markerPath, "utf8").then((text) => (JSON.parse(text) as { fingerprint?: unknown }).fingerprint).catch(() => null);
+  if (installedFingerprint === fingerprint) return;
+
+  const packageManager = locks.find(([name, content]) => content && name === "pnpm-lock.yaml") ? "pnpm"
+    : locks.find(([name, content]) => content && name === "yarn.lock") ? "yarn" : "npm";
+  const args = packageManager === "pnpm" ? ["install"] : packageManager === "yarn" ? ["install", "--non-interactive"] : ["install", "--no-audit", "--no-fund"];
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(packageManager, args, { cwd: directory, windowsHide: true, shell: process.platform === "win32", stdio: ["ignore", "pipe", "pipe"] });
+    let output = "";
+    const append = (chunk: Buffer) => { output = `${output}${chunk.toString("utf8")}`.slice(-8000); };
+    child.stdout.on("data", append);
+    child.stderr.on("data", append);
+    const timer = setTimeout(() => { child.kill(); reject(new Error(`Installing ${packageManager} dependencies timed out after 5 minutes.`)); }, 5 * 60_000);
+    timer.unref();
+    child.once("error", (error) => { clearTimeout(timer); reject(new Error(`Could not start ${packageManager} for plugin dependencies: ${error.message}`)); });
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      if (code !== 0) reject(new Error(`${packageManager} install failed with exit code ${code ?? "unknown"}.${output ? `\n${output}` : ""}`));
+      else resolve();
+    });
+  });
+  const installed = createHash("sha256").update(JSON.stringify({ dependencies, locks: await readLocks() })).digest("hex");
+  await writeFile(markerPath, `${JSON.stringify({ fingerprint: installed })}\n`, "utf8");
 }

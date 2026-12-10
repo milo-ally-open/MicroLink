@@ -6,7 +6,7 @@ Select this Skill only with the existing `@Agent` then `$MicroLink Plugin` flow.
 
 - `microlink_plugin_list`: list built-in and user packages, including enabled/runtime status and declared panels/tools.
 - `microlink_plugin_get`: read one package descriptor and current runtime status by `plugin_id`.
-- `microlink_plugin_create`: create and immediately start a complete starter package using `plugin_id`, `name`, and `description`. The scaffold contains `package.json`, backend `index.mjs`, Renderer panel files in `renderer/`, `skills/<plugin-id>/SKILL.md`, and a `core` MCP group with a working status tool/action. Subsequent file changes hot-reload the package.
+- `microlink_plugin_create`: create and immediately start a minimal Node.js package using `plugin_id`, `name`, and `description`. It contains `package.json`, a small optional `index.mjs` lifecycle adapter, and a README. It does not force a panel, MCP tool, or Skill; add only the integrations the software needs. Subsequent package changes hot-reload.
 - `microlink_plugin_update`: update only a package's display `name` and/or `description`. Edit source, Renderer, Skill, and MCP group files in the package directory exposed by the MicroLink Plugin workspace/file tools.
 - `microlink_plugin_set_enabled`: start or stop a user package. Starting executes its Node backend with the current user's OS permissions. Do not enable a new package without authorization.
 - `microlink_plugin_remove`: permanently delete a user package and its files. Confirm the exact ID and intended removal. Built-in Browser and Terminal cannot be disabled or removed.
