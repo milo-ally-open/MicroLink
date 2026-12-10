@@ -29,42 +29,44 @@ export function applyCodexEnvironment(environment: NodeJS.ProcessEnv, agent: Cod
 
   const model = (agent?.model ?? "").trim();
   const reasoningEffort = agent?.reasoningEffort ?? "";
-  if (model || reasoningEffort || agent?.capabilities?.mode === "custom") {
-    let config: Record<string, unknown> = {};
-    if (environment.CODEX_CONFIG) {
-      try {
-        const parsed = JSON.parse(environment.CODEX_CONFIG);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("CODEX_CONFIG 须为 JSON 对象。");
-        config = parsed as Record<string, unknown>;
-      } catch {
-        throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并模型设置。");
-      }
+  let config: Record<string, unknown> = {};
+  if (environment.CODEX_CONFIG) {
+    try {
+      const parsed = JSON.parse(environment.CODEX_CONFIG);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("CODEX_CONFIG 须为 JSON 对象。");
+      config = parsed as Record<string, unknown>;
+    } catch {
+      throw new Error("Codex 的 CODEX_CONFIG 不是有效 JSON，无法合并 MicroLink 设置。");
     }
-    const capabilities = agent?.capabilities;
-    const skills = config.skills && typeof config.skills === "object" ? config.skills as Record<string, any> : {};
-    const bundled = skills.bundled && typeof skills.bundled === "object" ? skills.bundled as Record<string, unknown> : {};
-    const plugins = config.plugins && typeof config.plugins === "object" ? config.plugins as Record<string, any> : {};
-    const defaultPlugin = plugins._default && typeof plugins._default === "object" ? plugins._default as Record<string, unknown> : {};
-    const pluginsEnabled = capabilities?.plugins.includes("installed") ?? true;
-    const configuredPlugins = Object.fromEntries(Object.entries(plugins).map(([pluginId, settings]) => [
-      pluginId,
-      pluginId === "_default" || !settings || typeof settings !== "object"
-        ? settings
-        : { ...(settings as Record<string, unknown>), enabled: pluginsEnabled }
-    ]));
-    environment.CODEX_CONFIG = JSON.stringify({
-      ...config,
-      ...(model ? { model } : {}),
-      ...(reasoningEffort ? { model_reasoning_effort: reasoningEffort } : {}),
-      ...(capabilities?.mode === "custom" ? {
-        skills: {
-          ...skills,
-          bundled: { ...bundled, enabled: capabilities.skills.includes("bundled") }
-        },
-        plugins: { ...configuredPlugins, _default: { ...defaultPlugin, enabled: pluginsEnabled } }
-      } : {})
-    });
   }
+  const capabilities = agent?.capabilities;
+  const skills = config.skills && typeof config.skills === "object" ? config.skills as Record<string, any> : {};
+  const bundled = skills.bundled && typeof skills.bundled === "object" ? skills.bundled as Record<string, unknown> : {};
+  const plugins = config.plugins && typeof config.plugins === "object" ? config.plugins as Record<string, any> : {};
+  const defaultPlugin = plugins._default && typeof plugins._default === "object" ? plugins._default as Record<string, unknown> : {};
+  const pluginsEnabled = capabilities?.plugins.includes("installed") ?? true;
+  const configuredPlugins = Object.fromEntries(Object.entries(plugins).map(([pluginId, settings]) => [
+    pluginId,
+    pluginId === "_default" || !settings || typeof settings !== "object"
+      ? settings
+      : { ...(settings as Record<string, unknown>), enabled: pluginsEnabled }
+  ]));
+  const features = config.features && typeof config.features === "object" ? config.features as Record<string, unknown> : {};
+  environment.CODEX_CONFIG = JSON.stringify({
+    ...config,
+    ...(model ? { model } : {}),
+    ...(reasoningEffort ? { model_reasoning_effort: reasoningEffort } : {}),
+    // Codex defaults this feature off. Without it, its MCP client receives
+    // tools/list_changed but keeps the session's original tool catalog.
+    features: { ...features, mcp_tool_list_changed: true },
+    ...(capabilities?.mode === "custom" ? {
+      skills: {
+        ...skills,
+        bundled: { ...bundled, enabled: capabilities.skills.includes("bundled") }
+      },
+      plugins: { ...configuredPlugins, _default: { ...defaultPlugin, enabled: pluginsEnabled } }
+    } : {})
+  });
 
   if (!environment.CODEX_PATH) environment.CODEX_PATH = discoverCodexPath(environment.PATH ?? environment.Path ?? "");
 }

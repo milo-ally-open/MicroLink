@@ -193,6 +193,37 @@ test("standalone MCP Host routes scoped tools through the authenticated applicat
   assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), true, "Enabled plugin MCP tools should be registered in the active session.");
   const pluginResult = JSON.parse((await recoveredClient.callTool({ name: pluginToolName, arguments: { message: "hello" } })).content[0].text);
   assert.deepEqual(pluginResult, { pluginId: "sample-plugin", toolId: "echo-tool", received: { message: "hello" } });
+
+  // DSH disables the SDK automatic list fetch, then manually re-fetches in its
+  // onChanged callback. Mirror that behavior to exercise the real client path.
+  let dshToolRefreshResolver;
+  const dshToolRefresh = new Promise((resolve) => { dshToolRefreshResolver = resolve; });
+  let dshClient;
+  dshClient = new Client({ name: "microlink-dsh-refresh-test", version: "1.0.0" }, {
+    listChanged: { tools: { autoRefresh: false, debounceMs: 0, onChanged: (error) => {
+      if (error) { dshToolRefreshResolver({ error }); return; }
+      void dshClient.listTools().then(({ tools }) => dshToolRefreshResolver({ tools }), (refreshError) => dshToolRefreshResolver({ error: refreshError }));
+    } } }
+  });
+  const dshRegistration = await host.registerAgent("room-dsh", "workspace-dsh", "deepseek", ["workspace_todo_list"], "en");
+  registrations.push(dshRegistration);
+  const dshAuthorization = dshRegistration.mcpServers[0].headers.find(({ name }) => name.toLowerCase() === "authorization")?.value;
+  clients.push(dshClient);
+  await dshClient.connect(new StreamableHTTPClientTransport(new URL(dshRegistration.mcpServers[0].url), { requestInit: { headers: { Authorization: dshAuthorization } } }));
+  assert.equal(dshClient.getServerCapabilities()?.tools?.listChanged, true, "DSH only subscribes to tool list changes when the MCP server advertises that capability.");
+  const dshPluginTools = [{
+    id: "echo-tool",
+    pluginId: "sample-plugin",
+    name: "Echo plugin input",
+    description: "Return the input through the plugin runtime adapter.",
+    inputSchema: { type: "object", properties: { message: { type: "string" } }, required: ["message"], additionalProperties: false }
+  }];
+  await host.updatePluginTools(dshPluginTools);
+  const { error: dshRefreshError, tools: dshToolsAfterRefresh } = await Promise.race([dshToolRefresh, new Promise((_, reject) => setTimeout(() => reject(new Error("The DSH MCP client did not re-fetch tools after tools/list_changed.")), 3000))]);
+  assert.equal(dshRefreshError, undefined, dshRefreshError?.message);
+  assert.equal(dshToolsAfterRefresh.some(({ name }) => name === pluginToolName), true, "The DSH client's manual onChanged refresh must discover new plugin tools in its active Agent scope.");
+  const dshPluginResult = JSON.parse((await dshClient.callTool({ name: pluginToolName, arguments: { message: "from DSH" } })).content[0].text);
+  assert.deepEqual(dshPluginResult, { pluginId: "sample-plugin", toolId: "echo-tool", received: { message: "from DSH" } }, "A newly discovered DSH plugin tool must be callable in the same active conversation.");
   await recovered.updateTools(["workspace_todo_list"]);
   assert.equal((await recoveredClient.listTools()).tools.some(({ name }) => name === pluginToolName), true, "A later Skill/tool-group update must not disable plugin tools registered after the ACP session started.");
   const pluginResultAfterGroupUpdate = JSON.parse((await recoveredClient.callTool({ name: pluginToolName, arguments: { message: "still live" } })).content[0].text);

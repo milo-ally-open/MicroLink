@@ -115,7 +115,7 @@ export class McpServerService implements AgentToolServerPort {
         headers: [{ name: "Authorization", value: `Bearer ${token}` }]
       }],
       updateTools: async (nextTools) => { this.updateTools(token, nextTools); },
-      updatePluginTools: async (nextPluginTools) => { this.updatePluginTools(token, nextPluginTools); },
+      updatePluginTools: async (nextPluginTools) => { await this.updatePluginTools(token, nextPluginTools); },
       dispose: () => {
         if (disposed) return;
         disposed = true;
@@ -135,7 +135,7 @@ export class McpServerService implements AgentToolServerPort {
     registration.enabledTools = [...enabled];
   }
 
-  updatePluginTools(token: string, pluginTools: readonly PluginMcpToolDefinition[]): void {
+  async updatePluginTools(token: string, pluginTools: readonly PluginMcpToolDefinition[]): Promise<void> {
     const registration = this.registrations.get(token);
     if (!registration) throw new Error("MCP session registration has expired.");
     const next = new Map(pluginTools.map((tool) => [pluginMcpWireName(tool.pluginId, tool.id), tool]));
