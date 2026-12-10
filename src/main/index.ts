@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, protocol, safeStorage, shell, Tray } from "electron";
 import { cpSync, existsSync, mkdirSync } from "node:fs";
 import { createReadStream } from "node:fs";
-import { copyFile, cp, lstat, mkdir, readFile, readdir, readlink, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, cp, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +25,7 @@ import { ApplicationDataApplicationService } from "../core/application/state/App
 import { AgentSettingsApplicationService } from "../core/application/agent/AgentSettingsApplicationService";
 import { SqliteWorkspaceTodoRepository } from "./infrastructure/SqliteWorkspaceTodoRepository";
 import { SqliteApplicationStateRepository } from "./infrastructure/SqliteApplicationStateRepository";
+import { prepareUserDataDirectory } from "./infrastructure/userDataMigration";
 import { SqliteRemoteConnectionRepository } from "./infrastructure/SqliteRemoteConnectionRepository";
 import { RemoteWorkspaceService } from "./infrastructure/RemoteWorkspaceService";
 import { JsonlMcpAuditLog } from "./infrastructure/JsonlMcpAuditLog";
@@ -86,66 +87,6 @@ app.on("second-instance", () => {
   else showWindowAfterStartup = true;
 });
 
-async function collectUserDataManifest(root: string): Promise<Map<string, string>> {
-  const manifest = new Map<string, string>();
-  const visit = async (directory: string): Promise<void> => {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const absolutePath = path.join(directory, entry.name);
-      const relativePath = path.relative(root, absolutePath).replaceAll(path.sep, "/");
-      if (entry.isSymbolicLink()) {
-        manifest.set(relativePath, `link:${await readlink(absolutePath)}`);
-      } else if (entry.isDirectory()) {
-        manifest.set(relativePath, "directory");
-        await visit(absolutePath);
-      } else if (entry.isFile()) {
-        manifest.set(relativePath, `file:${(await lstat(absolutePath)).size}`);
-      }
-    }
-  };
-  await visit(root);
-  return manifest;
-}
-
-async function preparePortableUserData(target: string, legacyPaths: string[]): Promise<void> {
-  const migrationMarker = path.join(target, ".vibestudio-portable-data.json");
-  const legacyPath = legacyPaths.find((candidate) => existsSync(candidate));
-  await mkdir(target, { recursive: true });
-
-  if (existsSync(migrationMarker)) {
-    if (legacyPath) {
-      try {
-        await rm(legacyPath, { recursive: true, force: false });
-        console.info(`Removed the already-migrated Vibe Studio data copy from ${legacyPath}.`);
-      } catch (error) {
-        console.warn(`Vibe Studio is using ${target}, but the old data copy remains at ${legacyPath}.`, error);
-      }
-    }
-    return;
-  }
-
-  if (legacyPath && path.resolve(legacyPath).toLowerCase() !== path.resolve(target).toLowerCase()) {
-    await cp(legacyPath, target, { recursive: true, force: true, preserveTimestamps: true });
-
-    const sourceManifest = await collectUserDataManifest(legacyPath);
-    const targetManifest = await collectUserDataManifest(target);
-    for (const [relativePath, expected] of sourceManifest) {
-      if (targetManifest.get(relativePath) !== expected) {
-        throw new Error(`User data migration verification failed at ${relativePath}; the original data remains at ${legacyPath}.`);
-      }
-    }
-  }
-
-  await writeFile(migrationMarker, JSON.stringify({ source: legacyPath ?? null, verifiedAt: new Date().toISOString() }, null, 2), "utf8");
-  if (legacyPath) {
-    try {
-      await rm(legacyPath, { recursive: true, force: false });
-      console.info(`Migrated Vibe Studio data from ${legacyPath} to ${target}; verified the copy and removed the old data directory.`);
-    } catch (error) {
-      console.warn(`Vibe Studio data is active at ${target}, but the old data copy could not be removed from ${legacyPath}.`, error);
-    }
-  }
-}
-
 function cacheImageThumbnail(key: string, data: Buffer): void {
   if (data.byteLength > 8 * 1024 * 1024) return;
   const previous = generatedImageThumbnailCache.get(key);
@@ -199,14 +140,18 @@ if (!app.isPackaged) {
 } else {
   const appDataPath = app.getPath("appData");
   const installRoot = path.dirname(app.getPath("exe"));
-  const userDataPath = path.join(installRoot, "data");
+  const userDataPath = path.join(appDataPath, "VibeStudio");
   const legacyUserDataPaths = [
+    path.join(installRoot, "data"),
+    path.join(appDataPath, "Vibe Studio"),
     path.join(appDataPath, "MicroLink"),
     path.join(appDataPath, "同频开发版"),
     path.join(appDataPath, "同频"),
     path.join(appDataPath, "tongpin-electron")
   ].filter((candidate) => path.resolve(candidate) !== path.resolve(userDataPath));
-  packagedUserDataReady = preparePortableUserData(userDataPath, legacyUserDataPaths);
+  packagedUserDataReady = prepareUserDataDirectory(userDataPath, legacyUserDataPaths).then((source) => {
+    if (source) console.info(`Migrated Vibe Studio data from ${source} to the stable user profile at ${userDataPath}; the original copy was preserved.`);
+  });
   app.setPath("userData", userDataPath);
   app.setPath("sessionData", userDataPath);
   app.setPath("crashDumps", path.join(userDataPath, "Crashpad"));
@@ -231,6 +176,27 @@ function showMainWindow(roomId?: string): void {
   if (roomId) {
     mainWindow.webContents.send(IPC.notificationOpen, roomId);
   }
+}
+
+function flushRendererApplicationData(): Promise<void> {
+  const window = mainWindow;
+  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return Promise.resolve();
+  const requestId = crypto.randomUUID();
+  return new Promise((resolve) => {
+    let timeout: NodeJS.Timeout;
+    const finish = () => {
+      clearTimeout(timeout);
+      ipcMain.removeListener(IPC.appDataFlushComplete, onComplete);
+      resolve();
+    };
+    const onComplete = (event: Electron.IpcMainEvent, completedRequestId: unknown) => {
+      if (event.sender.id !== window.webContents.id || completedRequestId !== requestId) return;
+      finish();
+    };
+    ipcMain.on(IPC.appDataFlushComplete, onComplete);
+    timeout = setTimeout(finish, 5000);
+    window.webContents.send(IPC.appDataFlushRequest, requestId);
+  });
 }
 
 function updatePendingCounts(event?: CoreEvent): void {
@@ -745,6 +711,8 @@ app.on("before-quit", (event) => {
   if (shutdownStarted) return;
   shutdownStarted = true;
   void (async () => {
+    try { await flushRendererApplicationData(); }
+    catch (error) { console.error("Could not flush renderer application data before exit:", diagnosticError(error)); }
     try { await manager?.dispose(); }
     catch (error) { console.error("Could not shut down Agent services cleanly:", diagnosticError(error)); }
     finally {

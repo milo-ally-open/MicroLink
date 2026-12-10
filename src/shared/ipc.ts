@@ -5,6 +5,8 @@ import type { RemoteConnectionInput, RemoteConnectionProfile, RemoteConnectionTe
 export const IPC = {
   loadAppData: "app-data:load",
   appDataCommand: "app-data:command",
+  appDataFlushRequest: "app-data:flush-request",
+  appDataFlushComplete: "app-data:flush-complete",
   status: "runtime:status",
   agentSkills: "runtime:agent-skills",
   pluginEnabled: "plugins:set-enabled",

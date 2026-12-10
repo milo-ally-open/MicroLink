@@ -140,6 +140,9 @@ function AppContent({ language }: { language: AppLanguage }) {
     activeId, setActiveId, activeWorkspaceIdRef, userProfile, setUserProfile,
     dataHydrated, waitForPendingWrites
   } = useApplicationData({ language, setLanguage, translate: t, statusRef, setRuntimeError });
+  useEffect(() => window.vibestudio.onAppDataFlushRequested((requestId) => {
+    void waitForPendingWrites().finally(() => window.vibestudio.completeAppDataFlush(requestId));
+  }), [waitForPendingWrites]);
   const { revisions: workspaceTodoRevisions, markWorkspaceTodoChanged } = useWorkspaceTodoRevisions();
 
   useEffect(() => { void pluginUiRuntime.sync(pluginCatalog); }, [pluginCatalog]);

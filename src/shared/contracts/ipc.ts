@@ -15,6 +15,8 @@ export interface DesktopApi {
   disconnectCore(): Promise<void>;
   loadAppData(): Promise<PersistedAppData | null>;
   updateAppData(command: ApplicationDataCommand): Promise<PersistedAppData>;
+  onAppDataFlushRequested(listener: (requestId: string) => void): () => void;
+  completeAppDataFlush(requestId: string): void;
   getStatus(): Promise<RuntimeStatus>;
   listAgentSkills(workspaceId: string, agentIds: AgentId[]): Promise<AgentSkillDescriptor[]>;
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<PluginCatalogSnapshot>;
@@ -208,6 +210,8 @@ export type DesktopCapabilities = Pick<DesktopApi,
   | "onDownloads"
   | "onNotificationSound"
   | "onNotificationOpen"
+  | "onAppDataFlushRequested"
+  | "completeAppDataFlush"
   | "getNotificationPreferences"
   | "updateNotificationPreferences"
   | "chooseNotificationSound"

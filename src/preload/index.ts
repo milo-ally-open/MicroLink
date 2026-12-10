@@ -65,6 +65,12 @@ const api: DesktopApi = {
   },
   loadAppData: () => ipcRenderer.invoke(IPC.loadAppData),
   updateAppData: (command: ApplicationDataCommand) => ipcRenderer.invoke(IPC.appDataCommand, command),
+  onAppDataFlushRequested: (listener: (requestId: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, requestId: string) => listener(requestId);
+    ipcRenderer.on(IPC.appDataFlushRequest, handler);
+    return () => ipcRenderer.removeListener(IPC.appDataFlushRequest, handler);
+  },
+  completeAppDataFlush: (requestId: string) => ipcRenderer.send(IPC.appDataFlushComplete, requestId),
   getStatus: () => ipcRenderer.invoke(IPC.status),
   listAgentSkills: (workspaceId: string, agentIds: AgentId[]) => ipcRenderer.invoke(IPC.agentSkills, workspaceId, agentIds),
   setPluginEnabled: (pluginId: string, enabled: boolean) => invokeIpc(IPC.pluginEnabled, pluginId, enabled),
@@ -204,7 +210,8 @@ const desktopMethods: (keyof DesktopCapabilities)[] = [
   "setTheme", "createTerminal", "writeTerminal", "resizeTerminal", "closeTerminal", "readTerminalClipboard",
   "writeTerminalClipboard", "onTerminalData", "onTerminalExit", "chooseWorkspaceFolders", "listDownloads",
   "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads", "onNotificationSound", "onNotificationOpen",
-  "getNotificationPreferences", "updateNotificationPreferences", "chooseNotificationSound", "previewNotificationSound"
+  "onAppDataFlushRequested", "completeAppDataFlush", "getNotificationPreferences", "updateNotificationPreferences",
+  "chooseNotificationSound", "previewNotificationSound"
 ];
 const desktopCapabilities = Object.fromEntries(desktopMethods.map((method) => [method, api[method]])) as DesktopCapabilities;
 
