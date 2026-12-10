@@ -71,11 +71,12 @@ test("shared themes cover composer menus, per-agent thinking, metadata, attachme
   assert.match(conversation, /\.composer-agent-avatar\.is-mentioned\s*\{[^}]*transform:\s*translateY\(-6px\) scale\(1\.2\)/s);
   assert.doesNotMatch(conversation, /\.composer-agent-avatar\.is-mentioned\s*\{[^}]*border-color:/s);
   assert.match(conversation, /\.markdown-body \.markdown-file-reference\s*\{[^}]*var\(--chip-surface\)/s);
+  assert.match(conversation, /\.markdown-path-context-menu\s*\{[^}]*z-index:\s*3000/s);
   assert.match(surfaces, /permission-scope-picker button\.selected[^}]*background:\s*var\(--accent\)/s);
   assert.match(surfaces, /permission-mode-row button\.selected[^}]*background:\s*var\(--accent\)/s);
   assert.match(app, /onStopAgent=\{\(id\) => void stopAgent\(id\)\}/);
   assert.match(messages, /busyAgents\.includes\(agentId\)/);
-  assert.doesNotMatch(composer, /onCancel|stop-button/);
+  assert.match(composer, /composer-agent-stop/);
   assert.match(surfaces, /\.code-block[^}]*var\(--code-surface\)/s);
 });
 

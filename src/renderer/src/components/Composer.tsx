@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Plus, Send, Server, Share2, ShieldAlert, SlidersHorizontal, Users, X } from "lucide-react";
+import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Plus, Send, Server, Share2, ShieldAlert, SlidersHorizontal, Square, Users, X } from "lucide-react";
 import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { HarnessCapabilityProfile, HarnessId } from "@shared/contracts/harness";
 import type { AttachmentReference } from "@shared/contracts/acp";
@@ -693,10 +693,13 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
           {availableAgents.map((agent) => {
             const selected = mentionTags.includes(agent.id);
             const busy = busyAgents.includes(agent.id);
-            return <button key={agent.id} type="button" className={`composer-agent-avatar${selected ? " is-mentioned" : ""}${busy ? " is-running" : ""}`} aria-pressed={selected} title={`${agent.name}${busy ? ` · ${t("agentThinking")}` : ""}`} aria-label={t(selected ? "removeMention" : "mentionNamedAgent", { name: agent.name })} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleMentionTag(agent.id)}>
-              <AgentAvatar agent={agent} className="composer-agent-avatar-image" />
-              {busy && <span className="composer-agent-running-dot" aria-hidden="true" />}
-            </button>;
+            return <span key={agent.id} className="composer-agent-avatar-slot">
+              <button type="button" className={`composer-agent-avatar${selected ? " is-mentioned" : ""}${busy ? " is-running" : ""}`} aria-pressed={selected} title={`${agent.name}${busy ? ` · ${t("agentThinking")}` : ""}`} aria-label={t(selected ? "removeMention" : "mentionNamedAgent", { name: agent.name })} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleMentionTag(agent.id)}>
+                <AgentAvatar agent={agent} className="composer-agent-avatar-image" />
+                {busy && <span className="composer-agent-running-dot" aria-hidden="true" />}
+              </button>
+              {busy && <button type="button" className="composer-agent-stop" title={t("stopAgentTask", { name: agent.name })} aria-label={t("stopAgentTask", { name: agent.name })} onMouseDown={(event) => event.preventDefault()} onClick={() => onStopAgent(agent.id)}><Square size={8} fill="currentColor" /></button>}
+            </span>;
           })}
         </div>}
         <div className="composer-input-wrap">

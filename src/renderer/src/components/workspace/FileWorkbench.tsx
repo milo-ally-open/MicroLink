@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ChevronRight, Copy, ExternalLink, Eye, File, FileCode2, Folder, FolderOpen, Link2, LoaderCircle, Minus, Paperclip, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
 import type { RemoteConnectionProfile, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceWatchTarget, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { workspaceFolderKey, type ProjectWorkspace } from "../../model";
@@ -1076,7 +1077,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
       </main>
     </div>
     </>}
-    {fileContextMenu && <div className="workspace-file-context-menu" role="menu" style={{ left: fileContextMenu.x, top: fileContextMenu.y }}>
+    {fileContextMenu && createPortal(<div className="workspace-file-context-menu" role="menu" style={{ left: fileContextMenu.x, top: fileContextMenu.y }}>
       <button type="button" role="menuitem" disabled={fileContextMenu.isRemote} onClick={() => void runFileContextAction("explorer")}><FolderOpen size={14} />{t("workbenchOpenInExplorer")}</button>
       {!fileContextMenu.isDirectory && <button type="button" role="menuitem" disabled={fileContextMenu.isRemote} onClick={() => void runFileContextAction("saveAs")}><Save size={14} />{t("workbenchSaveAs")}</button>}
       <button type="button" role="menuitem" onClick={() => void runFileContextAction("copyPath")}><Copy size={14} />{t("workbenchCopyPath")}</button>
@@ -1084,7 +1085,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
         <button type="button" role="menuitem" onClick={() => void runFileContextAction("relativePath")}><Link2 size={14} />{t("workbenchAddRelativePathToChat")}</button>
         <button type="button" role="menuitem" onClick={() => void runFileContextAction("absolutePath")}><Link2 size={14} />{t("workbenchAddAbsolutePathToChat")}</button>
       </> : <button type="button" role="menuitem" onClick={() => void runFileContextAction("addToChat")}><Paperclip size={14} />{t("workbenchAddToChat")}</button>}
-    </div>}
+    </div>, document.body)}
     <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} onConfirm={(request) => { setConfirmRequest(null); void request.onConfirm(); }} />
   </section>;
 }

@@ -1038,6 +1038,66 @@ function AppContent({ language }: { language: AppLanguage }) {
     setFileOpenRequest({ ...match, tabId, requestId: crypto.randomUUID() });
   }
 
+  async function openWorkspaceReferenceInExplorer(path: string, preferredWorkspaceId?: string) {
+    const normalizedTarget = slashPath(path);
+    const preferredWorkspace = workspaces.find((workspace) => workspace.id === preferredWorkspaceId);
+    const orderedWorkspaces = [...new Map([preferredWorkspace, activeWorkspace, ...workspaces].filter((workspace): workspace is ProjectWorkspace => Boolean(workspace)).map((workspace) => [workspace.id, workspace])).values()];
+    let match: { workspaceId: string; folderIndex: number; relativePath: string } | undefined;
+    if (isAbsoluteFilePath(path)) {
+      const targets = localFilePathVariants(normalizedTarget);
+      for (const workspace of orderedWorkspaces) {
+        const roots = workspace.folderAssociations
+          ? workspace.folderAssociations.flatMap((association, folderIndex) => association.kind === "local" ? [{ folderIndex, path: association.path }] : [])
+          : workspace.folders.map((rootPath, folderIndex) => ({ folderIndex, path: rootPath }));
+        for (const { folderIndex, path: rootPath } of roots) {
+          for (const rootVariant of localFilePathVariants(slashPath(rootPath))) {
+            const root = /^[a-zA-Z]:$/.test(rootVariant) ? `${rootVariant}/` : rootVariant;
+            const prefix = root.endsWith("/") ? root : `${root}/`;
+            const windows = /^(?:[a-zA-Z]:\/|\/\/)/.test(root);
+            const comparablePrefix = windows ? prefix.toLowerCase() : prefix;
+            const comparableRoot = windows ? root.replace(/\/+$/, "").toLowerCase() : root.replace(/\/+$/, "");
+            for (const target of targets) {
+              if (windows !== /^(?:[a-zA-Z]:\/|\/\/)/.test(target)) continue;
+              const comparableTarget = windows ? target.toLowerCase() : target;
+              if (comparableTarget === comparableRoot) {
+                match = { workspaceId: workspace.id, folderIndex, relativePath: "" };
+                break;
+              }
+              if (comparableTarget.startsWith(comparablePrefix)) {
+                match = { workspaceId: workspace.id, folderIndex, relativePath: target.slice(prefix.length) };
+                break;
+              }
+            }
+            if (match) break;
+          }
+          if (match) break;
+        }
+        if (match) break;
+      }
+    } else {
+      const segments = normalizedTarget.replace(/^\.\//, "").split("/").filter(Boolean);
+      if (segments.length && !segments.some((segment) => segment === ".." || segment.includes(":") || segment.includes("\\"))) {
+        for (const workspace of orderedWorkspaces) {
+          const folderCount = workspace.folderAssociations?.length ?? workspace.folders.length;
+          for (let folderIndex = 0; folderIndex < folderCount; folderIndex += 1) {
+            const parent = segments.slice(0, -1).join("/");
+            try {
+              const entries = await window.core.listWorkspaceDirectory(workspace.id, folderIndex, parent);
+              if (entries.some((entry) => entry.name.toLocaleLowerCase() === segments.at(-1)!.toLocaleLowerCase())) {
+                match = { workspaceId: workspace.id, folderIndex, relativePath: segments.join("/") };
+                break;
+              }
+            } catch { /* Continue searching the remaining workspace roots. */ }
+          }
+          if (match) break;
+        }
+      }
+    }
+    if (!match) { toast(t("workbenchFileReferenceOutsideWorkspace")); return; }
+    try { await window.core.openWorkspacePathInExplorer(match.workspaceId, match.folderIndex, match.relativePath); }
+    catch (error) { toast(error instanceof Error ? error.message : String(error)); }
+  }
+
   /** Opens (or reuses) a browser tab for a sign-in page. */
   function openLoginBrowser(url: string, kind: "codex" | "deepseek", harnessId: HarnessId, code?: string) {
     const owner = inspectorTabs.find((tab) => tab.login?.kind === kind && tab.login.harnessId === harnessId);
@@ -1156,6 +1216,7 @@ function AppContent({ language }: { language: AppLanguage }) {
             onStopAgent={(id) => void stopAgent(id)}
             onToast={toast}
             onOpenWorkspaceFile={openWorkspaceReference}
+            onOpenInExplorer={openWorkspaceReferenceInExplorer}
             onOpenWebLink={openInternalBrowser}
             onViewChanges={openTurnChanges}
             trailing={activeQuestions.length
@@ -1163,7 +1224,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} workspaceFileRequest={composerWorkspaceFileRequest} pathRequest={composerPathRequest} onWorkspaceFileRequestConsumed={(id) => setComposerWorkspaceFileRequest((current) => current?.id === id ? null : current)} onPathRequestConsumed={(id) => setComposerPathRequest((current) => current?.id === id ? null : current)} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onStopAgent={(id) => void stopAgent(id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id) || busyAgents.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} workspaceFileRequest={composerWorkspaceFileRequest} pathRequest={composerPathRequest} onWorkspaceFileRequestConsumed={(id) => setComposerWorkspaceFileRequest((current) => current?.id === id ? null : current)} onPathRequestConsumed={(id) => setComposerPathRequest((current) => current?.id === id ? null : current)} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onStopAgent={(id) => void stopAgent(id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 

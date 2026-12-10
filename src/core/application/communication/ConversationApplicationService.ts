@@ -44,6 +44,9 @@ const MAX_PROMPT_ATTACHMENTS = 12;
 
 /** Shared conversation input rules and localized Agent roster prompts. */
 export class ConversationApplicationService {
+  private readonly promptQueues = new Map<string, Promise<void>>();
+  private readonly promptQueueEpochs = new Map<string, number>();
+
   prepare(request: PromptRequest, agents: AgentConfiguration[]): PreparedConversationTurn {
     if (!request || typeof request !== "object") throw new Error("Provide a valid conversation request.");
     const roomId = request.roomId;
@@ -104,9 +107,6 @@ export class ConversationApplicationService {
     const sessions = await Promise.all(turn.agentIds.map((agentId, index) =>
       runtime.ensureSession(turn, agentId, skillContexts[index]?.mcpGroupIds ?? [])
     ));
-    const busy = sessions.filter((session) => session.status === "busy");
-    if (busy.length) throw new Error(`${busy.map((session) => session.agentId).join(", ")} is processing the previous message.`);
-
     const members = turn.workspaceAgentIds.map((id) => ({ id, name: agents.find((agent) => agent.id === id)?.name ?? id }));
     collaboration.setRoomContext(turn.roomId, {
       workspaceId: turn.workspaceId,
@@ -117,15 +117,41 @@ export class ConversationApplicationService {
     });
     for (const [index, session] of sessions.entries()) {
       const skillContext = skillContexts[index] ?? { instructions: [], mcpGroupIds: [] };
-      await session.configureSkillMcpGroups(skillContext.mcpGroupIds);
-      const localizedHeader = turn.language === "zh-CN" ? "[本轮为该 Agent 选择的 Skills]" : turn.language === "ja" ? "[この Agent に選択された Skills]" : "[Skills selected for this Agent in this turn]";
-      const instructions = skillContext.instructions.length ? `\n\n${localizedHeader}\n\n${skillContext.instructions.join("\n\n---\n\n")}` : "";
-      const prompt = this.withWorkspaceRoster(`${turn.text}${instructions}`, members, session.agentId, turn.workspaceName, turn.language);
-      void session.prompt(prompt, turn.userName).catch(() => undefined).finally(() => {
-        void runtime.flushCollaboration(turn.roomId, session.agentId);
+      const queueKey = `${turn.roomId}\0${session.agentId}`;
+      const epoch = this.promptQueueEpochs.get(queueKey) ?? 0;
+      const previous = this.promptQueues.get(queueKey);
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => { markStarted = resolve; });
+      const runPrompt = async () => {
+        if ((this.promptQueueEpochs.get(queueKey) ?? 0) !== epoch) return;
+        try {
+          await session.configureSkillMcpGroups(skillContext.mcpGroupIds);
+          const localizedHeader = turn.language === "zh-CN" ? "[本轮为该 Agent 选择的 Skills]" : turn.language === "ja" ? "[この Agent に選択された Skills]" : "[Skills selected for this Agent in this turn]";
+          const instructions = skillContext.instructions.length ? `\n\n${localizedHeader}\n\n${skillContext.instructions.join("\n\n---\n\n")}` : "";
+          const prompt = this.withWorkspaceRoster(`${turn.text}${instructions}`, members, session.agentId, turn.workspaceName, turn.language);
+          const promptRun = session.prompt(prompt, turn.userName);
+          markStarted();
+          await promptRun;
+        } finally {
+          markStarted();
+          await runtime.flushCollaboration(turn.roomId, session.agentId);
+        }
+      };
+      const queued = previous
+        ? previous.catch(() => undefined).then(runPrompt).catch(() => undefined)
+        : runPrompt().catch(() => undefined);
+      this.promptQueues.set(queueKey, queued);
+      void queued.finally(() => {
+        if (this.promptQueues.get(queueKey) === queued) this.promptQueues.delete(queueKey);
       });
+      if (!previous) await started;
     }
     return { accepted: true };
+  }
+
+  cancelQueuedMessages(roomId: string, agentId: AgentId): void {
+    const queueKey = `${roomId}\0${agentId}`;
+    this.promptQueueEpochs.set(queueKey, (this.promptQueueEpochs.get(queueKey) ?? 0) + 1);
   }
 
   withWorkspaceRoster(text: string, members: readonly ConversationMember[], currentAgentId: AgentId, workspaceName: string, language: AppLanguage): string {

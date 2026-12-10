@@ -172,6 +172,7 @@ export class AcpConversationSessionService implements AgentSessionPort {
   cancel(roomId: string): void { this.runtime.cancelRoom(roomId); }
 
   cancelAgent(roomId: string, agentId: AgentId): void {
+    this.dependencies.conversations.cancelQueuedMessages(roomId, agentId);
     this.runtime.cancelAgent(roomId, agentId);
     this.dependencies.collaboration.clearAgent(roomId, agentId);
   }

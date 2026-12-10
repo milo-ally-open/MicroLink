@@ -85,21 +85,44 @@ test("conversation dispatch owns roster fan-out and flushes collaboration after 
   assert.ok(calls.findIndex(([kind]) => kind === "resolve") < calls.findIndex(([kind]) => kind === "session"));
 });
 
-test("conversation dispatch rejects a busy session before sending to any selected Agent", async () => {
+test("conversation dispatch queues guidance for a busy Agent and runs it after the active prompt", async () => {
   const service = new ConversationApplicationService();
   const prompted = [];
+  let releaseFirstPrompt;
+  let firstPromptStarted;
+  const firstStarted = new Promise((resolve) => { firstPromptStarted = resolve; });
+  let sessionStatus = "online";
+  const session = {
+    agentId: "agent-a",
+    get status() { return sessionStatus; },
+    async configureSkillMcpGroups() {},
+    async prompt(text) {
+      prompted.push(text);
+      if (text.includes("First instruction")) {
+        sessionStatus = "busy";
+        firstPromptStarted();
+        await new Promise((resolve) => { releaseFirstPrompt = resolve; });
+        sessionStatus = "online";
+      }
+    }
+  };
   const runtime = {
     async prepareWorkspace() {},
     async resolveSkills() { return { instructions: [], mcpGroupIds: [] }; },
-    async ensureSession(_turn, agentId) {
-      return { agentId, status: agentId === "agent-b" ? "busy" : "online", async configureSkillMcpGroups() {}, async prompt() { prompted.push(agentId); } };
-    },
+    async ensureSession() { return session; },
     async flushCollaboration() {}
   };
-  const collaboration = { setRoomContext() { assert.fail("Room context must not be published for a rejected turn."); } };
+  const collaboration = { setRoomContext() {} };
+  const request = (text) => ({ roomId: "room-a", workspaceId: "workspace-a", agentIds: ["agent-a"], text, workspaceFolders: ["C:/workspace"] });
 
-  await assert.rejects(service.dispatch({
-    roomId: "room-a", workspaceId: "workspace-a", agentIds: ["agent-a", "agent-b"], text: "Work", workspaceFolders: ["C:/workspace"]
-  }, agents, collaboration, runtime), /agent-b is processing the previous message/);
-  assert.deepEqual(prompted, []);
+  assert.deepEqual(await service.dispatch(request("First instruction"), agents, collaboration, runtime), { accepted: true });
+  await firstStarted;
+  assert.deepEqual(await service.dispatch(request("Follow-up guidance"), agents, collaboration, runtime), { accepted: true });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(prompted.length, 1, "the busy Agent receives no concurrent ACP prompt");
+  releaseFirstPrompt();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(prompted.length, 2);
+  assert.match(prompted[1], /Follow-up guidance/);
 });

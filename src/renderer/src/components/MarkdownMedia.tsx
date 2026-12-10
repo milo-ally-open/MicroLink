@@ -1,6 +1,6 @@
 import { Children, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { Copy, FolderOpen, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { FileTypeIcon } from "./FileTypeIcon";
 
@@ -88,12 +88,14 @@ type MarkdownProps = {
   node?: unknown;
   onToast: (message: string) => void;
   onOpenWorkspaceFile?: (path: string, displayName?: string) => void;
+  onOpenInExplorer?: (path: string) => void;
   onOpenWebLink?: (url: string) => void;
 };
 
-export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorkspaceFile, onOpenWebLink, ...rest }: MarkdownProps & Record<string, unknown>) {
+export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorkspaceFile, onOpenInExplorer, onOpenWebLink, ...rest }: MarkdownProps & Record<string, unknown>) {
   const { t } = useI18n();
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const open = async (event: React.MouseEvent) => {
     if (!href) return;
     if (href.startsWith("#")) return;
@@ -132,13 +134,41 @@ export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorks
   const localPath = href ? localPathFromHref(href) : null;
   const fileName = localPath?.split(/[\\/]/).at(-1) || href || "";
   const className = typeof rest.className === "string" ? rest.className : "";
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".markdown-path-context-menu")) setContextMenu(null);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setContextMenu(null); };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
+  }, [contextMenu]);
+  const showContextMenu = (event: React.MouseEvent) => {
+    if (!localPath) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({ x: Math.max(6, Math.min(event.clientX, window.innerWidth - 250)), y: Math.max(6, Math.min(event.clientY, window.innerHeight - 100)) });
+  };
+  const copyLocalPath = async () => {
+    if (!localPath) return;
+    setContextMenu(null);
+    try {
+      await window.vibestudio.writeTerminalClipboard(localPath);
+      onToast(t("workbenchPathCopied"));
+    } catch (error) { onToast(error instanceof Error ? error.message : String(error)); }
+  };
   return <>
     {localPath
-      ? <button type="button" className={`markdown-file-reference${className ? ` ${className}` : ""}`} onClick={(event) => void open(event)} title={href}>
+      ? <button type="button" className={`markdown-file-reference${className ? ` ${className}` : ""}`} onClick={(event) => void open(event)} onContextMenu={showContextMenu} title={href}>
         <FileTypeIcon fileName={fileName} compact />
         <span>{children ?? fileName}</span>
       </button>
       : <a {...rest} href={href} onClick={(event) => void open(event)} title={href}>{children}</a>}
+    {contextMenu && createPortal(<div className="markdown-path-context-menu" role="menu" style={{ left: contextMenu.x, top: contextMenu.y }}>
+      <button type="button" role="menuitem" onClick={() => void copyLocalPath()}><Copy size={14} />{t("workbenchCopyPath")}</button>
+      <button type="button" role="menuitem" disabled={!onOpenInExplorer} onClick={() => { setContextMenu(null); onOpenInExplorer?.(localPath!); }}><FolderOpen size={14} />{t("workbenchOpenInExplorer")}</button>
+    </div>, document.body)}
     {preview && <Lightbox src={preview.src} alt={preview.alt} onClose={() => setPreview(null)} />}
   </>;
 }
