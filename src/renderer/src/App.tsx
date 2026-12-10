@@ -612,21 +612,6 @@ function AppContent({ language }: { language: AppLanguage }) {
     }
   }
 
-  async function stopConversation(roomId: string) {
-    const runningIds = status?.agents.filter((agent) => status.live[agent.id]?.sessions.some((session) => session.roomId === roomId && session.status === "busy")).map((agent) => agent.id) ?? [];
-    for (const agentId of runningIds) settleAgentActivityMessages(roomId, agentId, "cancelled");
-    setStatus((current) => current ? {
-      ...current,
-      live: Object.fromEntries(Object.entries(current.live).map(([agentId, agent]) => {
-        const sessions = agent.sessions.map((session) => session.roomId === roomId && session.status === "busy" ? { ...session, status: "online" as const } : session);
-        const state = sessions.some((session) => session.status === "busy") ? "busy" : sessions.some((session) => session.status === "online") ? "online" : "offline";
-        return [agentId, { ...agent, sessions, state }];
-      }))
-    } : current);
-    try { await window.core.cancel(roomId); }
-    catch (error) { toast(error instanceof Error ? error.message : t("requestFailed", { name: t("agents") })); }
-  }
-
   async function sendMessage(text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets?: AgentId[], skillSelections?: import("@shared/contracts/skills").AgentSkillSelections) {
     if (!activeConversation) return;
     if (!activeWorkspace?.folders.length) {
@@ -1064,6 +1049,8 @@ function AppContent({ language }: { language: AppLanguage }) {
             conversation={activeConversation}
             agents={status?.agents ?? []}
             userProfile={displayProfile}
+            busyAgents={busyAgents}
+            onStopAgent={(id) => void stopAgent(id)}
             onToast={toast}
             onOpenWorkspaceFile={openWorkspaceReference}
             trailing={activeQuestions.length
@@ -1071,7 +1058,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onStopAgent={(id) => void stopAgent(id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 

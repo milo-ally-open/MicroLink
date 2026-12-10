@@ -58,12 +58,20 @@ test("theme tokens stay monochrome and the dark shell is never inverted", () => 
   assert.match(tokenText, /--canvas:\s*#090909/);
 });
 
-test("shared dark surfaces cover Harness status, workspace cards, composer tags, and code blocks", async () => {
+test("shared themes cover composer menus, per-agent thinking, metadata, attachments, and code blocks", async () => {
   const surfaces = await readFile(path.join(root, "themes", "component-surfaces.css"), "utf8");
-  for (const selector of [".harness-status", ".member-harness", ".member-agent", ".workspace-member-option", ".composer-mention-tag", ".composer-skill-tag", ".code-block"]) {
+  const conversation = await readFile(path.join(root, "areas", "conversation.css"), "utf8");
+  const composer = await readFile(path.resolve(root, "../components/Composer.tsx"), "utf8");
+  const messages = await readFile(path.resolve(root, "../components/MessageList.tsx"), "utf8");
+  const app = await readFile(path.resolve(root, "../App.tsx"), "utf8");
+  for (const selector of [".harness-status", ".member-harness", ".member-agent", ".workspace-member-option", ".composer-mention-tag", ".composer-skill-tag", ".composer-add-menu", ".mention-popover", ".message-meta", ".message-file-attachment", ".thinking-stop", ".code-block"]) {
     assert.ok(surfaces.includes(selector), `${selector} follows the shared theme surface rules`);
   }
-  assert.match(surfaces, /\.send-button\.stop-button\s*\{[^}]*border-radius:\s*9px/s);
+  assert.match(conversation, /\.composer-agent-roster\s*\{[^}]*flex-wrap:\s*wrap/s);
+  assert.match(conversation, /\.composer-agent-avatar\.is-mentioned\s*\{[^}]*transform:[^}]*scale\(1\.12\)/s);
+  assert.match(app, /onStopAgent=\{\(id\) => void stopAgent\(id\)\}/);
+  assert.match(messages, /busyAgents\.includes\(agentId\)/);
+  assert.doesNotMatch(composer, /onCancel|stop-button/);
   assert.match(surfaces, /\.code-block[^}]*var\(--code-surface\)/s);
 });
 

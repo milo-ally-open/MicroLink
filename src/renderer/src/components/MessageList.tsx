@@ -1,5 +1,5 @@
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, FileImage, LoaderCircle, Wrench, WrapText } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, FileImage, LoaderCircle, Square, Wrench, WrapText } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -7,7 +7,7 @@ import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
-import type { AgentConfiguration } from "@shared/contracts/agent";
+import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { Conversation, ChatMessage, UserProfile } from "../model";
 import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreetingMessage } from "../greetings";
@@ -25,12 +25,14 @@ interface Props {
   userProfile: UserProfile;
   onToast: (text: string) => void;
   onOpenWorkspaceFile: (path: string) => void;
+  busyAgents: AgentId[];
+  onStopAgent: (id: AgentId) => void;
   /** An interactive element (a Harness question) that belongs at the end of the chat. */
   trailing?: ReactNode;
   trailingKey?: string;
 }
 
-export function MessageList({ conversation, agents, userProfile, onToast, onOpenWorkspaceFile, trailing, trailingKey }: Props) {
+export function MessageList({ conversation, agents, userProfile, onToast, onOpenWorkspaceFile, busyAgents, onStopAgent, trailing, trailingKey }: Props) {
   const { t, language } = useI18n();
   const [limit, setLimit] = useState(60);
   const [showJump, setShowJump] = useState(false);
@@ -103,7 +105,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
             <div className="message-stack" key={conversation.id}>
               {renderedUnits.map((unit) => unit.type === "activity_group"
                 ? <ActivityGroup key={unit.id} messages={unit.messages} agentId={unit.agentId} agents={agents} />
-                : <MessageRow key={unit.id} message={unit.message} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} />)}
+                : <MessageRow key={unit.id} message={unit.message} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} busyAgents={busyAgents} onStopAgent={onStopAgent} />)}
             </div>
           )}
           {trailing}
@@ -114,7 +116,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   );
 }
 
-function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string) => void }) {
+function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile, busyAgents, onStopAgent }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string) => void; busyAgents: AgentId[]; onStopAgent: (id: AgentId) => void }) {
   const { t } = useI18n();
   const markdownActions = useRef({ onToast, onOpenWorkspaceFile });
   useLayoutEffect(() => {
@@ -146,9 +148,11 @@ function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile
   if (message.kind === "thinking") {
     const agentId = message.agentId ?? "codex";
     const agent = agents.find((item) => item.id === agentId) ?? { id: agentId, harnessId: "codex", harnessName: "Agent", name: agentName(agentId), avatar: "" };
+    const isBusy = busyAgents.includes(agentId);
     return <div className={`thinking-message${message.state === "settling" ? " is-settling" : ""}`} aria-live="polite">
       <AgentAvatar agent={agent} className="thinking-avatar" />
-      <span className="thinking-agent-name">{agent.name}</span><LoaderCircle className="is-spinning" size={14} /><span>{t("agentThinking")}</span>
+      <span className="thinking-agent-name">{agent.name}</span><span className="thinking-pulse" aria-hidden="true" /><span>{t("agentThinking")}</span>
+      {isBusy && <button type="button" className="thinking-stop" title={t("stopAgentTask", { name: agent.name })} aria-label={t("stopAgentTask", { name: agent.name })} onClick={() => onStopAgent(agentId)}><Square size={11} fill="currentColor" /></button>}
     </div>;
   }
 

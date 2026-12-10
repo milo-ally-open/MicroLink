@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Send, Server, Share2, ShieldAlert, Square, Users, X } from "lucide-react";
+import { AlertCircle, AtSign, FileImage, FileText, LoaderCircle, Paperclip, Plus, Send, Server, Share2, ShieldAlert, SlidersHorizontal, Users, X } from "lucide-react";
 import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { HarnessCapabilityProfile, HarnessId } from "@shared/contracts/harness";
 import type { AttachmentReference } from "@shared/contracts/acp";
@@ -29,7 +29,7 @@ interface Props {
   draftRequest?: { id: string; text: string; agentId: AgentId; skill?: AgentSkillDescriptor } | null;
   onDraftConsumed?: (id: string) => void;
   onSend: (text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets: AgentId[], skills: AgentSkillSelections) => void;
-  onCancel: () => void;
+  onStopAgent: (id: AgentId) => void;
   onToast: (text: string) => void;
   onSlashCommand: (command: SlashCommandName) => Promise<SlashCommandResult>;
   onEditAgent: (id: AgentId) => void;
@@ -110,11 +110,12 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, pluginCatalog, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, pluginCatalog, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onStopAgent, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [fileDragOver, setFileDragOver] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [mentionTags, setMentionTags] = useState<AgentId[]>([]);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
@@ -138,10 +139,19 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
   const skillCatalogRequestId = useRef(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const skillPopoverRef = useRef<HTMLDivElement>(null);
+  const addMenuRef = useRef<HTMLDivElement>(null);
   const onDraftConsumedRef = useRef(onDraftConsumed);
   onDraftConsumedRef.current = onDraftConsumed;
   const fileRef = useRef<HTMLInputElement>(null);
   const fileDragDepth = useRef(0);
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !addMenuRef.current?.contains(event.target)) setAddMenuOpen(false);
+    };
+    window.addEventListener("pointerdown", closeOnOutside);
+    return () => window.removeEventListener("pointerdown", closeOnOutside);
+  }, [addMenuOpen]);
   const options = useMemo(
     () => availableAgents.filter((agent) => agent.name.toLowerCase().includes(mentionQuery.trim().toLowerCase())),
     [availableAgents, mentionQuery]
@@ -170,6 +180,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     slashRequestId.current += 1;
     setCommandPanel(null);
     setMentionTags([]);
+    setAddMenuOpen(false);
     setSkillSelections({});
     setSelectedSkillDescriptors([]);
     setSkillCatalog([]);
@@ -194,6 +205,8 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     setSkillSelections({});
     setSelectedSkillDescriptors([]);
     setSkillOpen(false);
+    setMentionTags([]);
+    setAddMenuOpen(false);
     skillCatalogRequestId.current += 1;
   }, [workspaceId]);
 
@@ -560,6 +573,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape" && addMenuOpen) { event.preventDefault(); setAddMenuOpen(false); return; }
     if (skillOpen && !event.nativeEvent.isComposing) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -628,7 +642,12 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     }
   };
 
-  const hasBusy = busyAgents.length > 0;
+  const toggleMentionTag = (agentId: AgentId) => {
+    setMentionTags((current) => current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId]);
+    setMentionOpen(false);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+  const chooseSlashCommand = (command: SlashCommandName) => { setAddMenuOpen(false); runSlashCommand(command); };
   return (
     <div className={`composer-dock${fileDragOver ? " is-file-drag-over" : ""}`} onDragEnter={handleFileDragEnter} onDragOver={handleFileDragOver} onDragLeave={handleFileDragLeave} onDrop={handleFileDrop}>
       <div className="composer-card">
@@ -639,6 +658,16 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
           <span>{attachment.name}</span>
           <button type="button" onClick={() => { if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl); setAttachments((current) => current.filter((item) => item.id !== attachment.id)); }} aria-label={t("removeAttachment", { name: attachment.name })}><X size={12} /></button>
         </div>)}</div>}
+        {availableAgents.length > 0 && <div className="composer-agent-roster" aria-label={t("workspaceAgents")}>
+          {availableAgents.map((agent) => {
+            const selected = mentionTags.includes(agent.id);
+            const busy = busyAgents.includes(agent.id);
+            return <button key={agent.id} type="button" className={`composer-agent-avatar${selected ? " is-mentioned" : ""}${busy ? " is-running" : ""}`} aria-pressed={selected} title={`${agent.name}${busy ? ` · ${t("agentThinking")}` : ""}`} aria-label={t(selected ? "removeMention" : "mentionNamedAgent", { name: agent.name })} onMouseDown={(event) => event.preventDefault()} onClick={() => toggleMentionTag(agent.id)}>
+              <AgentAvatar agent={agent} className="composer-agent-avatar-image" />
+              {busy && <span className="composer-agent-running-dot" aria-hidden="true" />}
+            </button>;
+          })}
+        </div>}
         <div className="composer-input-wrap">
           {skillOpen && <div ref={skillPopoverRef} className="mention-popover input-mention-popover skill-picker-popover" role="listbox" aria-label={t("selectSkill")}>
             <span className="mention-popover-label">{skillPickerStage === "agents" ? t("selectSkillByAgent") : t("selectSkill")}</span>
@@ -712,12 +741,21 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
         <div className="composer-footer">
           <div className="composer-tools">
             <PluginUiSlot slot="composer.actions" plugins={pluginCatalog.plugins} className="composer-plugin-actions" />
-            <button className="composer-tool" title={t("attachment")} onClick={() => fileRef.current?.click()}><Paperclip size={15} /><span>{t("attachment")}</span></button>
-            <button className={`composer-tool mention-trigger ${mentionOpen ? "is-active" : ""}`} onClick={openMentionPicker} title={t("mentionAgent")}><AtSign size={15} /><span>{t("agents")}</span></button>
-            <button className={`composer-tool mention-trigger ${skillOpen ? "is-active" : ""}`} onClick={openSkillPickerFromToolbar} title={t("selectSkill")}><span>$</span><span>{t("skills")}</span></button>
+            <div className="composer-add-menu-anchor" ref={addMenuRef}>
+              <button type="button" className={`composer-add-button${addMenuOpen ? " is-active" : ""}`} aria-label={t("addToMessage")} aria-haspopup="menu" aria-expanded={addMenuOpen} title={t("addToMessage")} onMouseDown={(event) => event.preventDefault()} onClick={() => setAddMenuOpen((open) => !open)}><Plus size={18} /></button>
+              {addMenuOpen && <div className="composer-add-menu" role="menu" aria-label={t("addToMessage")}>
+                <span className="composer-add-menu-heading">{t("addToMessage")}</span>
+                <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); fileRef.current?.click(); }}><Paperclip size={15} /><span>{t("filesAndFolders")}</span></button>
+                <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); openMentionPicker(); }}><AtSign size={15} /><span>{t("mentionAgent")}</span><kbd>@</kbd></button>
+                <span className="composer-add-menu-heading">{t("quickCommands")}</span>
+                {SLASH_COMMANDS.map(({ name, descriptionKey, icon: Icon }) => <button key={name} type="button" role="menuitem" onClick={() => chooseSlashCommand(name)}><Icon size={15} /><span>/{name}<small>{t(descriptionKey)}</small></span><kbd>/</kbd></button>)}
+                <button type="button" role="menuitem" disabled={!skillTargetAgents.length} onClick={() => { setAddMenuOpen(false); openSkillPickerFromToolbar(); }}><span className="composer-add-menu-dollar">$</span><span>{t("skills")}<small>{t("selectSkill")}</small></span><kbd>$</kbd></button>
+              </div>}
+            </div>
+            <button type="button" className={`composer-tool composer-permission-button${commandPanel?.command === "permission" ? " is-active" : ""}`} title={t("openPermissions")} aria-label={t("openPermissions")} onMouseDown={(event) => event.preventDefault()} onClick={() => runSlashCommand("permission")}><SlidersHorizontal size={16} /></button>
           </div>
           <div className="composer-right">
-            {hasBusy ? <button className="send-button stop-button" onClick={onCancel}><Square size={12} fill="currentColor" />{t("stop")}</button> : <button className="send-button" onClick={submit} disabled={!text.trim() && attachments.length === 0 || !effectiveTargets.length} aria-label={t("send")} title={t("send")}><Send size={15} /></button>}
+            <button className="send-button" onClick={submit} disabled={!text.trim() && attachments.length === 0 || !effectiveTargets.length} aria-label={t("send")} title={t("send")}><Send size={15} /></button>
           </div>
         </div>
       </div>

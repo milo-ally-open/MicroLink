@@ -34,6 +34,18 @@
   color: var(--ink);
 }
 
+.app-shell .composer-card textarea { color: var(--ink); }
+.app-shell .composer-card textarea::placeholder { color: var(--muted); opacity: 1; }
+.app-shell .message-meta { color: var(--muted); }
+.app-shell .message-meta b { color: var(--ink-soft); }
+.app-shell .message-meta time { color: var(--muted); }
+.app-shell .message-file-attachment { color: var(--chip-ink); background: var(--chip-surface); border-color: var(--chip-line); }
+.app-shell .markdown-body a { color: var(--ink); text-decoration-color: color-mix(in srgb, currentColor 58%, transparent); }
+.app-shell .thinking-message, .app-shell .thinking-agent-name { color: var(--muted); }
+.app-shell .thinking-agent-name { color: var(--ink-soft); }
+.app-shell .thinking-stop { color: var(--muted); background: transparent; border-color: var(--line-dark); }
+.app-shell .thinking-stop:hover { color: var(--ink); background: var(--paper-strong); }
+
 .app-shell :is(.modal-panel, .settings-workbench, .settings-dialog, .agent-instance-dialog,
   .workspace-dialog, .recruit-dialog, .remote-browser-dialog, .permission-inbox) {
   color: var(--ink);
@@ -184,6 +196,29 @@
   background: var(--chip-surface);
   border-color: var(--chip-line);
 }
+.app-shell :is(.composer-add-menu, .mention-popover, .slash-info-panel) {
+  color: var(--ink-soft);
+  background: var(--dialog-surface);
+  border-color: var(--line-dark);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(120%);
+}
+.app-shell :is(.composer-add-menu-heading, .mention-popover-label, .mention-popover-hint,
+  .mention-empty, .mention-option-copy small, .mention-popover kbd) { color: var(--muted); }
+.app-shell :is(.composer-add-menu > button, .mention-popover button) { color: var(--ink-soft); }
+.app-shell :is(.composer-add-menu > button:hover:not(:disabled), .composer-add-menu > button:focus-visible,
+  .mention-popover button:hover, .mention-popover button.is-highlighted) { color: var(--ink); background: var(--paper-strong); }
+.app-shell .mention-option-copy b { color: var(--ink); }
+.app-shell .mention-popover kbd, .app-shell .composer-add-menu kbd { color: var(--muted); background: var(--paper-soft); border-color: var(--line); }
+.app-shell .slash-info-header { color: var(--ink); background: var(--dialog-surface); border-color: var(--line); }
+.app-shell .slash-info-header h3, .app-shell .slash-harness-title b,
+.app-shell .slash-agent-details b, .app-shell .slash-communication-facts b { color: var(--ink); }
+.app-shell :is(.slash-harness-group, .slash-communication-facts > div, .slash-mcp-tool-group,
+  .slash-mcp-tool, .slash-communication-tools code, .slash-mcp-status) {
+  color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line);
+}
+.app-shell .slash-info-footer { color: var(--muted); background: var(--paper-soft); border-color: var(--line); }
 .app-shell .slash-info-footer {
   color: var(--muted);
   background: var(--paper-soft);
@@ -224,25 +259,13 @@
 .app-shell .code-block-actions button:hover,
 .app-shell .code-block-actions button.is-active { color: var(--code-ink); background: var(--code-hover); }
 .app-shell :is(.code-block pre, .markdown-body pre) { color: var(--code-ink); background: var(--code-surface); scrollbar-color: var(--code-scrollbar) transparent; }
-.app-shell .send-button.stop-button {
-  min-width: 68px;
-  border-radius: 9px;
-  color: var(--message-user-text);
-  background: var(--message-user);
-  border-color: var(--message-user);
-}
-.app-shell .send-button.stop-button:hover:not(:disabled) {
-  color: var(--message-user-text) !important;
-  background: color-mix(in srgb, var(--message-user) 86%, var(--muted)) !important;
-}
-
-.app-shell :is(.primary-button, .send-button:not(.stop-button)) {
+.app-shell :is(.primary-button, .send-button) {
   color: var(--message-user-text);
   background: var(--message-user);
   border-color: var(--message-user);
 }
 
-.app-shell :is(.primary-button, .send-button:not(.stop-button)):hover:not(:disabled) {
+.app-shell :is(.primary-button, .send-button):hover:not(:disabled) {
   color: var(--message-user-text);
   background: color-mix(in srgb, var(--message-user) 88%, var(--muted));
 }

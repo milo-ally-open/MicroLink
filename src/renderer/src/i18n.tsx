@@ -34,6 +34,12 @@ const extendedMessages: Record<AppLanguage, Record<string, string>> = {
   }
 };
 
+const composerMessages: Record<AppLanguage, Record<string, string>> = {
+  "zh-CN": { addToMessage: "添加到消息", filesAndFolders: "文件和文件夹", openPermissions: "配置权限", workspaceAgents: "工作区 Agent 实例", mentionNamedAgent: "提及 {name}", agentThinking: "正在思考…" },
+  en: { addToMessage: "Add to message", filesAndFolders: "Files and folders", openPermissions: "Configure permissions", workspaceAgents: "Workspace agent instances", mentionNamedAgent: "Mention {name}", agentThinking: "Thinking…" },
+  ja: { addToMessage: "メッセージに追加", filesAndFolders: "ファイルとフォルダー", openPermissions: "権限を設定", workspaceAgents: "ワークスペースの Agent インスタンス", mentionNamedAgent: "{name} にメンション", agentThinking: "考え中…" }
+};
+
 const uiMessages: Record<AppLanguage, Record<string, string>> = {
   "zh-CN": {
     removeAttachment: "移除 {name}", listNavigationHint: "↑↓ 选择 · Enter 执行 · Esc 关闭", mentionNavigationHint: "↑↓ 选择 · Enter 确认 · Esc 关闭", closePanelHint: "Esc 或 × 关闭", executionLog: "运行记录", agentTrace: "Agent Trace",
@@ -788,7 +794,7 @@ export function I18nProvider({ language, setLanguage, children }: Pick<I18nValue
   const t = useCallback((key: TranslationKey, values: Record<string, string | number> = {}) => {
     const localized = { ...reasoningMessages[language], ...messages[language] } as Record<string, string>;
     const simplifiedChinese = messages["zh-CN"] as Record<string, string>;
-    let value: string = settingsMessages[language][key] ?? remoteWorkspaceMessages[language][key] ?? workspaceMcpMessages[language][key] ?? connectionMessages[language][key] ?? usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? workbenchMessages[language][key] ?? mediaMessages[language][key] ?? terminalMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? settingsMessages["zh-CN"][key] ?? remoteWorkspaceMessages["zh-CN"][key] ?? workspaceMcpMessages["zh-CN"][key] ?? connectionMessages["zh-CN"][key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? workbenchMessages["zh-CN"][key] ?? mediaMessages["zh-CN"][key] ?? terminalMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
+    let value: string = composerMessages[language][key] ?? settingsMessages[language][key] ?? remoteWorkspaceMessages[language][key] ?? workspaceMcpMessages[language][key] ?? connectionMessages[language][key] ?? usageMessages[language][key] ?? capabilityMessages[language][key] ?? permissionMessages[language][key] ?? workbenchMessages[language][key] ?? mediaMessages[language][key] ?? terminalMessages[language][key] ?? polishedMessages[language][key] ?? featureMessages[language][key] ?? uiMessages[language][key] ?? extendedMessages[language][key] ?? localized[key] ?? composerMessages["zh-CN"][key] ?? settingsMessages["zh-CN"][key] ?? remoteWorkspaceMessages["zh-CN"][key] ?? workspaceMcpMessages["zh-CN"][key] ?? connectionMessages["zh-CN"][key] ?? usageMessages["zh-CN"][key] ?? capabilityMessages["zh-CN"][key] ?? permissionMessages["zh-CN"][key] ?? workbenchMessages["zh-CN"][key] ?? mediaMessages["zh-CN"][key] ?? terminalMessages["zh-CN"][key] ?? polishedMessages["zh-CN"][key] ?? featureMessages["zh-CN"][key] ?? uiMessages["zh-CN"][key] ?? extendedMessages["zh-CN"][key] ?? simplifiedChinese[key] ?? key;
     for (const [name, replacement] of Object.entries(values)) value = value.replaceAll(`{${name}}`, String(replacement));
     return value;
   }, [language]);
