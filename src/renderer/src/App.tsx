@@ -1093,6 +1093,41 @@ function AppContent({ language }: { language: AppLanguage }) {
         }
       }
     }
+    // Harnesses often emit a display link whose href is shortened to a basename,
+    // or includes a shell-specific prefix. Resolve that basename inside the
+    // linked roots before reporting it as external to the workspace.
+    if (!match) {
+      const fileName = normalizedTarget.split(/[\\/]/).filter(Boolean).at(-1)?.replace(/[.,;:!?)}\]]+$/, "").toLocaleLowerCase();
+      if (fileName) {
+        const suffix = normalizedTarget.replace(/\\/g, "/").split("/").filter(Boolean).slice(-2).join("/").toLocaleLowerCase();
+        for (const workspace of orderedWorkspaces) {
+          const folderCount = workspace.folderAssociations?.length ?? workspace.folders.length;
+          const candidates: Array<{ workspaceId: string; folderIndex: number; relativePath: string }> = [];
+          for (let folderIndex = 0; folderIndex < folderCount; folderIndex += 1) {
+            if (workspace.folderAssociations?.[folderIndex]?.kind === "remote") continue;
+            const directories = [{ path: "", depth: 0 }];
+            let visited = 0;
+            while (directories.length && visited < 3000) {
+              const directory = directories.shift()!;
+              let entries;
+              try { entries = await window.core.listWorkspaceDirectory(workspace.id, folderIndex, directory.path); }
+              catch { continue; }
+              for (const entry of entries) {
+                visited += 1;
+                if (entry.kind === "directory" && directory.depth < 12) directories.push({ path: entry.relativePath, depth: directory.depth + 1 });
+                else if (entry.kind !== "directory" && entry.name.toLocaleLowerCase() === fileName) {
+                  candidates.push({ workspaceId: workspace.id, folderIndex, relativePath: entry.relativePath });
+                }
+                if (visited >= 3000) break;
+              }
+            }
+          }
+          const suffixMatches = suffix ? candidates.filter((candidate) => candidate.relativePath.toLocaleLowerCase().endsWith(suffix)) : [];
+          const resolved = suffixMatches.length === 1 ? suffixMatches[0] : candidates.length === 1 ? candidates[0] : undefined;
+          if (resolved) { match = resolved; break; }
+        }
+      }
+    }
     if (!match) { toast(t("workbenchFileReferenceOutsideWorkspace")); return; }
     try { await window.core.openWorkspacePathInExplorer(match.workspaceId, match.folderIndex, match.relativePath); }
     catch (error) { toast(error instanceof Error ? error.message : String(error)); }

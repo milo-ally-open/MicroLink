@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Copy, FolderOpen, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import { FileTypeIcon } from "./FileTypeIcon";
+import { localFilePathFromHref } from "../workspaceFileReference";
 
 const IMAGE_EXTENSIONS = /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|svg)$/i;
 const DIRECT_SOURCES = /^(data:image\/|https?:|vibestudio-image:)/i;
@@ -32,28 +33,6 @@ export function safeUrlTransform(url: string): string {
   if (/^[a-zA-Z]:[\\/]/.test(trimmed) || trimmed.startsWith("\\\\")) return trimmed;
   if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) return trimmed;
   return "";
-}
-
-/** Windows `file:///E:/x` and bare `E:\x` both become `E:/x`-style paths. */
-function localPathFromHref(href: string): string | null {
-  if (href.startsWith("#")) return null;
-  if (/^file:\/\//i.test(href)) {
-    try {
-      const url = new URL(href);
-      let pathname = decodeURIComponent(url.pathname);
-      if (url.hostname && url.hostname.toLowerCase() !== "localhost") return `\\\\${url.hostname}${pathname.replace(/\//g, "\\")}`;
-      if (/^\/[a-zA-Z]:/.test(pathname)) pathname = pathname.slice(1);
-      return pathname;
-    } catch {
-      return null;
-    }
-  }
-  if (/^[a-zA-Z]:[\\/]/.test(href) || href.startsWith("\\\\")) return href;
-  // Relative workspace paths are resolved by the main process.
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) {
-    try { return decodeURIComponent(href); } catch { return href; }
-  }
-  return null;
 }
 
 let closeActiveLightbox: (() => void) | null = null;
@@ -111,7 +90,7 @@ export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorks
       }
       return;
     }
-    const local = localPathFromHref(href);
+    const local = localFilePathFromHref(href);
     if (!local) { onToast(t("mediaLinkUnsupported")); return; }
     if (onOpenWorkspaceFile) {
       const displayName = Children.toArray(children).map((item) => typeof item === "string" || typeof item === "number" ? String(item) : "").join("").trim();
@@ -131,7 +110,7 @@ export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorks
       onToast(t("mediaImageUnavailable"));
     }
   };
-  const localPath = href ? localPathFromHref(href) : null;
+  const localPath = href ? localFilePathFromHref(href) : null;
   const fileName = localPath?.split(/[\\/]/).at(-1) || href || "";
   const className = typeof rest.className === "string" ? rest.className : "";
   useEffect(() => {
@@ -183,7 +162,7 @@ export function MarkdownImage({ src, alt, node: _node, onToast, ...rest }: Markd
     setFailed(false);
     if (!src) { setResolved(null); return; }
     if (DIRECT_SOURCES.test(src)) { setResolved(src); return; }
-    const local = localPathFromHref(src);
+    const local = localFilePathFromHref(src);
     if (!local) { setResolved(null); setFailed(true); return; }
     let cancelled = false;
     void window.vibestudio.previewWorkspaceImage(local).then((url) => {
