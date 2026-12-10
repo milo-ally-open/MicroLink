@@ -92,7 +92,7 @@ Rules:
 
 ### Optional Cordis adapter
 
-Packages that prefer Cordis can add `@vibestudio/plugin-cordis` as a normal npm dependency. The adapter creates a Cordis `Context` inside the package's existing isolated Node.js child process, exposes the Vibe Studio host API through `ctx.vibeStudio` and registers context disposal with the plugin lifecycle. Cordis does not move plugin code into Electron Main and does not replace the package's ordinary Node.js architecture.
+Packages that prefer Cordis can add `@vibestudio/plugin-cordis` (`^0.1.0`) and `cordis` (`^3.18.1`) as ordinary npm dependencies. The adapter's `defineCordisPlugin()` creates and starts a Cordis `Context` inside the package's existing isolated Node.js child process, exposes the Vibe Studio host API through `ctx.vibeStudio`, and stops the context when the host unloads the package. Cordis does not move plugin code into Electron Main and does not replace the package's ordinary Node.js architecture. The adapter source and contract live at `packages/plugin-cordis/` in the Vibe Studio repository.
 
 `main` must export `activate(api)` or a default activation function. The current API includes:
 

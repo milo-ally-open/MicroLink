@@ -1,15 +1,29 @@
 # @vibestudio/plugin-cordis
 
-Optional Cordis adapter for a Vibe Studio plugin package.
+Optional Cordis lifecycle adapter for Vibe Studio plugins. The plugin remains a normal Node.js package and runs in Vibe Studio's per-plugin Node child process. Cordis adds disposable context scopes; it does not replace the Vibe Studio package contract.
 
-```js
-import { activateCordis } from "@vibestudio/plugin-cordis";
+Install `cordis` and this package in the plugin's own `package.json`:
 
-export function activate(api) {
-  return activateCordis(api, (ctx) => {
-    ctx.on("ready", () => api.log("info", "Cordis context is ready"));
-  });
+```json
+{
+  "dependencies": {
+    "@vibestudio/plugin-cordis": "^0.1.0",
+    "cordis": "^3.18.1"
+  }
 }
 ```
 
-Install `@cordisjs/core` as a peer dependency in the plugin package. The adapter runs in the plugin's existing isolated Node.js process and attaches Cordis context disposal to Vibe Studio's package unload. Cordis context APIs remain available for services, events, and nested plugin fibers; Vibe Studio integrations are exposed as `ctx.vibeStudio`.
+Use `defineCordisPlugin()` as the Vibe Studio entry point. The `ctx.vibeStudio` property exposes the host API, and cleanup returned by the Cordis plugin is registered as a Cordis effect. Vibe Studio's `api.effect()` disposes the Cordis context when the package is disabled, removed, or reloaded.
+
+```js
+import { defineCordisPlugin } from "@vibestudio/plugin-cordis";
+
+export const activate = defineCordisPlugin((ctx) => {
+  const host = ctx.vibeStudio;
+  host.log("info", "Cordis plugin started");
+  host.registerAction("refresh", async () => ({ ok: true }));
+  return () => host.log("info", "Cordis plugin disposed");
+});
+```
+
+The package only adapts lifecycle. MCP tools, GUI panels, skills, services, and permissions continue to use the documented Vibe Studio APIs and manifest. Node.js packages retain the current user's operating-system permissions.
