@@ -160,6 +160,56 @@
   border-color: transparent;
 }
 
+/* Statuses, workspace member cards, and composer tags share one theme surface.
+   These rules repair legacy feature styles that otherwise stay light in dark mode. */
+.app-shell .harness-status:not(.is-ok):not(.is-failed) {
+  color: var(--muted);
+  background: var(--paper-strong);
+  border-color: var(--line);
+}
+.app-shell :is(.member-harness, .member-agent, .workspace-members-list, .workspace-member-option) {
+  color: var(--ink-soft);
+  background: var(--paper-soft);
+  border-color: var(--line);
+}
+.app-shell :is(.member-harness-toggle, .member-agent-summary) { color: var(--ink-soft); }
+.app-shell :is(.member-harness-copy b, .member-agent-summary b, .workspace-member-option b, .workspace-member-harness) { color: var(--ink); }
+.app-shell :is(.member-harness-copy small, .member-agent-summary small, .member-agent-details p,
+  .workspace-members-heading small, .workspace-members-heading > span) { color: var(--muted); }
+.app-shell .member-agent-details { border-color: var(--line); }
+.app-shell .trace-rail-heading h2 { color: var(--ink); }
+.app-shell :is(.composer-mention-tag, .composer-skill-tag, .attachment-chip,
+  .slash-agent-pills > span, .slash-communication-tools code) {
+  color: var(--chip-ink);
+  background: var(--chip-surface);
+  border-color: var(--chip-line);
+}
+.app-shell :is(.composer-mention-tag button, .attachment-chip button) { color: var(--muted); }
+.app-shell :is(.composer-mention-tag button:hover, .attachment-chip button:hover) {
+  color: var(--ink);
+  background: var(--paper-strong);
+}
+.app-shell .composer-mention-tag small,
+.app-shell .composer-skill-tag small { color: var(--muted); }
+.app-shell .code-block,
+.app-shell .markdown-body pre { color: var(--code-ink); background: var(--code-surface); border-color: var(--code-line); }
+.app-shell .code-block-header { color: var(--code-header-ink); background: var(--code-header); border-color: var(--code-line); }
+.app-shell .code-block-actions button { color: var(--code-header-ink); }
+.app-shell .code-block-actions button:hover,
+.app-shell .code-block-actions button.is-active { color: var(--code-ink); background: var(--code-hover); }
+.app-shell :is(.code-block pre, .markdown-body pre) { color: var(--code-ink); background: var(--code-surface); scrollbar-color: var(--code-scrollbar) transparent; }
+.app-shell .send-button.stop-button {
+  min-width: 68px;
+  border-radius: 9px;
+  color: var(--message-user-text);
+  background: var(--message-user);
+  border-color: var(--message-user);
+}
+.app-shell .send-button.stop-button:hover:not(:disabled) {
+  color: var(--message-user-text) !important;
+  background: color-mix(in srgb, var(--message-user) 86%, var(--muted)) !important;
+}
+
 .app-shell :is(.primary-button, .send-button:not(.stop-button)) {
   color: var(--message-user-text);
   background: var(--message-user);

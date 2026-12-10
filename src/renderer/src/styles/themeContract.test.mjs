@@ -19,7 +19,9 @@ test("semantic palette has one light and one dark definition", async () => {
   const semanticTokens = [
     "ink", "ink-soft", "canvas", "paper", "paper-soft", "paper-strong",
     "dialog-surface", "control-surface", "line", "line-dark", "muted", "subtle",
-    "accent", "accent-soft", "message-user", "message-user-text", "message-agent"
+    "accent", "accent-soft", "message-user", "message-user-text", "message-agent",
+    "chip-surface", "chip-ink", "chip-line", "code-surface", "code-ink", "code-header",
+    "code-header-ink", "code-line", "code-hover", "code-scrollbar", "code-inline"
   ];
   const cssFiles = [];
   const collect = async (directory) => {
@@ -50,4 +52,20 @@ test("theme tokens stay monochrome and the dark shell is never inverted", () => 
   }
   assert.match(tokenText, /--canvas:\s*#f4f4f4/);
   assert.match(tokenText, /--canvas:\s*#090909/);
+});
+
+test("shared dark surfaces cover Harness status, workspace cards, composer tags, and code blocks", async () => {
+  const surfaces = await readFile(path.join(root, "themes", "component-surfaces.css"), "utf8");
+  for (const selector of [".harness-status", ".member-harness", ".member-agent", ".workspace-member-option", ".composer-mention-tag", ".composer-skill-tag", ".code-block"]) {
+    assert.ok(surfaces.includes(selector), `${selector} follows the shared theme surface rules`);
+  }
+  assert.match(surfaces, /\.send-button\.stop-button\s*\{[^}]*border-radius:\s*9px/s);
+  assert.match(surfaces, /\.code-block[^}]*var\(--code-surface\)/s);
+});
+
+test("Seti file icon font resolves from the stylesheet to the renderer asset", async () => {
+  const foundation = path.join(root, "core", "foundation.css");
+  const source = await readFile(foundation, "utf8");
+  assert.match(source, /url\("\.\.\/\.\.\/assets\/file-icons\/seti\.woff"\)/);
+  await access(path.resolve(path.dirname(foundation), "../../assets/file-icons/seti.woff"));
 });

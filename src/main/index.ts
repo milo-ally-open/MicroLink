@@ -304,7 +304,7 @@ async function playNotificationSound(sound: ReturnType<DesktopNotificationServic
 function showDesktopNotification(message: import("./services/desktopNotifications").DesktopNotificationMessage): void {
   if (!Notification.isSupported()) return;
   const avatar = message.avatar?.startsWith("data:image/") ? nativeImage.createFromDataURL(message.avatar) : nativeImage.createEmpty();
-  const fallbackIconPath = app.isPackaged ? path.join(process.resourcesPath, "app-icon.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico");
+  const fallbackIconPath = app.isPackaged ? path.join(process.resourcesPath, "app-icon-glass.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon-glass.ico");
   const notification = new Notification({
     title: `Vibe Studio · ${message.title}`,
     body: message.body,
@@ -321,8 +321,8 @@ function showDesktopNotification(message: import("./services/desktopNotification
 function createTray(): void {
   if (tray && !tray.isDestroyed()) return;
   const iconPath = app.isPackaged
-    ? path.join(process.resourcesPath, "app-icon.ico")
-    : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon.ico");
+    ? path.join(process.resourcesPath, "app-icon-glass.ico")
+    : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon-glass.ico");
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   tray = new Tray(icon);
   tray.setToolTip("Vibe Studio");
@@ -337,6 +337,9 @@ function createWindow(): void {
     height: 940,
     minWidth: 1040,
     minHeight: 680,
+    icon: process.platform === "win32"
+      ? app.isPackaged ? path.join(process.resourcesPath, "app-icon-glass.ico") : path.join(app.getAppPath(), "src/renderer/src/assets/app-icon-glass.ico")
+      : undefined,
     backgroundColor: "#f7f7f5",
     show: false,
     title: "Vibe Studio",

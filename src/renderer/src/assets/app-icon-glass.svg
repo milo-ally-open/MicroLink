@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="24 24 208 208" fill="none">
+  <defs>
+    <linearGradient id="glass" x1="64" y1="48" x2="196" y2="212" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".48" stop-color="#d9d9d9"/>
+      <stop offset="1" stop-color="#f8f8f8"/>
+    </linearGradient>
+    <linearGradient id="glint" x1="76" y1="54" x2="177" y2="182" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".08"/>
+    </linearGradient>
+    <radialGradient id="lens" cx="0" cy="0" r="1" gradientTransform="translate(125 123) rotate(50) scale(14)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".72" stop-color="#e6e6e6"/>
+      <stop offset="1" stop-color="#777"/>
+    </radialGradient>
+    <filter id="depth" x="20" y="24" width="216" height="216" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2.2"/>
+      <feOffset dy="2"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".38"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g stroke="#111" stroke-linecap="round" stroke-linejoin="round" stroke-width="20" opacity=".72" transform="translate(0 2)">
+    <path d="M48 51c47 0 67 36 80 77 13 41 33 77 80 77"/>
+    <path d="M208 51c-47 0-67 36-80 77-13 41-33 77-80 77"/>
+    <path stroke-width="17" d="M48 93c27 0 41 16 50 35-9 19-23 35-50 35"/>
+    <path stroke-width="17" d="M208 93c-27 0-41 16-50 35 9 19 23 35 50 35"/>
+  </g>
+  <g filter="url(#depth)" stroke="url(#glass)" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="16" d="M48 51c47 0 67 36 80 77 13 41 33 77 80 77"/>
+    <path stroke-width="16" d="M208 51c-47 0-67 36-80 77-13 41-33 77-80 77"/>
+    <path stroke-width="13" d="M48 93c27 0 41 16 50 35-9 19-23 35-50 35"/>
+    <path stroke-width="13" d="M208 93c-27 0-41 16-50 35 9 19 23 35 50 35"/>
+  </g>
+  <g stroke="url(#glint)" stroke-linecap="round" stroke-linejoin="round" opacity=".74">
+    <path stroke-width="2.2" d="M51 52c44 2 64 37 77 76 13 39 32 73 75 76"/>
+    <path stroke-width="1.8" d="M50 94c25 1 39 16 47 34"/>
+  </g>
+  <circle cx="128" cy="128" r="8.5" fill="#1a1a1a" opacity=".72"/>
+  <circle cx="128" cy="127" r="7" fill="url(#lens)"/>
+  <circle cx="125.8" cy="124.8" r="2.1" fill="#fff" fill-opacity=".92"/>
+</svg>

@@ -1,0 +1,20 @@
+/* Highlight.js ships its dark palette. Restore its paired light palette when
+   the shell is light so the code surface and syntax contrast move together. */
+.app-shell[data-theme="light"] .code-block .hljs {
+  color: #24292e;
+  background: transparent;
+}
+.app-shell[data-theme="light"] .code-block :is(.hljs-doctag, .hljs-keyword, .hljs-meta .hljs-keyword,
+  .hljs-template-tag, .hljs-template-variable, .hljs-type, .hljs-variable.language_) { color: #b42332; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-title, .hljs-title.class_, .hljs-title.class_.inherited__, .hljs-title.function_) { color: #6541a5; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number,
+  .hljs-operator, .hljs-variable, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id) { color: #0755a5; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-regexp, .hljs-string, .hljs-meta .hljs-string) { color: #123f70; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-built_in, .hljs-symbol) { color: #a94d00; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-comment, .hljs-code, .hljs-formula) { color: #626b75; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) { color: #176a32; }
+.app-shell[data-theme="light"] .code-block :is(.hljs-subst, .hljs-emphasis, .hljs-strong) { color: #24292e; }
+.app-shell[data-theme="light"] .code-block .hljs-section { color: #0755a5; }
+.app-shell[data-theme="light"] .code-block .hljs-bullet { color: #735c0f; }
+.app-shell[data-theme="light"] .code-block .hljs-addition { color: #176a32; background: #e6f5e9; }
+.app-shell[data-theme="light"] .code-block .hljs-deletion { color: #a3202a; background: #fae7e9; }

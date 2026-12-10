@@ -9,13 +9,16 @@ const platformOptions = {
   win32: {
     win: {
       target: [{ target: "nsis", arch: ["x64"] }],
-      icon: "src/renderer/src/assets/app-icon.ico",
+      icon: "src/renderer/src/assets/app-icon-glass.ico",
       artifactName: "Vibe-Studio-${version}-setup-${arch}.${ext}"
     },
     nsis: {
       oneClick: false,
       perMachine: false,
       allowToChangeInstallationDirectory: true,
+      installerIcon: "src/renderer/src/assets/app-icon-glass.ico",
+      uninstallerIcon: "src/renderer/src/assets/app-icon-glass.ico",
+      installerHeaderIcon: "src/renderer/src/assets/app-icon-glass.ico",
       createDesktopShortcut: true,
       createStartMenuShortcut: true,
       shortcutName: "Vibe Studio",
@@ -73,7 +76,7 @@ export default {
     { from: "assets/bundled-skills", to: "vibe-studio-skills" },
     { from: "assets/bundled-plugins", to: "vibe-studio-plugins" },
     { from: "src/renderer/src/assets/notification-chime.wav", to: "notification-chime.wav" },
-    ...(process.platform === "win32" ? [{ from: "src/renderer/src/assets/app-icon.ico", to: "app-icon.ico" }] : []),
+    ...(process.platform === "win32" ? [{ from: "src/renderer/src/assets/app-icon-glass.ico", to: "app-icon-glass.ico" }] : []),
     { from: "src/main/services/acp/dsh/configuration/dsh-acp.patch.yml", to: "dsh-acp.patch.yml" },
     { from: "src/main/services/acp/dsh/configuration/dsh-agent-capability-policy.mjs", to: "dsh-agent-capability-policy.mjs" }
   ],

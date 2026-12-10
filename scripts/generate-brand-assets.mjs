@@ -8,32 +8,37 @@ const symbolSvg = await sharp(path.join(assets, "brand-symbol.svg"))
   .resize(256, 256)
   .png()
   .toBuffer();
-// The generated source is the approved black glass tile with the original
-// woven mark. Keep this source in assets so every platform rebuild uses it.
-const symbolCenter = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><circle cx="256" cy="256" r="8" fill="#fff"/></svg>`);
-const iconPng = await sharp(path.join(assets, "app-icon-glass-generated.png"))
-  .resize(512, 512, { fit: "cover" })
-  .composite([{ input: symbolCenter }])
-  .png()
-  .toBuffer();
+// Keep the original mark as a transparent cutout. The glass treatment lives
+// on the strokes themselves so Windows can composite it over any wallpaper.
+const iconSvgPath = path.join(assets, "app-icon-glass.svg");
+const iconSvg = await sharp(iconSvgPath).png().toBuffer();
+const iconPng = await sharp(iconSvg).resize(512, 512).png().toBuffer();
 await Promise.all([
   sharp(symbolSvg).png().toFile(path.join(assets, "brand-mark.png")),
   sharp(iconPng).png().toFile(path.join(assets, "app-icon-rounded.png"))
 ]);
 
-// Windows accepts a PNG-compressed 256px frame inside an ICO container.
-const frame = await sharp(iconPng).resize(256, 256).png().toBuffer();
-const header = Buffer.alloc(22);
+// Multi-resolution PNG frames retain alpha and keep Explorer, taskbar,
+// installer, tray, and titlebar icons sharp at their native display sizes.
+const frameSizes = [16, 24, 32, 48, 64, 128, 256];
+const frames = await Promise.all(frameSizes.map((size) => sharp(iconPng).resize(size, size).png().toBuffer()));
+const header = Buffer.alloc(6 + frames.length * 16);
 header.writeUInt16LE(0, 0); // reserved
 header.writeUInt16LE(1, 2); // icon resource
-header.writeUInt16LE(1, 4); // image count
-header.writeUInt8(0, 6); // 256px width
-header.writeUInt8(0, 7); // 256px height
-header.writeUInt8(0, 8); // palette
-header.writeUInt8(0, 9); // reserved
-header.writeUInt16LE(1, 10); // color planes
-header.writeUInt16LE(32, 12); // bits per pixel
-header.writeUInt32LE(frame.length, 14);
-header.writeUInt32LE(22, 18);
-await import("node:fs/promises").then(({ writeFile }) => writeFile(path.join(assets, "app-icon.ico"), Buffer.concat([header, frame])));
-console.log("Generated Vibe Studio black-and-white glass brand symbol and desktop icons.");
+header.writeUInt16LE(frames.length, 4); // image count
+let dataOffset = header.length;
+frames.forEach((frame, index) => {
+  const entryOffset = 6 + index * 16;
+  const size = frameSizes[index];
+  header.writeUInt8(size === 256 ? 0 : size, entryOffset);
+  header.writeUInt8(size === 256 ? 0 : size, entryOffset + 1);
+  header.writeUInt8(0, entryOffset + 2); // palette
+  header.writeUInt8(0, entryOffset + 3); // reserved
+  header.writeUInt16LE(1, entryOffset + 4); // color planes
+  header.writeUInt16LE(32, entryOffset + 6); // bits per pixel
+  header.writeUInt32LE(frame.length, entryOffset + 8);
+  header.writeUInt32LE(dataOffset, entryOffset + 12);
+  dataOffset += frame.length;
+});
+await import("node:fs/promises").then(({ writeFile }) => writeFile(path.join(assets, "app-icon-glass.ico"), Buffer.concat([header, ...frames])));
+console.log("Generated transparent glass Vibe Studio mark and multi-resolution desktop icons.");

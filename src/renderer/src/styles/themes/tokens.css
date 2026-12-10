@@ -34,6 +34,17 @@
   --composer-border: var(--line-dark);
   --composer-divider: var(--line);
   --composer-hover: var(--paper-strong);
+  --chip-surface: rgba(255, 255, 255, .84);
+  --chip-ink: #303030;
+  --chip-line: rgba(20, 20, 20, .16);
+  --code-surface: #f0f0f0;
+  --code-ink: #282828;
+  --code-header: #e7e7e7;
+  --code-header-ink: #606060;
+  --code-line: #d2d2d2;
+  --code-hover: #d8d8d8;
+  --code-scrollbar: #a3a3a3;
+  --code-inline: #e8e8e8;
 }
 
 :root:has(.app-shell[data-theme="dark"]) {
@@ -69,6 +80,17 @@
   --composer-border: var(--line-dark);
   --composer-divider: var(--line);
   --composer-hover: var(--paper-strong);
+  --chip-surface: rgba(50, 50, 50, .9);
+  --chip-ink: #f0f0f0;
+  --chip-line: rgba(255, 255, 255, .18);
+  --code-surface: #151515;
+  --code-ink: #e3e3e3;
+  --code-header: #1e1e1e;
+  --code-header-ink: #bdbdbd;
+  --code-line: #363636;
+  --code-hover: #383838;
+  --code-scrollbar: #777;
+  --code-inline: #303030;
 }
 
 :root, body { color: var(--ink); background: var(--canvas); }

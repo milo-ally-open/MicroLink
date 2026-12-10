@@ -25,10 +25,10 @@ Var pid
 ; cached image. This also runs during upgrades, refreshing existing shortcuts.
 !macro customInstall
   ${if} ${FileExists} "$newDesktopLink"
-    CreateShortCut "$newDesktopLink" "$appExe" "" "$INSTDIR\resources\app-icon.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
+    CreateShortCut "$newDesktopLink" "$appExe" "" "$INSTDIR\resources\app-icon-glass.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
   ${endIf}
   ${if} ${FileExists} "$newStartMenuLink"
-    CreateShortCut "$newStartMenuLink" "$appExe" "" "$INSTDIR\resources\app-icon.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
+    CreateShortCut "$newStartMenuLink" "$appExe" "" "$INSTDIR\resources\app-icon-glass.ico" 0 SW_SHOWNORMAL "" "${PRODUCT_NAME}"
   ${endIf}
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
