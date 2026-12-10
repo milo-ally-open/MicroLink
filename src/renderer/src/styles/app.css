@@ -1902,49 +1902,48 @@ body.is-panel-resizing .app-shell { transition: none; }
   .conversation-main::before { animation: none; }
 }
 
-/* Vibe Studio monochrome glass system. Keep layout and component behavior intact. */
+/* Vibe Studio glass system. Keep layout and component behavior intact. */
 .app-shell {
-  --ink: #202020;
-  --ink-soft: #343434;
-  --canvas: #f1f1f0;
-  --paper: rgba(255, 255, 255, .72);
-  --paper-soft: rgba(232, 232, 231, .76);
-  --paper-strong: rgba(218, 218, 217, .88);
-  --line: rgba(35, 35, 35, .13);
-  --line-dark: rgba(35, 35, 35, .23);
-  --muted: #676767;
-  --subtle: #858585;
-  --accent: #555;
-  --accent-soft: rgba(35, 35, 35, .08);
+  --ink: #241e2b;
+  --ink-soft: #39313f;
+  --canvas: #fff8fb;
+  --paper: rgba(255, 252, 254, .84);
+  --paper-soft: rgba(249, 237, 246, .88);
+  --paper-strong: rgba(241, 222, 238, .94);
+  --line: rgba(105, 70, 104, .18);
+  --line-dark: rgba(105, 70, 104, .3);
+  --muted: #756b7a;
+  --subtle: #938896;
+  --accent: #895bd1;
+  --accent-soft: rgba(188, 155, 239, .2);
   --glass-blur: 22px;
   --glass-shadow: 0 12px 34px rgba(0, 0, 0, .09);
-  --message-user: #393939;
-  --message-agent: rgba(255, 255, 255, .68);
+  --message-user: #3478d5;
+  --message-agent: rgba(255, 252, 254, .82);
   color: var(--ink);
   color-scheme: light;
   background: var(--canvas);
 }
 .app-shell[data-theme="dark"] {
-  --ink: #f0f0f0;
-  --ink-soft: #d4d4d4;
-  --canvas: #111;
-  --paper: rgba(34, 34, 34, .78);
-  --paper-soft: rgba(49, 49, 49, .78);
-  --paper-strong: rgba(66, 66, 66, .9);
-  --line: rgba(255, 255, 255, .13);
-  --line-dark: rgba(255, 255, 255, .24);
-  --muted: #b0b0b0;
-  --subtle: #888;
-  --accent: #e0e0e0;
-  --accent-soft: rgba(255, 255, 255, .1);
-  --glass-shadow: 0 16px 38px rgba(0, 0, 0, .28);
-  --message-user: #454545;
-  --message-agent: rgba(31, 31, 31, .78);
+  --ink: #f1effb;
+  --ink-soft: #ded9ef;
+  --canvas: #171625;
+  --paper: rgba(31, 30, 48, .86);
+  --paper-soft: rgba(43, 41, 66, .88);
+  --paper-strong: rgba(59, 55, 88, .94);
+  --line: rgba(222, 215, 255, .16);
+  --line-dark: rgba(222, 215, 255, .3);
+  --muted: #b2acc7;
+  --subtle: #89839f;
+  --accent: #c0a8ff;
+  --accent-soft: rgba(164, 132, 255, .2);
+  --glass-shadow: 0 16px 42px rgba(4, 3, 18, .32);
+  --message-user: #326bd0;
+  --message-agent: rgba(34, 33, 52, .86);
   color-scheme: dark;
 }
 .app-shell, .app-shell * { scrollbar-color: color-mix(in srgb, var(--muted) 38%, transparent) transparent; }
 .app-shell .conversation-main { background: var(--canvas); }
-.app-shell .conversation-main::before { display: none; content: none; animation: none; }
 .app-shell .sidebar, .app-shell .inspector-panel, .app-shell .top-bar,
 .app-shell .chat-header, .app-shell .inspector-tabs, .app-shell .composer-card,
 .app-shell .settings-dialog, .app-shell .agent-instance-dialog,
@@ -2058,6 +2057,7 @@ body.is-panel-resizing .app-shell { transition: none; }
   backdrop-filter: blur(22px) saturate(120%); -webkit-backdrop-filter: blur(22px) saturate(120%);
 }
 .app-shell .brand-mark-image { filter: none; }
+.app-shell[data-theme="dark"] .brand-mark-image { filter: invert(1); }
 .app-shell .settings-workbench-header { background: color-mix(in srgb, var(--paper) 90%, var(--paper-soft)); }
 .app-shell .settings-workbench-nav { background: color-mix(in srgb, var(--paper-soft) 74%, transparent); }
 .app-shell .settings-harness-group, .app-shell .trace-harness,
@@ -2102,6 +2102,196 @@ body.is-panel-resizing .app-shell { transition: none; }
 .app-shell .modal-backdrop { background: rgba(0,0,0,.32); }
 .app-shell[data-theme="dark"] .modal-backdrop { background: rgba(0,0,0,.58); }
 .app-shell :is(button,input,textarea,select):focus-visible { outline-color: color-mix(in srgb, var(--ink) 60%, transparent); }
+
+/* Final theme audit: legacy component colours must follow the active palette. */
+.app-shell .conversation-row.is-active,
+.app-shell .workspace-group .conversation-row.is-active {
+  color: var(--ink); background: var(--paper-strong); border-color: transparent; box-shadow: none;
+}
+.app-shell .conversation-row:hover, .app-shell .workspace-group-heading:hover,
+.app-shell .workspace-group.is-active > .workspace-group-heading {
+  color: var(--ink); background: var(--paper-soft); border-color: transparent; box-shadow: none;
+}
+.app-shell .settings-workbench-nav button.active,
+.app-shell .inspector-tab.is-active {
+  color: var(--ink); background: var(--paper-strong); border-color: transparent; box-shadow: none;
+}
+.app-shell .settings-workbench-nav button.active::before { display: none; }
+
+/* Connection state is a divider in the conversation timeline, never a card. */
+.app-shell .connection-check {
+  display: flex; min-height: 38px; align-items: center; gap: 12px; padding: 3px 0;
+  color: var(--muted); background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.app-shell .connection-check::before, .app-shell .connection-check::after {
+  height: 1px; flex: 1; background: var(--line); content: "";
+}
+.app-shell .connection-check-copy { flex: 0 1 auto; align-items: center; gap: 4px; text-align: center; }
+.app-shell .connection-check-copy b { color: var(--muted); font-size: 10px; font-weight: 500; }
+.app-shell .connection-check-copy span { max-width: min(42vw, 520px); color: var(--subtle); }
+.app-shell .connection-check.is-succeeded, .app-shell .connection-check.is-failed { color: var(--muted); }
+.app-shell .connection-check-icon { color: var(--muted); }
+
+/* Prevent light-only legacy fills and text from leaking into dark mode. */
+.app-shell[data-theme="dark"] .settings-workbench-header h2,
+.app-shell[data-theme="dark"] .settings-dialog .modal-header h2,
+.app-shell[data-theme="dark"] .modal-header h2,
+.app-shell[data-theme="dark"] .settings-dialog :is(.agent-settings-heading b, .agent-settings-summary-copy b, .settings-harness-heading b, .harness-usage-heading h3, .harness-usage-window-label, .harness-usage-window-label b, .harness-usage-currency strong, .harness-usage-balance > b, .harness-connection-summary-copy b, .trace-harness-copy b, .trace-agent-copy b, .harness-test-report dd, .harness-login-panel b, .harness-login-code code, .question-text, .question-option-copy b, .profile-avatar-editor b) {
+  color: var(--ink);
+}
+.app-shell[data-theme="dark"] .settings-dialog :is(.modal-header p, .settings-workbench-header p, .agent-settings-heading small, .agent-settings-summary-copy small, .settings-harness-heading small, .harness-usage-heading p, .harness-usage-window-label span, .harness-usage-window small, .harness-usage-currency, .harness-usage-key > label, .harness-usage-key > p, .harness-usage-footer, .harness-connection-summary-copy small, .harness-connection-help, .harness-installation-row > span, .harness-installation-row > small, .harness-installation-detail, .harness-connection-fields label, .harness-connection-fields label small, .harness-connection-note, .harness-login-panel small, .harness-login-panel p, .harness-login-code span, .harness-test-report header span, .harness-test-report dt, .harness-test-next, .profile-name-field, .profile-avatar-editor small, .question-desc, .question-pending, .question-option-copy small) {
+  color: var(--muted);
+}
+.app-shell[data-theme="dark"] .settings-dialog :is(.agent-settings-card, .agent-settings-section, .settings-harness-group, .harness-connection-card, .harness-connection-logo, .harness-installation-card, .harness-login-panel, .harness-login-code, .harness-test-pending, .harness-test-report, .harness-usage-panel, .harness-usage-window, .harness-usage-state, .harness-usage-balance, .model-list-status, .profile-avatar-editor, .question-option, .question-option-index, .recruit-harness-option, .recruit-harness-logo, .recruit-member, .recruit-prompt-preview pre, .recruit-empty) {
+  color: var(--ink-soft); background: color-mix(in srgb, var(--paper) 86%, var(--canvas)); border-color: var(--line);
+  box-shadow: none;
+}
+.app-shell[data-theme="dark"] .settings-dialog :is(.harness-connection-fields input, .harness-connection-fields select, .harness-connection-fields textarea, .harness-usage-key-controls input, .agent-instance-body input:not([type="checkbox"]):not([type="file"]), .agent-instance-body textarea, .profile-name-field input, .question-note input) {
+  color: var(--ink); background: var(--paper-soft); border-color: var(--line-dark);
+}
+.app-shell[data-theme="dark"] .settings-dialog :is(.harness-connection-logo, .settings-harness-logo, .recruit-harness-logo) { background: var(--paper-strong); }
+.app-shell[data-theme="dark"] .settings-dialog :is(.harness-launch-mode, .harness-connection-fields .harness-test-stderr pre, .harness-test-stderr pre, .harness-connection-card[open] > .harness-connection-summary, .agent-settings-card[open] > .agent-settings-summary, .recruit-member-details) {
+  color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .settings-dialog :is(.harness-launch-mode button.is-selected, .config-state, .harness-status, .question-option.is-selected, .question-option-index) {
+  color: var(--ink); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .settings-dialog :is(.harness-connection-summary, .agent-settings-summary, .settings-harness-heading, .agent-settings-heading) { color: var(--ink); }
+.app-shell[data-theme="dark"] .settings-dialog .harness-connection-fields :is(input, select, textarea)::placeholder { color: var(--subtle); }
+.app-shell[data-theme="dark"] .settings-dialog .settings-workbench-header h2 { color: var(--ink) !important; }
+.app-shell[data-theme="dark"] .settings-dialog .agent-name-editor input:hover,
+.app-shell[data-theme="dark"] .settings-dialog .agent-name-editor input:focus { background: var(--paper-soft); border-color: var(--line-dark); }
+.app-shell[data-theme="dark"] .settings-dialog .harness-connection-card,
+.app-shell[data-theme="dark"] .settings-dialog .agent-settings-card,
+.app-shell[data-theme="dark"] .settings-dialog .trace-harness,
+.app-shell[data-theme="dark"] .settings-dialog .trace-agent { background: color-mix(in srgb, var(--paper) 86%, var(--canvas)); }
+
+.app-shell[data-theme="dark"] .markdown-body :not(pre) > code,
+.app-shell[data-theme="dark"] .markdown-body .markdown-file-reference,
+.app-shell[data-theme="dark"] .markdown-body th,
+.app-shell[data-theme="dark"] .markdown-body td {
+  color: var(--ink-soft); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .composer-mention-tag,
+.app-shell[data-theme="dark"] .attachment-chip,
+.app-shell[data-theme="dark"] .image-attachment {
+  color: var(--ink-soft); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .composer-mention-tag button { color: var(--muted); }
+.app-shell[data-theme="dark"] .composer-mention-tag button:hover { color: var(--ink); background: var(--paper); }
+.app-shell .send-button.stop-button { border-radius: 11px; }
+
+.app-shell[data-theme="dark"] :is(.chat-title-line h1, .message-meta b, .thinking-agent-name,
+  .activity-stack-copy b, .activity-copy b, .activity-icon, .activity-detail,
+  .workspace-todo-title, .workspace-todo-copy b, .workspace-mcp-delivery,
+  .trace-event-copy b, .trace-event-detail, .trace-plan-item, .plan-item,
+  .runtime-alert, .window-sidebar-toggle, .header-icon) { color: var(--ink-soft); }
+.app-shell[data-theme="dark"] :is(.breadcrumb, .message-meta, .message-meta time,
+  .thinking-message, .activity-stack-copy small, .activity-copy small, .activity-preview,
+  .activity-chevron, .trace-event-copy small, .trace-event-count, .trace-plan-item small,
+  .workspace-mcp-delivery, .conversation-row time) { color: var(--muted); }
+.app-shell[data-theme="dark"] :is(.window-sidebar-toggle:hover, .header-icon:hover,
+  .header-icon.is-active, .activity-stack-trigger:hover, .activity-trigger:hover,
+  .workspace-todo-actions button:hover, .jump-latest:hover) {
+  color: var(--ink); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] :is(.activity-detail, .trace-event, .trace-event-detail,
+  .workspace-todo-panel, .workspace-mcp-chat-bubble, .workspace-mcp-chat-pending,
+  .workspace-todo-item, .question-card, .question-option, .question-note input,
+  .suggestion-grid button, .jump-latest) {
+  color: var(--ink-soft); background: color-mix(in srgb, var(--paper) 86%, var(--canvas)); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .composer-card :is(.composer-tool, .composer-footer) { color: var(--muted); }
+.app-shell[data-theme="dark"] .composer-card .composer-tool:hover,
+.app-shell[data-theme="dark"] .composer-card .composer-tool.is-active { color: var(--ink); background: var(--paper-strong); }
+.app-shell[data-theme="dark"] .send-button.stop-button { color: var(--ink); background: var(--paper-strong); border-color: var(--line); }
+.app-shell[data-theme="dark"] .send-button.stop-button:hover { color: var(--ink); background: var(--paper); }
+.app-shell[data-theme="dark"] :is(.trace-harness, .trace-agent, .trace-event, .harness-usage-panel,
+  .harness-usage-window, .harness-usage-state, .harness-usage-balance, .harness-login-panel,
+  .harness-login-code, .harness-test-pending, .harness-test-report, .harness-installation-card,
+  .harness-connection-card, .agent-settings-card, .agent-settings-section, .harness-instance-card,
+  .agent-instance-card, .plugin-settings-row, .plugin-mcp-group, .plugin-runtime-logs,
+  .model-list-status, .profile-avatar-editor, .recruit-harness-option, .recruit-member,
+  .recruit-empty, .permission-readonly-list, .permission-mode-row button,
+  .permission-scope-picker button, .trace-event-detail, .trace-plan-item, .activity-detail,
+  .remote-browser-connection, .remote-connection-form, .remote-connection-editor,
+  .remote-browser-dialog, .remote-browser-location, .remote-browser-content) {
+  background-color: color-mix(in srgb, var(--paper) 86%, var(--canvas));
+  border-color: var(--line);
+}
+.app-shell[data-theme="dark"] :is(.trace-event-count, .trace-event-icon, .trace-event.is-tool .trace-event-icon,
+  .trace-event.is-error .trace-event-icon, .harness-usage-meter, .harness-usage-key-controls input,
+  .harness-connection-fields input, .harness-connection-fields select, .harness-connection-fields textarea,
+  .agent-instance-body input:not([type="checkbox"]):not([type="file"]), .agent-instance-body textarea,
+  .question-note input, .model-picker-option:hover, .model-picker-option.is-active,
+  .model-list-status, .remote-browser-location code) {
+  color: var(--ink-soft); background-color: var(--paper-soft); border-color: var(--line-dark);
+}
+.app-shell[data-theme="dark"] :is(.trace-event-copy b, .trace-plan-item b, .plan-item,
+  .model-picker-option-copy b, .model-picker-check, .profile-avatar-editor b,
+  .recruit-harness-option b, .recruit-members-heading b, .recruit-member-title b,
+  .question-option-copy b, .harness-usage-heading h3, .harness-usage-currency strong,
+  .harness-test-report dd, .harness-connection-summary-copy b, .agent-settings-summary-copy b,
+  .agent-settings-heading b, .trace-harness-copy b, .trace-agent-copy b) { color: var(--ink); }
+.app-shell[data-theme="dark"] :is(.setup-hint, .agent-settings-section, .harness-test-stderr pre,
+  .recruit-prompt-preview pre, .trace-event-detail, .activity-detail, .permission-readonly-list,
+  .harness-usage-window, .harness-usage-state, .harness-usage-balance, .harness-login-code,
+  .harness-connection-logo, .settings-harness-logo, .recruit-harness-logo) { color: var(--ink-soft); }
+.app-shell[data-theme="dark"] .markdown-body blockquote { color: var(--muted); border-color: var(--line-dark); }
+.app-shell[data-theme="dark"] .question-option-index { color: var(--ink-soft); background: var(--paper-strong); }
+.app-shell[data-theme="dark"] .question-option.is-selected .question-option-index { color: var(--ink); background: var(--accent); }
+.app-shell[data-theme="dark"] .config-state, .app-shell[data-theme="dark"] .harness-status,
+.app-shell[data-theme="dark"] .harness-status.is-ok, .app-shell[data-theme="dark"] .harness-status.is-failed {
+  color: var(--ink-soft); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .code-block { filter: none; }
+.app-shell[data-theme="dark"] .remote-browser-backdrop { background: rgba(8, 7, 18, .64); }
+.app-shell[data-theme="dark"] .remote-browser-dialog {
+  color: var(--ink); background: var(--paper); border-color: var(--line); box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(125%); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(125%);
+}
+.app-shell[data-theme="dark"] :is(.remote-browser-header, .remote-browser-main,
+  .remote-browser-sidebar, .remote-browser-filelist, .remote-browser-connection,
+  .remote-selected-folder, .remote-connection-form, .remote-browser-host-form,
+  .remote-browser-path input, .remote-browser-toolbar input, .remote-browser-location,
+  .remote-browser-columns, .remote-browser-entry, .remote-selection-panel,
+  .remote-browser-layout, .remote-browser-connections, .remote-browser-sidebar-heading,
+  .remote-selection-heading) {
+  color: var(--ink-soft); background-color: color-mix(in srgb, var(--paper) 88%, var(--canvas)); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] :is(.remote-browser-header h2, .remote-browser-title-icon,
+  .remote-browser-connection b, .remote-selected-folder b, .remote-browser-location b,
+  .remote-browser-entry-name, .remote-browser-form-heading) { color: var(--ink); }
+.app-shell[data-theme="dark"] :is(.remote-browser-header p, .remote-browser-connection small,
+  .remote-browser-sidebar-heading, .remote-selection-heading, .remote-selection-panel > small,
+  .remote-selected-folder small, .remote-browser-path, .remote-browser-location code,
+  .remote-browser-columns, .remote-browser-entry > small, .remote-browser-entry > time,
+  .remote-browser-empty) { color: var(--muted); }
+.app-shell[data-theme="dark"] .remote-browser-entry:hover,
+.app-shell[data-theme="dark"] .remote-browser-entry.is-active,
+.app-shell[data-theme="dark"] .remote-browser-connection:hover,
+.app-shell[data-theme="dark"] .remote-browser-connection.is-selected {
+  color: var(--ink); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .remote-browser-dialog :is(input, select, textarea) {
+  color: var(--ink); background: var(--paper-soft); border-color: var(--line-dark);
+}
+.app-shell[data-theme="dark"] .remote-browser-dialog :is(input, select, textarea)::placeholder { color: var(--subtle); }
+.app-shell[data-theme="dark"] .remote-browser-dialog :is(.remote-browser-edit-connection:hover, .remote-selected-folder button:hover) {
+  color: var(--ink); background: var(--paper-strong); border-color: var(--line);
+}
+.app-shell[data-theme="dark"] .plugin-mcp-group b { color: var(--ink); }
+.app-shell[data-theme="dark"] .plugin-settings-row > span,
+.app-shell[data-theme="dark"] .plugin-settings-row > span small,
+.app-shell[data-theme="dark"] .plugin-version,
+.app-shell[data-theme="dark"] .plugin-settings-lock,
+.app-shell[data-theme="dark"] .plugin-runtime-logs > small,
+.app-shell[data-theme="dark"] .plugin-runtime-logs code { color: var(--muted); }
+.app-shell[data-theme="dark"] .plugin-switch span { background: var(--paper-strong); border-color: var(--line-dark); }
+.app-shell[data-theme="dark"] .plugin-switch input:checked + span { background: var(--accent); border-color: var(--accent); }
+.app-shell[data-theme="dark"] .plugin-switch span::after { background: var(--ink); }
+
 @media (prefers-reduced-transparency: reduce) {
   .app-shell .sidebar, .app-shell .inspector-panel, .app-shell .top-bar, .app-shell .chat-header,
   .app-shell .inspector-tabs, .app-shell .composer-card, .app-shell .modal-panel,

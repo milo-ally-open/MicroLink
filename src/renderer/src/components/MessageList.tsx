@@ -1,5 +1,5 @@
 import { Children, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import { ArrowDown, Check, ChevronDown, ChevronRight, CircleCheck, Copy, FileImage, LoaderCircle, Wrench, WrapText } from "lucide-react";
+import { ArrowDown, Check, ChevronDown, ChevronRight, Copy, FileImage, LoaderCircle, Wrench, WrapText } from "lucide-react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -302,7 +302,7 @@ function ActivityMessage({ message, agents }: { message: ChatMessage; agents: Ag
   return (
     <div className={`activity-card ${expanded ? "is-expanded" : ""}`}>
       <button type="button" className="activity-trigger" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
-        <span className={`activity-icon ${done ? "is-done" : ""} ${failed ? "is-failed" : ""}`}>{working ? <LoaderCircle className="activity-spinner" size={14} /> : done ? <CircleCheck size={15} /> : <Wrench size={14} />}</span>
+        <span className={`activity-icon ${done ? "is-done" : ""} ${failed ? "is-failed" : ""}`}>{working ? <LoaderCircle className="activity-spinner" size={14} /> : done ? <Check size={14} /> : <Wrench size={14} />}</span>
         <AgentAvatar agent={agent} className="activity-agent-mark" />
         <span className="activity-copy"><span className="activity-heading"><b>{displayTitle || t("unknownTool")}</b><small>{agentName(message.agentId, agents)} · {status} · {formatTime(message.createdAt)}</small></span>{preview && <span className="activity-preview">{preview}</span>}</span>
         {expanded ? <ChevronDown className="activity-chevron" size={14} /> : <ChevronRight className="activity-chevron" size={14} />}
@@ -325,7 +325,7 @@ function ActivityGroup({ messages, agentId, agents }: { messages: ChatMessage[];
   return (
     <section className={`activity-stack${expanded ? " is-expanded" : ""}`}>
       <button type="button" className="activity-stack-trigger" aria-expanded={expanded} onClick={() => setExpanded((current) => !current)}>
-        <span className={`activity-icon ${running ? "" : "is-done"} ${failed ? "is-failed" : ""}`}>{running ? <LoaderCircle className="activity-spinner" size={14} /> : failed ? <Wrench size={14} /> : <CircleCheck size={15} />}</span>
+        <span className={`activity-icon ${running ? "" : "is-done"} ${failed ? "is-failed" : ""}`}>{running ? <LoaderCircle className="activity-spinner" size={14} /> : failed ? <Wrench size={14} /> : <Check size={14} />}</span>
         <AgentAvatar agent={agent} className="activity-agent-mark" />
         <span className="activity-stack-copy"><b>{running ? t("activityStepsRunning", { count: messages.length }) : t("activitySteps", { count: messages.length })}</b><small>{agent.name} · {status} · {formatTime(latest.createdAt)}</small></span>
         {expanded ? <ChevronDown className="activity-chevron" size={14} /> : <ChevronRight className="activity-chevron" size={14} />}

@@ -30,25 +30,22 @@ for (let y = 0; y < 512; y += 1) {
     if (!outer) continue;
     const inner = insideRoundedSquare(x, y, 39, 124);
     if (!inner) {
-      iconPixels[index] = 214;
-      iconPixels[index + 1] = 214;
-      iconPixels[index + 2] = 214;
-      iconPixels[index + 3] = 190;
+      iconPixels[index] = 255;
+      iconPixels[index + 1] = 255;
+      iconPixels[index + 2] = 255;
+      iconPixels[index + 3] = 255;
       continue;
     }
-    const blend = Math.min(1, Math.max(0, (x + y) / 980));
-    const glow = Math.max(0, 1 - Math.hypot(x - 105, y - 62) / 430) * 24;
-    const tone = Math.round(112 - blend * 55 + glow);
-    iconPixels[index] = tone;
-    iconPixels[index + 1] = tone;
-    iconPixels[index + 2] = tone;
+    iconPixels[index] = 0;
+    iconPixels[index + 1] = 0;
+    iconPixels[index + 2] = 0;
     iconPixels[index + 3] = 255;
   }
 }
 const baseTile = await sharp(iconPixels, { raw: { width: 512, height: 512, channels: 4 } })
   .png()
   .toBuffer();
-const glassSheen = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path d="M78 188c26-78 91-124 169-132" fill="none" stroke="#fff" stroke-opacity=".24" stroke-width="38" stroke-linecap="round"/><path d="M68 181c23-80 91-130 178-138" fill="none" stroke="#fff" stroke-opacity=".48" stroke-width="3" stroke-linecap="round"/></svg>`);
+const glassSheen = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path d="M68 181c23-80 91-130 178-138" fill="none" stroke="#fff" stroke-opacity="1" stroke-width="4" stroke-linecap="round"/></svg>`);
 const iconPng = await sharp(baseTile)
   .composite([
     { input: glassSheen },
@@ -76,4 +73,4 @@ header.writeUInt16LE(32, 12); // bits per pixel
 header.writeUInt32LE(frame.length, 14);
 header.writeUInt32LE(22, 18);
 await import("node:fs/promises").then(({ writeFile }) => writeFile(path.join(assets, "app-icon.ico"), Buffer.concat([header, frame])));
-console.log("Generated Vibe Studio glass brand symbol and desktop icons.");
+console.log("Generated Vibe Studio black-and-white glass brand symbol and desktop icons.");
