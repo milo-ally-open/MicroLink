@@ -64,11 +64,15 @@ test("shared themes cover composer menus, per-agent thinking, metadata, attachme
   const composer = await readFile(path.resolve(root, "../components/Composer.tsx"), "utf8");
   const messages = await readFile(path.resolve(root, "../components/MessageList.tsx"), "utf8");
   const app = await readFile(path.resolve(root, "../App.tsx"), "utf8");
-  for (const selector of [".harness-status", ".member-harness", ".member-agent", ".workspace-member-option", ".composer-mention-tag", ".composer-skill-tag", ".composer-add-menu", ".mention-popover", ".message-meta", ".message-file-attachment", ".thinking-stop", ".code-block"]) {
+  for (const selector of [".harness-status", ".member-harness", ".member-agent", ".workspace-member-option", ".composer-mention-tag", ".composer-skill-tag", ".composer-add-menu", ".mention-popover", ".model-picker-menu", ".model-picker-option.is-selected", ".message-meta", ".message-file-attachment", ".thinking-stop", ".code-block"]) {
     assert.ok(surfaces.includes(selector), `${selector} follows the shared theme surface rules`);
   }
   assert.match(conversation, /\.composer-agent-roster\s*\{[^}]*flex-wrap:\s*wrap/s);
-  assert.match(conversation, /\.composer-agent-avatar\.is-mentioned\s*\{[^}]*transform:[^}]*scale\(1\.12\)/s);
+  assert.match(conversation, /\.composer-agent-avatar\.is-mentioned\s*\{[^}]*transform:\s*translateY\(-6px\) scale\(1\.2\)/s);
+  assert.doesNotMatch(conversation, /\.composer-agent-avatar\.is-mentioned\s*\{[^}]*border-color:/s);
+  assert.match(conversation, /\.markdown-body \.markdown-file-reference\s*\{[^}]*var\(--chip-surface\)/s);
+  assert.match(surfaces, /permission-scope-picker button\.selected[^}]*background:\s*var\(--accent\)/s);
+  assert.match(surfaces, /permission-mode-row button\.selected[^}]*background:\s*var\(--accent\)/s);
   assert.match(app, /onStopAgent=\{\(id\) => void stopAgent\(id\)\}/);
   assert.match(messages, /busyAgents\.includes\(agentId\)/);
   assert.doesNotMatch(composer, /onCancel|stop-button/);
