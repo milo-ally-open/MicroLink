@@ -6,7 +6,21 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const assets = path.join(root, "src", "renderer", "src", "assets");
 // This transparent ImageGen master preserves the Vibe Studio mark geometry and
 // carries the monochrome optical-glass finish. Keep alpha for every shell size.
-const iconPng = await sharp(path.join(assets, "vibe-glass-mark-master.png"))
+const { data: glassPixels, info: glassInfo } = await sharp(path.join(assets, "vibe-glass-mark-master.png"))
+  .ensureAlpha()
+  .raw()
+  .toBuffer({ resolveWithObject: true });
+// The generated master can contain faint isolated alpha specks in its clear
+// field. Remove only sub-16 alpha pixels; the actual glass strokes stay intact.
+for (let index = 3; index < glassPixels.length; index += 4) {
+  if (glassPixels[index] < 16) {
+    glassPixels[index - 3] = 0;
+    glassPixels[index - 2] = 0;
+    glassPixels[index - 1] = 0;
+    glassPixels[index] = 0;
+  }
+}
+const iconPng = await sharp(glassPixels, { raw: glassInfo })
   .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
   .png()
   .toBuffer();
