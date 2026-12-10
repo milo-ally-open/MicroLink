@@ -19,6 +19,7 @@ import { ChatHeader } from "./components/ChatHeader";
 import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
 import { ConfirmDialog, type ConfirmDialogRequest } from "./components/ConfirmDialog";
 import { MessageList } from "./components/MessageList";
+import { TurnChangesPanel } from "./components/TurnChanges";
 import { PermissionInbox } from "./components/PermissionInbox";
 import { AskUserQuestionCard } from "./components/AskUserQuestionCard";
 import { StartupSplash } from "./components/StartupSplash";
@@ -34,12 +35,14 @@ import {
   agentName, createConversation, createSharedContext, createWorkspace, DEFAULT_WORKSPACE_ID, uniqueWorkspaceFolders, workspaceNameFromPath
 } from "./model";
 import type { ChatMessage, Conversation, PlanItem, ProjectWorkspace, UserProfile } from "./model";
+import { captureWorkspaceSnapshot, compareWorkspaceSnapshots, type WorkspaceSnapshot } from "./workspaceTurnDiff";
+import type { TurnChangedFile } from "./workspaceTurnDiff";
 
 const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
 const CONNECTION_SETUP_SEEN_KEY = "vibestudio.harness-setup-seen";
 
-type InspectorTabKind = "start" | "agents" | "files" | "plugin";
+type InspectorTabKind = "start" | "agents" | "files" | "plugin" | "changes";
 interface InspectorTabState {
   id: string;
   kind: InspectorTabKind;
@@ -49,6 +52,8 @@ interface InspectorTabState {
   pluginId?: string;
   panelId?: string;
   icon?: PluginIcon;
+  changeFiles?: TurnChangedFile[];
+  workspaceId?: string;
 }
 
 interface WorkspaceFileOpenRequest {
@@ -100,6 +105,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [pluginCatalog, setPluginCatalog] = useState<PluginCatalogSnapshot>({ revision: 0, plugins: [] });
   const statusRef = useRef<RuntimeStatus | null>(null);
   const runtimeEventHandlerRef = useRef<(event: CoreEvent) => void>(() => undefined);
+  const workspaceTurnSnapshots = useRef(new Map<string, { workspaceId: string; snapshot: WorkspaceSnapshot }>());
   const agentCreationWorkspaceRef = useRef<string | null>(null);
   const [plans, setPlans] = useState<Record<AgentId, PlanItem[]>>(EMPTY_PLANS);
   const [agentDialogHarnessId, setAgentDialogHarnessId] = useState<HarnessId | null>(null);
@@ -235,6 +241,28 @@ function AppContent({ language }: { language: AppLanguage }) {
     }
   }
 
+  function finishWorkspaceTurn(roomId: string, agentId: AgentId) {
+    const key = `${roomId}\0${agentId}`;
+    const baseline = workspaceTurnSnapshots.current.get(key);
+    if (!baseline) return;
+    workspaceTurnSnapshots.current.delete(key);
+    void captureWorkspaceSnapshot(baseline.workspaceId, workspaces.find((workspace) => workspace.id === baseline.workspaceId)?.folders.length ?? 0)
+      .then((snapshot) => {
+        const changes = compareWorkspaceSnapshots(baseline.snapshot, snapshot);
+        if (!changes.length) return;
+        appendMessage(roomId, {
+          id: `turn-changes:${roomId}:${agentId}:${Date.now()}`,
+          kind: "turn_changes",
+          agentId,
+          text: "",
+          createdAt: Date.now(),
+          turnWorkspaceId: baseline.workspaceId,
+          turnChanges: changes
+        });
+      })
+      .catch((error: unknown) => console.warn("Could not collect Agent turn file changes.", error));
+  }
+
   // Keep the IPC subscription stable while refreshing its state adapter after
   // each render so events always use the current language and workspace.
   const runtimeEventHandler = createRuntimeEventHandler({
@@ -249,7 +277,8 @@ function AppContent({ language }: { language: AppLanguage }) {
     questions: setQuestions,
     workspaceTodoChanged: markWorkspaceTodoChanged,
     toast,
-    t
+    t,
+    finishWorkspaceTurn
   });
   runtimeEventHandlerRef.current = (event) => {
     if (event.type === "plugin_catalog_changed") setPluginCatalog(event.catalog);
@@ -649,8 +678,11 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
     setRuntimeError("");
     try {
+      const baseline = await captureWorkspaceSnapshot(activeWorkspace.id, activeWorkspace.folders.length);
+      for (const agentId of recipients) workspaceTurnSnapshots.current.set(`${activeConversation.id}\0${agentId}`, { workspaceId: activeWorkspace.id, snapshot: baseline });
       await window.core.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences, skillSelections });
     } catch (error) {
+      for (const agentId of recipients) workspaceTurnSnapshots.current.delete(`${activeConversation.id}\0${agentId}`);
       const message = error instanceof Error ? error.message : String(error);
       for (const agentId of recipients) { settleAgentActivityMessages(activeConversation.id, agentId, "failed"); settleThinkingMessages(activeConversation.id, agentId); }
       appendMessage(activeConversation.id, { id: crypto.randomUUID(), kind: "system", text: message, createdAt: Date.now() });
@@ -859,6 +891,12 @@ function AppContent({ language }: { language: AppLanguage }) {
     return tabId;
   }
 
+  function openTurnChanges(message: ChatMessage) {
+    if (!message.turnChanges?.length || !message.turnWorkspaceId) return;
+    addInspectorTab("changes", { workspaceId: message.turnWorkspaceId, changeFiles: message.turnChanges });
+    setInspectorWidth((width) => Math.max(width, Math.min(980, Math.round(window.innerWidth * 0.58))));
+  }
+
   function openPluginTab(pluginId: string, panelId: string) {
     const plugin = pluginCatalog.plugins.find((item) => item.id === pluginId && item.enabled && item.status === "running");
     const panel = plugin?.panels.find((item) => item.id === panelId);
@@ -869,11 +907,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     setInspectorOpen(true);
   }
 
-  function openVibeStudioBrowser(sourcePluginId: string, value: string) {
-    const source = pluginCatalog.plugins.find((plugin) => plugin.id === sourcePluginId && plugin.enabled && plugin.status === "running");
+  function openInternalBrowser(value: string) {
     let url: URL;
     try { url = new URL(value); } catch { toast(t("pluginInvalidUrl")); return; }
-    if (!source?.browserOrigins?.includes(url.origin) || url.protocol !== "https:" || url.username || url.password) { toast(t("pluginInvalidUrl")); return; }
+    if (!new Set(["https:", "http:"]).has(url.protocol) || url.username || url.password) { toast(t("pluginInvalidUrl")); return; }
     const browser = pluginCatalog.plugins.find((plugin) => plugin.id === "browser" && plugin.enabled && plugin.status === "running");
     if (!browser?.panels.some((panel) => panel.id === "browser")) { toast(t("pluginUnavailable")); return; }
     const existing = inspectorTabs.find((tab) => tab.kind === "plugin" && tab.pluginId === "browser" && tab.panelId === "browser" && !tab.login);
@@ -885,11 +922,19 @@ function AppContent({ language }: { language: AppLanguage }) {
     setInspectorOpen(true);
   }
 
+  function openVibeStudioBrowser(sourcePluginId: string, value: string) {
+    const source = pluginCatalog.plugins.find((plugin) => plugin.id === sourcePluginId && plugin.enabled && plugin.status === "running");
+    let url: URL;
+    try { url = new URL(value); } catch { toast(t("pluginInvalidUrl")); return; }
+    if (!source?.browserOrigins?.includes(url.origin) || url.protocol !== "https:" || url.username || url.password) { toast(t("pluginInvalidUrl")); return; }
+    openInternalBrowser(url.href);
+  }
+
   function selectInspectorTab(id: string) {
     setActiveInspectorTab(id);
   }
 
-  function openWorkspaceReference(path: string) {
+  async function openWorkspaceReference(path: string) {
     const normalizedTarget = slashPath(path);
     const absolute = isAbsoluteFilePath(path);
     const targets = localFilePathVariants(normalizedTarget);
@@ -924,8 +969,27 @@ function AppContent({ language }: { language: AppLanguage }) {
         }
         if (workspaceMatch) { match = workspaceMatch; break; }
       }
-    } else if (activeWorkspace?.folders.length) {
-      match = { workspaceId: activeWorkspace.id, folderIndex: 0, relativePath: normalizedTarget.replace(/^\.\//, "") };
+    } else {
+      const relativePath = normalizedTarget.replace(/^\.\//, "");
+      const segments = relativePath.split("/").filter(Boolean);
+      if (!segments.length || segments.some((segment) => segment === ".." || segment.includes(":") || segment.includes("\\"))) {
+        toast(t("workbenchFileReferenceOutsideWorkspace"));
+        return;
+      }
+      const parentPath = segments.slice(0, -1).join("/");
+      const fileName = segments.at(-1)!;
+      for (const workspace of activeWorkspace ? [activeWorkspace] : []) {
+        for (let folderIndex = 0; folderIndex < workspace.folders.length; folderIndex += 1) {
+          try {
+            const entries = await window.core.listWorkspaceDirectory(workspace.id, folderIndex, parentPath);
+            if (entries.some((entry) => entry.name === fileName)) {
+              match = { workspaceId: workspace.id, folderIndex, relativePath: segments.join("/") };
+              break;
+            }
+          } catch { /* Check the next linked root; each listing stays within its root. */ }
+        }
+        if (match) break;
+      }
     }
     if (!match) {
       toast(t("workbenchFileReferenceOutsideWorkspace"));
@@ -1053,6 +1117,8 @@ function AppContent({ language }: { language: AppLanguage }) {
             onStopAgent={(id) => void stopAgent(id)}
             onToast={toast}
             onOpenWorkspaceFile={openWorkspaceReference}
+            onOpenWebLink={openInternalBrowser}
+            onViewChanges={openTurnChanges}
             trailing={activeQuestions.length
               ? <AskUserQuestionCard questions={activeQuestions} agents={status?.agents ?? []} onAnswer={(...args) => void answerQuestion(...args)} />
               : null}
@@ -1073,7 +1139,7 @@ function AppContent({ language }: { language: AppLanguage }) {
             ...inspectorTabs.map((tab) => ({
               id: tab.id,
               kind: tab.kind,
-              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : t("fileWorkbench"),
+              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "changes" ? t("turnChangesTitle") : t("fileWorkbench"),
               icon: tab.icon,
               onClose: () => void closeInspectorTab(tab.id)
             }))
@@ -1089,6 +1155,15 @@ function AppContent({ language }: { language: AppLanguage }) {
                   if (question) { selectConversation(question.roomId); return; }
                   setPermissionInboxAgentId(agentId);
                 }} />
+                : tab.kind === "changes" ? <TurnChangesPanel
+                  workspace={workspaces.find((workspace) => workspace.id === tab.workspaceId) ?? null}
+                  changedFiles={tab.changeFiles ?? []}
+                  onOpenFile={(folderIndex, relativePath) => {
+                    const workspace = workspaces.find((item) => item.id === tab.workspaceId);
+                    const root = workspace?.folders[folderIndex];
+                    if (root) void openWorkspaceReference(`${root.replace(/[\\/]+$/, "")}/${relativePath}`);
+                  }}
+                />
                 : tab.kind === "plugin" ? (() => {
                   const plugin = pluginCatalog.plugins.find((item) => item.id === tab.pluginId && item.enabled && item.status === "running");
                   const panel = plugin?.panels.find((item) => item.id === tab.panelId);

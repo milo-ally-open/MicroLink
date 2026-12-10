@@ -26,6 +26,18 @@
 .load-older { display: inline-flex; align-items: center; gap: 7px; align-self: center; margin: 0 0 21px; padding: 7px 11px; color: #72726e; background: #fff; border: 1px solid #e6e6e2; border-radius: 6px; font-size: 9px; cursor: pointer; transition: color .15s ease, border-color .15s ease, transform .15s ease; }
 .load-older:hover { color: #171716; border-color: #c7c7c3; transform: translateY(-1px); }
 .message-stack { display: flex; flex-direction: column; gap: 21px; margin-top: 0; }
+.turn-changes-message { width: min(100%, 720px); margin: 0 0 0 44px; }
+.turn-changes-card { overflow: hidden; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.turn-changes-card-head { display: flex; align-items: center; gap: 9px; min-height: 54px; padding: 8px 11px; background: var(--paper-soft); }
+.turn-changes-mark { display: grid; width: 30px; height: 30px; flex: none; place-items: center; color: var(--ink-soft); background: var(--paper-strong); border-radius: 7px; }
+.turn-changes-card-head > div { display: flex; flex: 1; flex-direction: column; gap: 3px; font-size: 11px; }
+.turn-changes-card-head small, .turn-changes-preview small { color: var(--green, #16824a); font: 10px ui-monospace, Consolas, monospace; }
+.turn-changes-card .secondary-button { min-height: 28px; padding: 0 9px; font-size: 10px; }
+.turn-changes-preview { display: flex; flex-direction: column; }
+.turn-changes-preview > div { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 10px; }
+.turn-changes-preview > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.turn-changes-preview small { margin-left: auto; white-space: nowrap; }
+.turn-changes-more { padding: 7px 12px; color: var(--ink-soft); border-top: 1px solid var(--line); font-size: 10px; }
 .message-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; animation: message-in .34s var(--ease) both; }
 .message-row.is-user { justify-content: flex-end; }
 .message-avatar { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-top: 1px; border-radius: 50%; font-size: 9px; font-weight: 700; }

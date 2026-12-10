@@ -4,6 +4,7 @@ import type { AttachmentReference } from "../../shared/contracts/acp";
 import type { PermissionRequestEvent, WorkspaceMcpOperationEvent } from "../../shared/contracts/events";
 import type { AppLanguage, PersistedChatMessageKind } from "../../shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "../../shared/contracts/workspace";
+import type { TurnChangedFile } from "./workspaceTurnDiff";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../shared/agentPromptI18n.ts";
 import { matchesWorkspaceMcpResultOutput } from "./agentToolOutput.ts";
 
@@ -26,6 +27,8 @@ export interface ChatMessage {
   workspaceMcp?: WorkspaceMcpOperationEvent;
   /** A human-facing companion card for collaboration messages; the tool call itself stays in the activity stack. */
   mcpPresentation?: "send_message";
+  turnChanges?: TurnChangedFile[];
+  turnWorkspaceId?: string;
 }
 
 export interface Conversation {

@@ -50,7 +50,9 @@ function localPathFromHref(href: string): string | null {
   }
   if (/^[a-zA-Z]:[\\/]/.test(href) || href.startsWith("\\\\")) return href;
   // Relative workspace paths are resolved by the main process.
-  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) return href;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)) {
+    try { return decodeURIComponent(href); } catch { return href; }
+  }
   return null;
 }
 
@@ -86,20 +88,27 @@ type MarkdownProps = {
   node?: unknown;
   onToast: (message: string) => void;
   onOpenWorkspaceFile?: (path: string) => void;
+  onOpenWebLink?: (url: string) => void;
 };
 
-export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorkspaceFile, ...rest }: MarkdownProps & Record<string, unknown>) {
+export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorkspaceFile, onOpenWebLink, ...rest }: MarkdownProps & Record<string, unknown>) {
   const { t } = useI18n();
   const [preview, setPreview] = useState<{ src: string; alt: string } | null>(null);
   const open = async (event: React.MouseEvent) => {
     if (!href) return;
     if (href.startsWith("#")) return;
     event.preventDefault();
-    if (/^https:\/\//i.test(href)) {
-      await window.vibestudio.openExternal(href).catch(() => onToast(t("mediaLinkUnsupported")));
+    if (/^https?:\/\//i.test(href)) {
+      try {
+        const url = new URL(href);
+        if (url.username || url.password) throw new Error("Credentials in links are not allowed.");
+        if (onOpenWebLink) onOpenWebLink(url.href);
+        else await window.vibestudio.openExternal(url.href);
+      } catch {
+        onToast(t("mediaLinkUnsupported"));
+      }
       return;
     }
-    if (/^http:\/\//i.test(href)) { onToast(t("mediaLinkUnsupported")); return; }
     const local = localPathFromHref(href);
     if (!local) { onToast(t("mediaLinkUnsupported")); return; }
     if (onOpenWorkspaceFile) {

@@ -22,6 +22,7 @@ interface RuntimeEventHandlerDependencies {
   workspaceTodoChanged: (workspaceId: string) => void;
   toast: (message: string) => void;
   t: Translator;
+  finishWorkspaceTurn?: (roomId: string, agentId: AgentId) => void;
 }
 
 /** Adapts normalized ACP events into renderer presentation state. */
@@ -86,6 +87,7 @@ export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies)
     }
     if (event.type === "session_update") { handleSessionUpdate(deps, event.roomId, event.agentId, event.update); return; }
     if (event.type === "turn_complete") {
+      deps.finishWorkspaceTurn?.(event.roomId, event.agentId);
       settleThinking(deps, event.roomId, event.agentId);
       deps.status((current) => {
         if (!current) return current;
@@ -105,6 +107,7 @@ export function createRuntimeEventHandler(deps: RuntimeEventHandlerDependencies)
       return;
     }
     if (event.type === "agent_error") {
+      deps.finishWorkspaceTurn?.(event.roomId, event.agentId);
       settleThinking(deps, event.roomId, event.agentId);
       deps.appendMessage(event.roomId, { id: crypto.randomUUID(), kind: "system", agentId: event.agentId, text: event.message, createdAt: Date.now(), state: "error" });
       deps.updateConversation(event.roomId, (room) => ({
