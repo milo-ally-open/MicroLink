@@ -19,7 +19,6 @@ export class PluginRuntimeService {
   private readonly hostEntryPath: string;
   private readonly records = new Map<string, PluginProcess>();
   private readonly listeners = new Set<(event: PluginRuntimeEvent) => void>();
-  private readonly serviceProviders = new Map<string, string>();
 
   constructor(options: { nodeRuntime: NodeRuntime; hostEntryPath: string }) {
     this.nodeRuntime = options.nodeRuntime;
@@ -32,7 +31,7 @@ export class PluginRuntimeService {
   hasPlugin(pluginId: string): boolean { return this.records.has(pluginId); }
 
   async activate(manifest: PluginManifest, directory: string): Promise<void> {
-    if (this.records.has(manifest.id)) await this.deactivate(manifest.id);
+    const previous = this.records.get(manifest.id);
     const child = spawn(this.nodeRuntime.path, [...(this.hostEntryPath.endsWith(".ts") ? ["--experimental-strip-types"] : []), this.hostEntryPath, directory], {
       // Keep the child working directory outside its package so Windows can hot-remove or replace it.
       // The entry point is loaded from the resolved package path, so package module resolution is unchanged.
@@ -46,7 +45,6 @@ export class PluginRuntimeService {
     let readyReject!: (error: Error) => void;
     const ready = new Promise<void>((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
     const record: PluginProcess = { manifest, directory, child, tools: new Map(), actions: new Set(), services: new Map(), events: new Set(), pending: new Map(), ready, readyResolve, readyReject, stopping: false, status: "starting" };
-    this.records.set(manifest.id, record);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
     lines.on("line", (line) => {
       let message: RuntimeMessage;
@@ -62,8 +60,13 @@ export class PluginRuntimeService {
       await ready;
       assertDeclaredMcpTools(record);
     }
-    catch (error) { await this.deactivate(manifest.id); throw error; }
+    catch (error) { await this.stopRecord(record); throw error; }
     finally { clearTimeout(timer); }
+    // Publish the candidate atomically only after it has activated and passed
+    // its package contract. A failed update therefore leaves the old runtime,
+    // MCP registrations, and UI manifest in place.
+    this.records.set(manifest.id, record);
+    if (previous) await this.stopRecord(previous);
     this.publishChanged();
   }
 
@@ -86,10 +89,14 @@ export class PluginRuntimeService {
   async deactivate(pluginId: string): Promise<void> {
     const record = this.records.get(pluginId);
     if (!record) return;
-    record.stopping = true;
     this.records.delete(pluginId);
-    for (const [serviceKey, provider] of this.serviceProviders) if (provider === pluginId) this.serviceProviders.delete(serviceKey);
-    for (const pending of record.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error(`Plugin '${pluginId}' is unloading.`)); }
+    await this.stopRecord(record);
+    this.publishChanged();
+  }
+
+  private async stopRecord(record: PluginProcess): Promise<void> {
+    record.stopping = true;
+    for (const pending of record.pending.values()) { clearTimeout(pending.timer); pending.reject(new Error(`Plugin '${record.manifest.id}' is unloading.`)); }
     record.pending.clear();
     const child = record.child;
     if (child.exitCode === null && child.signalCode === null) {
@@ -100,7 +107,6 @@ export class PluginRuntimeService {
       try { await this.request(record, { command: "shutdown" }, 3000).catch(() => undefined); await exited; }
       finally { clearTimeout(killTimer); clearTimeout(forceTimer); }
     }
-    this.publishChanged();
   }
 
   async dispose(): Promise<void> {
@@ -131,10 +137,9 @@ export class PluginRuntimeService {
       case "provide": {
         if (!message.serviceId || !validIdentifier(message.serviceId)) return;
         record.services.set(message.serviceId, new Set((message.methods ?? []).filter(validIdentifier)));
-        this.serviceProviders.set(`${record.manifest.id}/${message.serviceId}`, record.manifest.id);
         return;
       }
-      case "unprovide": if (message.serviceId) { record.services.delete(message.serviceId); this.serviceProviders.delete(`${record.manifest.id}/${message.serviceId}`); } return;
+      case "unprovide": if (message.serviceId) record.services.delete(message.serviceId); return;
       case "listen": if (message.eventName) record.events.add(message.eventName); return;
       case "unlisten": if (message.eventName) record.events.delete(message.eventName); return;
       case "emit": if (message.eventName) void this.emit(message.eventName, message.payload); return;

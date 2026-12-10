@@ -30,6 +30,7 @@ function packageJson(overrides = {}) {
 
 function pluginSource(description = "Sample tool") {
   return `export function activate(api) {
+  api.log("info", "plugin initialized");
   api.registerAction("greet", async (input) => ({ greeting: "hello", input }));
   api.registerTool({ id: "sample-tool", name: "Sample tool", description: ${JSON.stringify(description)}, inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"], additionalProperties: false } }, async (input) => ({ greeting: "hello", name: input.name }));
 }`;
@@ -66,6 +67,7 @@ test("Node package plugins start, invoke actions and MCP tools, hot reload, and 
   let plugin = catalog.getSnapshot().plugins.find(({ id }) => id === "sample-plugin");
   assert.equal(plugin?.status, "running", JSON.stringify(plugin));
   assert.equal(plugin?.enabled, true);
+  assert.equal(plugin?.logs?.some(({ message }) => message === "plugin initialized"), true, "plugin backend logs are included in the settings snapshot");
   assert.deepEqual(runtime.listTools().map(({ pluginId, id }) => [pluginId, id]), [["sample-plugin", "sample-tool"]]);
   assert.deepEqual(await runtime.invokeAction("sample-plugin", "greet", { who: "Milo" }), { greeting: "hello", input: { who: "Milo" } });
   assert.deepEqual(await runtime.invokeTool("sample-plugin", "sample-tool", { name: "Milo" }), { greeting: "hello", name: "Milo" });
@@ -76,6 +78,14 @@ test("Node package plugins start, invoke actions and MCP tools, hot reload, and 
   await writeFile(path.join(folder, "index.mjs"), pluginSource("Updated tool description"));
   await waitFor(() => latest.plugins.find(({ id }) => id === "sample-plugin")?.status === "running" && runtime.listTools()[0]?.description === "Updated tool description");
   assert.equal(await runtime.invokeTool("sample-plugin", "sample-tool", { name: "reload" }).then((value) => value.name), "reload");
+
+  await writeFile(path.join(folder, "index.mjs"), `throw new Error("broken update");`);
+  await waitFor(() => {
+    const active = latest.plugins.find(({ id }) => id === "sample-plugin");
+    return active?.status === "running" && /broken update/.test(active.error ?? "");
+  });
+  assert.deepEqual(runtime.listTools().map(({ id }) => id), ["sample-tool"], "failed update preserves the previous MCP registration");
+  assert.equal((await runtime.invokeTool("sample-plugin", "sample-tool", { name: "rollback" })).name, "rollback", "failed update leaves the previous process usable");
 
   await catalog.setEnabled("sample-plugin", false);
   assert.equal(catalog.getSnapshot().plugins.find(({ id }) => id === "sample-plugin")?.status, "stopped");

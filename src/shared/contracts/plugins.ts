@@ -49,11 +49,19 @@ export interface PluginMcpToolDefinition {
   pluginId: string;
 }
 
+export interface PluginRuntimeLog {
+  level: "info" | "warn" | "error";
+  message: string;
+  createdAt: number;
+}
+
 /** Renderer-facing projection; absolute paths and executable handler code stay in Main. */
 export interface PluginDescriptor extends PluginManifest {
   enabled: boolean;
   status: "starting" | "running" | "stopped" | "invalid" | "error";
   error?: string;
+  /** Recent backend diagnostics for the plugin settings view. */
+  logs?: PluginRuntimeLog[];
   mcpTools?: PluginMcpToolDefinition[];
 }
 

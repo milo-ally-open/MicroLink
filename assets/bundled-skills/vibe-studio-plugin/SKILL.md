@@ -51,7 +51,7 @@ Use this shape and keep folder name equal to `vibestudio.id`:
   "version": "0.1.0",
   "type": "module",
   "main": "index.mjs",
-  "vibe-studio": {
+  "vibestudio": {
     "apiVersion": 1,
     "id": "weather-dashboard",
     "name": "Weather dashboard",

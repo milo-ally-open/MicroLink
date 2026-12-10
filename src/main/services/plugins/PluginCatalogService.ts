@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
-import type { PluginCatalogSnapshot, PluginDescriptor, PluginManifest } from "../../../shared/contracts/plugins.ts";
+import type { PluginCatalogSnapshot, PluginDescriptor, PluginManifest, PluginRuntimeLog } from "../../../shared/contracts/plugins.ts";
 import { BUILT_IN_PLUGIN_IDS, bundledPluginRoot, listPluginDirectories, parseStoredPluginSettings, pluginDescriptor, readPluginManifest, resolvePluginRelativePath } from "./pluginManifest.ts";
 import type { PluginRuntimeService } from "./PluginRuntimeService";
 
@@ -25,7 +25,9 @@ export class PluginCatalogService {
   private readonly builtInDirectory: string;
   private readonly runtime?: PluginRuntimeService;
   private runtimeErrors = new Map<string, string>();
+  private readonly logs = new Map<string, PluginRuntimeLog[]>();
   private stopRuntimeSubscription: (() => void) | null = null;
+  private disposed = false;
 
   constructor(userDataPath: string, builtInDirectory = bundledPluginRoot(), runtime?: PluginRuntimeService) {
     this.userDataPath = userDataPath;
@@ -36,11 +38,20 @@ export class PluginCatalogService {
   }
 
   async initialize(): Promise<void> {
+    this.disposed = false;
     await mkdir(this.directory, { recursive: true });
     const pluginRootInfo = await lstat(this.directory);
     if (!pluginRootInfo.isDirectory() || pluginRootInfo.isSymbolicLink()) throw new Error("The VibeStudio plugin development directory must be a regular directory.");
     this.settings = parseStoredPluginSettings(await readFile(this.settingsFile, "utf8").then((text) => JSON.parse(text)).catch(() => null));
-    this.stopRuntimeSubscription = this.runtime?.subscribe((event) => { if (event.type === "changed") this.publish(); }) ?? null;
+    this.stopRuntimeSubscription = this.runtime?.subscribe((event) => {
+      if (event.type === "log") {
+        const entries = this.logs.get(event.pluginId) ?? [];
+        entries.push({ level: event.level, message: event.message, createdAt: event.createdAt });
+        if (entries.length > 100) entries.splice(0, entries.length - 100);
+        this.logs.set(event.pluginId, entries);
+      }
+      this.publish();
+    }) ?? null;
     await this.refresh(true);
     this.watcher = watch(this.directory, {
       ignoreInitial: true,
@@ -72,8 +83,8 @@ export class PluginCatalogService {
     if (this.manifests.get(pluginId)?.builtIn) throw new Error("Built-in plugins cannot be disabled.");
     this.settings.enabled[pluginId] = enabled;
     await this.persistSettings();
-    await this.syncRuntime(new Set([pluginId]));
-    this.publish();
+    this.dirtyPluginIds.add(pluginId);
+    await this.enqueueRefresh();
     return this.snapshot;
   }
 
@@ -81,8 +92,7 @@ export class PluginCatalogService {
   async refreshPlugin(pluginId: string): Promise<PluginCatalogSnapshot> {
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId) || !this.manifests.has(pluginId)) throw new Error("Plugin not found.");
     this.dirtyPluginIds.add(pluginId);
-    this.refreshQueue = this.refreshQueue.then(() => this.refresh());
-    await this.refreshQueue;
+    await this.enqueueRefresh();
     return this.snapshot;
   }
 
@@ -125,7 +135,7 @@ export async function activate(api) {
       this.settings.enabled[input.id] = true;
       await this.persistSettings();
       this.dirtyPluginIds.add(input.id);
-      await this.refresh();
+      await this.enqueueRefresh();
       return this.snapshot;
     } catch (error) {
       await rm(destination, { recursive: true, force: true });
@@ -155,7 +165,7 @@ export async function activate(api) {
     await writeFile(tempPath, `${JSON.stringify(packageRecord, null, 2)}\n`, "utf8");
     await rename(tempPath, packagePath);
     this.dirtyPluginIds.add(input.id);
-    await this.refresh();
+    await this.enqueueRefresh();
     return this.snapshot;
   }
 
@@ -183,15 +193,18 @@ export async function activate(api) {
     this.pluginRoots.delete(pluginId);
     this.errors.delete(pluginId);
     this.runtimeErrors.delete(pluginId);
+    this.logs.delete(pluginId);
     this.publish();
     return this.snapshot;
   }
 
   async dispose(): Promise<void> {
+    this.disposed = true;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     await this.watcher?.close();
     this.watcher = null;
+    await this.refreshQueue.catch(() => undefined);
     await this.runtime?.dispose();
     this.stopRuntimeSubscription?.();
     this.stopRuntimeSubscription = null;
@@ -199,18 +212,22 @@ export async function activate(api) {
   }
 
   private scheduleRefresh(filePath: string): void {
+    if (this.disposed) return;
     const relative = path.relative(this.directory, filePath);
     const pluginId = relative.split(path.sep)[0];
     if (pluginId && /^[a-z0-9][a-z0-9-]{0,63}$/.test(pluginId)) this.dirtyPluginIds.add(pluginId);
     if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
+      if (this.disposed) return;
       this.timer = null;
-      this.refreshQueue = this.refreshQueue.then(() => this.refresh()).catch((error) => console.error("Plugin catalog refresh failed:", error));
+      void this.enqueueRefresh().catch((error) => console.error("Plugin catalog refresh failed:", error));
     }, 100);
   }
 
   private async refresh(forceAll = false): Promise<void> {
+    if (this.disposed) return;
     const changed = forceAll ? new Set(this.manifests.keys()) : new Set(this.dirtyPluginIds);
+    const previousManifests = new Map([...changed].map((id) => [id, this.manifests.get(id)] as const));
     this.dirtyPluginIds.clear();
     const folders = await listPluginDirectories(this.directory);
     const seen = new Set<string>();
@@ -244,14 +261,24 @@ export async function activate(api) {
     for (const pluginId of this.errors.keys()) if (!seen.has(pluginId)) this.errors.delete(pluginId);
     for (const pluginId of changed) if (!seen.has(pluginId)) await this.runtime?.deactivate(pluginId);
     await this.syncRuntime(changed);
+    for (const id of changed) {
+      const previous = previousManifests.get(id);
+      if (previous && this.runtime?.hasPlugin(id) && (this.errors.has(id) || this.runtimeErrors.has(id))) this.manifests.set(id, previous);
+    }
     this.publish();
+  }
+
+  private enqueueRefresh(forceAll = false): Promise<void> {
+    const task = this.refreshQueue.then(() => this.refresh(forceAll));
+    this.refreshQueue = task.catch((error) => { console.error("Plugin catalog refresh failed:", error); });
+    return task;
   }
 
   private async syncRuntime(changed: Set<string>): Promise<void> {
     if (!this.runtime) return;
     const available = new Map(this.manifests);
-    const enabled = new Set([...available.keys()].filter((id) => (available.get(id)?.builtIn || this.settings.enabled[id] !== false) && !this.errors.has(id)));
-    const restart = new Set(changed);
+    const enabled = new Set([...available.keys()].filter((id) => (available.get(id)?.builtIn || this.settings.enabled[id] !== false) && (!this.errors.has(id) || this.runtime?.hasPlugin(id))));
+    const restart = new Set([...changed].filter((id) => !this.errors.has(id)));
     for (const id of changed) this.runtimeErrors.delete(id);
     let added: boolean;
     do {
@@ -277,9 +304,11 @@ export async function activate(api) {
     for (const id of available.keys()) visit(id);
     for (const id of cycleNodes) this.runtimeErrors.set(id, "Plugin dependency cycle detected.");
 
-    for (const id of [...order].reverse()) if (!enabled.has(id) || restart.has(id) || this.errors.has(id) || this.runtimeErrors.has(id)) await this.runtime.deactivate(id);
+    // Changed packages are replaced transactionally by PluginRuntimeService.
+    // Do not tear down the working process before the candidate is known good.
+    for (const id of [...order].reverse()) if (!enabled.has(id) || this.errors.has(id) && !this.runtime.hasPlugin(id) || this.runtimeErrors.has(id) && !this.runtime.hasPlugin(id)) await this.runtime.deactivate(id);
     for (const id of order) {
-      if (!enabled.has(id) || this.runtime.hasPlugin(id)) continue;
+      if (!enabled.has(id) || this.runtime.hasPlugin(id) && !restart.has(id)) continue;
       const manifest = available.get(id)!;
       const failedDependency = (manifest.dependencies ?? []).find((dependency) => !enabled.has(dependency) || !this.runtime?.hasPlugin(dependency));
       if (failedDependency) { this.runtimeErrors.set(id, `Required plugin '${failedDependency}' is not running.`); continue; }
@@ -299,8 +328,8 @@ export async function activate(api) {
       const manifest = this.manifests.get(id);
       const runtimeError = this.runtimeErrors.get(id);
       const runtimeStatus = this.runtime?.getStatus(id);
-      const status = error ? "invalid" : runtimeError ? "error" : runtimeStatus ?? "stopped";
-      if (manifest) plugins.push({ ...pluginDescriptor(manifest, manifest.builtIn ? true : this.settings.enabled[id] ?? true, status, runtimeError ?? error), mcpTools: this.runtime?.listTools().filter((tool) => tool.pluginId === id) ?? [] });
+      const status = runtimeStatus === "running" ? "running" : error ? "invalid" : runtimeError ? "error" : runtimeStatus ?? "stopped";
+      if (manifest) plugins.push({ ...pluginDescriptor(manifest, manifest.builtIn ? true : this.settings.enabled[id] ?? true, status, runtimeError ?? error), mcpTools: this.runtime?.listTools().filter((tool) => tool.pluginId === id) ?? [], logs: [...(this.logs.get(id) ?? [])] });
       else plugins.push({ apiVersion: 1, id, name: id, version: "?", description: "", icon: "puzzle", main: "", panels: [], enabled: false, status: "invalid", error });
     }
     plugins.sort((a, b) => a.name.localeCompare(b.name));
