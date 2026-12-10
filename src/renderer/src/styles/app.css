@@ -1901,3 +1901,210 @@ body.is-panel-resizing .app-shell { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .conversation-main::before { animation: none; }
 }
+
+/* Vibe Studio monochrome glass system. Keep layout and component behavior intact. */
+.app-shell {
+  --ink: #202020;
+  --ink-soft: #343434;
+  --canvas: #f1f1f0;
+  --paper: rgba(255, 255, 255, .72);
+  --paper-soft: rgba(232, 232, 231, .76);
+  --paper-strong: rgba(218, 218, 217, .88);
+  --line: rgba(35, 35, 35, .13);
+  --line-dark: rgba(35, 35, 35, .23);
+  --muted: #676767;
+  --subtle: #858585;
+  --accent: #555;
+  --accent-soft: rgba(35, 35, 35, .08);
+  --glass-blur: 22px;
+  --glass-shadow: 0 12px 34px rgba(0, 0, 0, .09);
+  --message-user: #393939;
+  --message-agent: rgba(255, 255, 255, .68);
+  color: var(--ink);
+  color-scheme: light;
+  background: var(--canvas);
+}
+.app-shell[data-theme="dark"] {
+  --ink: #f0f0f0;
+  --ink-soft: #d4d4d4;
+  --canvas: #111;
+  --paper: rgba(34, 34, 34, .78);
+  --paper-soft: rgba(49, 49, 49, .78);
+  --paper-strong: rgba(66, 66, 66, .9);
+  --line: rgba(255, 255, 255, .13);
+  --line-dark: rgba(255, 255, 255, .24);
+  --muted: #b0b0b0;
+  --subtle: #888;
+  --accent: #e0e0e0;
+  --accent-soft: rgba(255, 255, 255, .1);
+  --glass-shadow: 0 16px 38px rgba(0, 0, 0, .28);
+  --message-user: #454545;
+  --message-agent: rgba(31, 31, 31, .78);
+  color-scheme: dark;
+}
+.app-shell, .app-shell * { scrollbar-color: color-mix(in srgb, var(--muted) 38%, transparent) transparent; }
+.app-shell .conversation-main { background: var(--canvas); }
+.app-shell .conversation-main::before { display: none; content: none; animation: none; }
+.app-shell .sidebar, .app-shell .inspector-panel, .app-shell .top-bar,
+.app-shell .chat-header, .app-shell .inspector-tabs, .app-shell .composer-card,
+.app-shell .settings-dialog, .app-shell .agent-instance-dialog,
+.app-shell .workspace-dialog, .app-shell .modal-panel, .app-shell .question-card,
+.app-shell .harness-connection-card, .app-shell .remote-connection-form {
+  color: var(--ink);
+  background-color: var(--paper);
+  border-color: var(--line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(125%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(125%);
+}
+.app-shell .inspector-tabs { background-color: color-mix(in srgb, var(--paper) 88%, var(--canvas)); }
+.app-shell .inspector-tab { color: var(--muted); background: transparent; border-color: transparent; }
+.app-shell .inspector-tab.is-active { color: var(--ink); background: var(--paper-strong); border-color: var(--line); box-shadow: inset 0 1px rgba(255,255,255,.12); }
+.app-shell .inspector-tab-label, .app-shell .inspector-tab-close { color: inherit; }
+.app-shell .inspector-tab-new { color: var(--muted); background: var(--paper); border-color: var(--line); }
+.app-shell .inspector-tab-new:hover, .app-shell .inspector-tab-close:hover { color: var(--ink); background: var(--paper-strong); }
+.app-shell .inspector-start-card, .app-shell .panel-card, .app-shell .suggestion-grid button,
+.app-shell .plugin-settings-row, .app-shell .plugin-mcp-group, .app-shell .plugin-runtime-logs,
+.app-shell .workspace-todo-panel, .app-shell .harness-usage-panel,
+.app-shell .agent-instance-card, .app-shell .settings-harness-group,
+.app-shell .harness-instance-card, .app-shell .harness-connection-editor {
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--paper) 82%, var(--canvas));
+  border-color: var(--line);
+  box-shadow: 0 5px 18px rgba(0,0,0,.05);
+  backdrop-filter: blur(18px) saturate(120%);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+}
+.app-shell .inspector-start-card:hover, .app-shell .panel-card:hover,
+.app-shell .suggestion-grid button:hover, .app-shell .plugin-settings-row:hover {
+  color: var(--ink); background: var(--paper-strong); border-color: var(--line-dark);
+}
+.app-shell .harness-usage-panel h3, .app-shell .harness-usage-window-label,
+.app-shell .harness-usage-balance > b, .app-shell .harness-usage-currency strong,
+.app-shell .harness-usage-key > label, .app-shell .settings-harness-heading,
+.app-shell .harness-instance-card b { color: var(--ink-soft); }
+.app-shell .harness-usage-panel p, .app-shell .harness-usage-footer,
+.app-shell .harness-usage-window-label span, .app-shell .harness-usage-window small,
+.app-shell .harness-usage-currency, .app-shell .harness-usage-key > p,
+.app-shell .harness-usage-heading p, .app-shell .settings-harness-heading small { color: var(--muted); }
+.app-shell .harness-usage-window, .app-shell .harness-usage-state,
+.app-shell .harness-usage-balance, .app-shell .harness-usage-key-controls input,
+.app-shell .harness-connection-fields input, .app-shell .harness-connection-fields select,
+.app-shell .harness-connection-fields textarea, .app-shell .agent-instance-dialog input,
+.app-shell .agent-instance-dialog textarea, .app-shell .agent-instance-dialog select,
+.app-shell .settings-dialog input, .app-shell .settings-dialog select,
+.app-shell .settings-dialog textarea, .app-shell .question-note input {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--paper) 78%, var(--canvas));
+  border-color: var(--line-dark);
+}
+.app-shell .harness-usage-window-label b, .app-shell .harness-usage-balance > b.is-available,
+.app-shell .harness-usage-currency strong, .app-shell .harness-usage-key-controls input::placeholder,
+.app-shell .harness-connection-fields input::placeholder, .app-shell .agent-instance-dialog input::placeholder,
+.app-shell .settings-dialog input::placeholder { color: var(--muted); }
+.app-shell .harness-usage-meter { background: var(--paper-strong); }
+.app-shell .harness-usage-meter i { background: #777; }
+.app-shell .slash-info-panel, .app-shell .slash-info-header {
+  color: var(--ink); background: color-mix(in srgb, var(--paper) 88%, var(--canvas));
+  border-color: var(--line); backdrop-filter: blur(24px) saturate(130%);
+  -webkit-backdrop-filter: blur(24px) saturate(130%);
+}
+.app-shell .slash-info-header h3, .app-shell .slash-harness-title b,
+.app-shell .slash-agent-details b, .app-shell .slash-mcp-status-copy b,
+.app-shell .slash-communication-facts b, .app-shell .slash-mcp-tool > b { color: var(--ink); }
+.app-shell .slash-info-header small, .app-shell .slash-harness-title small,
+.app-shell .slash-agent-details small, .app-shell .slash-info-footer,
+.app-shell .slash-communication-facts small, .app-shell .slash-mcp-tool > code { color: var(--muted); }
+.app-shell .slash-harness-group, .app-shell .slash-info-footer { border-color: var(--line); }
+.app-shell .slash-mcp-status, .app-shell .slash-communication-facts > div,
+.app-shell .slash-mcp-tool-group, .app-shell .slash-mcp-tool {
+  color: var(--ink-soft); background: color-mix(in srgb, var(--paper-soft) 72%, transparent); border-color: var(--line);
+}
+.app-shell .slash-agent-row:hover, .app-shell .slash-info-close:hover { color: var(--ink); background: var(--paper-strong); }
+.app-shell .browser-toolbar { color: var(--ink-soft); background: color-mix(in srgb, var(--paper) 86%, var(--canvas)); border-color: var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.app-shell .browser-toolbar button { color: var(--muted); border-radius: 999px; }
+.app-shell .browser-toolbar button:hover { color: var(--ink); background: var(--paper-strong); border-color: var(--line); }
+.app-shell .browser-toolbar input { color: var(--ink); background: color-mix(in srgb, var(--paper) 82%, var(--canvas)); border-color: var(--line-dark); border-radius: 999px; }
+.app-shell .browser-start { color: var(--ink); background: var(--canvas); }
+.app-shell .browser-start p { color: var(--muted); }
+.app-shell .browser-code-row { color: var(--ink-soft); background: var(--paper); border-color: var(--line); }
+.app-shell .browser-code-row > span { color: var(--muted); }
+.app-shell .browser-code-row > code { color: var(--ink); }
+.app-shell .downloads-popover { color: var(--ink); background: var(--paper); border-color: var(--line); box-shadow: var(--glass-shadow); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.app-shell .downloads-popover header strong { color: var(--ink); }
+.app-shell .downloads-hint { color: var(--ink-soft); background: var(--paper-soft); }
+.app-shell .downloads-popover :is(button, a) { color: var(--ink-soft); }
+.app-shell .mention-popover { color: var(--ink); background: color-mix(in srgb, var(--paper) 90%, var(--canvas)); border-color: var(--line); box-shadow: var(--glass-shadow); backdrop-filter: blur(24px) saturate(125%); -webkit-backdrop-filter: blur(24px) saturate(125%); }
+.app-shell .mention-popover button { color: var(--ink-soft); }
+.app-shell .mention-popover button:hover, .app-shell .mention-popover button.is-highlighted { color: var(--ink); background: var(--paper-strong); }
+.app-shell .mention-option-copy b { color: var(--ink); }
+.app-shell .mention-option-copy small, .app-shell .mention-popover-label,
+.app-shell .mention-popover-hint, .app-shell .mention-empty { color: var(--muted); }
+.app-shell .mention-popover kbd { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); }
+.app-shell .composer-card { background: color-mix(in srgb, var(--paper) 72%, var(--canvas)); border-color: var(--line-dark); }
+.app-shell .composer-card textarea { color: var(--ink); }
+.app-shell .composer-card textarea::placeholder { color: var(--subtle); }
+.app-shell .message-bubble, .app-shell .workspace-mcp-chat-bubble,
+.app-shell .workspace-mcp-chat-pending { border-color: var(--line); box-shadow: none; }
+.app-shell .agent-bubble { color: var(--ink-soft); background: var(--message-agent); }
+.app-shell .user-bubble { color: #fff; background: var(--message-user); }
+.app-shell .welcome-glyph, .app-shell .inspector-start-mark, .app-shell .inspector-start-icon {
+  color: var(--ink-soft); background: var(--paper); border-color: var(--line-dark);
+}
+.app-shell .brand-mark-glass, .app-shell .startup-logo-glass {
+  border: 1px solid var(--line-dark);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--paper) 86%, white), color-mix(in srgb, var(--paper-strong) 74%, transparent));
+  box-shadow: inset 0 1px rgba(255,255,255,.42), 0 5px 16px rgba(0,0,0,.09);
+  backdrop-filter: blur(22px) saturate(120%); -webkit-backdrop-filter: blur(22px) saturate(120%);
+}
+.app-shell .brand-mark-image { filter: none; }
+.app-shell .settings-workbench-header { background: color-mix(in srgb, var(--paper) 90%, var(--paper-soft)); }
+.app-shell .settings-workbench-nav { background: color-mix(in srgb, var(--paper-soft) 74%, transparent); }
+.app-shell .settings-harness-group, .app-shell .trace-harness,
+.app-shell .trace-agent, .app-shell .harness-installation-card,
+.app-shell .harness-login-panel, .app-shell .harness-login-code,
+.app-shell .harness-test-pending, .app-shell .permission-readonly-list,
+.app-shell .permission-mode-row button, .app-shell .permission-scope-picker button {
+  color: var(--ink-soft); background: color-mix(in srgb, var(--paper) 78%, var(--canvas)); border-color: var(--line);
+}
+.app-shell .settings-harness-group :is(b, small, p, label, code, span:not(.agent-brand-mark)),
+.app-shell .trace-agent :is(b, small, p, label, code, span:not(.agent-brand-mark)) { color: var(--ink-soft); }
+.app-shell .settings-harness-group :is(input, select, textarea),
+.app-shell .trace-agent :is(input, select, textarea) { color: var(--ink); background: var(--paper-soft); border-color: var(--line-dark); }
+.app-shell .config-state, .app-shell .harness-installation-offline,
+.app-shell .trace-harness-status, .app-shell .harness-status-badge { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); }
+.app-shell .settings-harness-heading b, .app-shell .trace-harness-copy b,
+.app-shell .harness-installation-row > code, .app-shell .harness-login-code code,
+.app-shell .harness-login-panel b, .app-shell .harness-test-report dd { color: var(--ink); }
+.app-shell .settings-harness-heading small, .app-shell .harness-installation-card > header > b,
+.app-shell .harness-installation-row > span, .app-shell .harness-installation-row > small,
+.app-shell .harness-installation-detail, .app-shell .harness-connection-help,
+.app-shell .harness-connection-fields label, .app-shell .harness-connection-fields label small,
+.app-shell .harness-connection-note, .app-shell .harness-login-panel small,
+.app-shell .harness-login-panel p, .app-shell .harness-login-code span,
+.app-shell .harness-test-report header span, .app-shell .harness-test-report dt,
+.app-shell .harness-test-next, .app-shell .permission-harness-note { color: var(--muted); }
+.app-shell .trace-harness-toggle { color: var(--ink-soft); }
+.app-shell .trace-harness-toggle:hover, .app-shell .trace-harness-settings:hover,
+.app-shell .trace-harness-instances .trace-agent:hover { color: var(--ink); background: var(--paper-strong); }
+.app-shell .harness-launch-mode { background: var(--paper-soft); border-color: var(--line); }
+.app-shell .harness-launch-mode button { color: var(--muted); }
+.app-shell .harness-launch-mode button.is-selected { color: var(--ink); background: var(--paper); }
+.app-shell .harness-test-report.is-ok, .app-shell .harness-test-report.is-error,
+.app-shell .harness-login-success { color: var(--ink-soft) !important; background: var(--paper-soft); border-color: var(--line); }
+.app-shell .harness-test-stderr pre { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); }
+.app-shell .settings-harness-logo, .app-shell .slash-harness-logo,
+.app-shell .slash-agent-avatar { background: var(--paper-soft); border-color: var(--line); }
+.app-shell[data-theme="dark"] .brand-mark-glass, .app-shell[data-theme="dark"] .startup-logo-glass {
+  background: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.035));
+  border-color: rgba(255,255,255,.22); box-shadow: inset 0 1px rgba(255,255,255,.2), 0 6px 18px rgba(0,0,0,.26);
+}
+.app-shell .modal-backdrop { background: rgba(0,0,0,.32); }
+.app-shell[data-theme="dark"] .modal-backdrop { background: rgba(0,0,0,.58); }
+.app-shell :is(button,input,textarea,select):focus-visible { outline-color: color-mix(in srgb, var(--ink) 60%, transparent); }
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell .sidebar, .app-shell .inspector-panel, .app-shell .top-bar, .app-shell .chat-header,
+  .app-shell .inspector-tabs, .app-shell .composer-card, .app-shell .modal-panel,
+  .app-shell .question-card, .app-shell .harness-usage-panel, .app-shell .slash-info-panel,
+  .app-shell .browser-toolbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

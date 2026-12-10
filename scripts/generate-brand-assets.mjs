@@ -30,17 +30,18 @@ for (let y = 0; y < 512; y += 1) {
     if (!outer) continue;
     const inner = insideRoundedSquare(x, y, 39, 124);
     if (!inner) {
-      iconPixels[index] = 218;
-      iconPixels[index + 1] = 207;
-      iconPixels[index + 2] = 255;
+      iconPixels[index] = 214;
+      iconPixels[index + 1] = 214;
+      iconPixels[index + 2] = 214;
       iconPixels[index + 3] = 190;
       continue;
     }
     const blend = Math.min(1, Math.max(0, (x + y) / 980));
-    const glow = Math.max(0, 1 - Math.hypot(x - 105, y - 62) / 430) * 34;
-    iconPixels[index] = Math.round(112 - blend * 69 + glow);
-    iconPixels[index + 1] = Math.round(91 - blend * 37 + glow);
-    iconPixels[index + 2] = Math.round(190 - blend * 104 + glow);
+    const glow = Math.max(0, 1 - Math.hypot(x - 105, y - 62) / 430) * 24;
+    const tone = Math.round(112 - blend * 55 + glow);
+    iconPixels[index] = tone;
+    iconPixels[index + 1] = tone;
+    iconPixels[index + 2] = tone;
     iconPixels[index + 3] = 255;
   }
 }
