@@ -35,6 +35,7 @@ export function TurnChangesPanel({ workspace, changedFiles, onOpenFile }: Props)
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const selected = changedFiles.find((file) => `${file.folderIndex}:${file.path}` === selectedKey) ?? changedFiles[0];
+  const workspaceFolderCount = workspace?.folderAssociations?.length ?? workspace?.folders.length ?? 0;
 
   useEffect(() => {
     if (mode !== "all" || !workspace) return;
@@ -42,7 +43,7 @@ export function TurnChangesPanel({ workspace, changedFiles, onOpenFile }: Props)
     setLoading(true);
     setLoadError("");
     const files: Array<{ folderIndex: number; path: string; kind: string }> = [];
-    const dirs = workspace.folders.map((_, folderIndex) => ({ folderIndex, path: "", depth: 0 }));
+    const dirs = Array.from({ length: workspaceFolderCount }, (_, folderIndex) => ({ folderIndex, path: "", depth: 0 }));
     void (async () => {
       while (dirs.length && files.length < 3000) {
         const current = dirs.shift()!;
@@ -60,7 +61,7 @@ export function TurnChangesPanel({ workspace, changedFiles, onOpenFile }: Props)
     })().catch((error: unknown) => { if (active) setLoadError(error instanceof Error ? error.message : String(error)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [mode, workspace?.id, workspace?.folders]);
+  }, [mode, workspace?.id, workspaceFolderCount]);
 
   const visibleFiles = useMemo(() => {
     const source = mode === "all" ? allFiles : changedFiles;

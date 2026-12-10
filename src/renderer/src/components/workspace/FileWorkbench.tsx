@@ -7,6 +7,8 @@ import { FileTypeIcon } from "../FileTypeIcon";
 import { ConfirmDialog, type ConfirmDialogRequest } from "../ConfirmDialog";
 import { CodeEditorSurface } from "./CodeEditorSurface";
 import { WorkspaceFilePreview as PreviewSurface } from "./WorkspaceFilePreview";
+import { TurnChangesPanel } from "../TurnChanges";
+import type { TurnChangedFile } from "../../workspaceTurnDiff";
 import "./workspace.css";
 
 const MarkdownEditorSurface = lazy(() => import("./MarkdownEditorSurface").then((module) => ({ default: module.MarkdownEditorSurface })));
@@ -22,6 +24,8 @@ interface Props {
   workspaces: ProjectWorkspace[];
   activeWorkspace: ProjectWorkspace | null;
   openRequest?: { requestId: string; workspaceId: string; folderIndex: number; relativePath: string } | null;
+  changesRequest?: { requestId: string; workspaceId: string; files: TurnChangedFile[] } | null;
+  onOpenWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => void;
 }
 
 function folderLabel(folder: string): string {
@@ -162,7 +166,7 @@ function flattenWorkspaceTree(
   return rows;
 }
 
-export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Props) {
+export function FileWorkbench({ workspaces, activeWorkspace, openRequest, changesRequest, onOpenWorkspaceFile }: Props) {
   const { language, t } = useI18n();
   const workspaceWatchId = useId();
   const [workspaceId, setWorkspaceId] = useState(activeWorkspace?.id ?? "");
@@ -193,6 +197,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
   const [fileListScrollTop, setFileListScrollTop] = useState(0);
   const [fileListViewportHeight, setFileListViewportHeight] = useState(480);
   const [remoteConnections, setRemoteConnections] = useState<RemoteConnectionProfile[]>([]);
+  const [workbenchView, setWorkbenchView] = useState<"files" | "changes">("files");
   const fileListRef = useRef<HTMLDivElement>(null);
   const activeFileRowRef = useRef<HTMLButtonElement>(null);
   const directoryContextId = useRef(0);
@@ -443,6 +448,20 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
     void synchronizeWorkspace();
     return () => { cancelled = true; };
   }, [activeWorkspace, workspaces, workspaceId, selectedFolder, dirty]);
+
+  useEffect(() => {
+    if (!changesRequest) return;
+    let cancelled = false;
+    void (async () => {
+      if (dirtyRef.current && !(await flushPendingSave())) return;
+      if (cancelled) return;
+      setWorkspaceId(changesRequest.workspaceId);
+      setFolderIndex(0);
+      resetOpenFile();
+      setWorkbenchView("changes");
+    })();
+    return () => { cancelled = true; };
+  }, [changesRequest?.requestId]);
 
   async function selectWorkspace(nextId: string) {
     if (nextId === workspaceId) return;
@@ -884,6 +903,11 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
 
   return <section className="workspace-workbench" aria-label={t("fileWorkbench")}>
     <header className="workspace-workbench-toolbar">
+      <div className="workspace-view-switch" role="tablist" aria-label={t("fileWorkbench")}>
+        <button type="button" role="tab" aria-selected={workbenchView === "files"} className={workbenchView === "files" ? "is-active" : ""} onClick={() => setWorkbenchView("files")}><FileCode2 size={13} />{t("fileWorkbench")}</button>
+        <button type="button" role="tab" aria-selected={workbenchView === "changes"} className={workbenchView === "changes" ? "is-active" : ""} onClick={() => setWorkbenchView("changes")}><Folder size={13} />{t("turnChangesTitle")}</button>
+      </div>
+      {workbenchView === "files" && <>
       <WorkspacePicker
         label={t("workbenchSelectWorkspace")}
         value={workspaceId}
@@ -904,7 +928,17 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
       <span className="workspace-toolbar-spacer" />
       <button type="button" title={t("workbenchCreateFile")} aria-label={t("workbenchCreateFile")} disabled={!selectedFolder} onClick={() => setCreateOpen((open) => !open)}><Plus size={14} /></button>
       <button type="button" title={t("workbenchRefresh")} aria-label={t("workbenchRefresh")} onClick={() => void refresh()}><RefreshCw size={13} className={loading ? "spin" : ""} /></button>
+      </>}
     </header>
+    {workbenchView === "changes" ? <TurnChangesPanel
+      workspace={workspaces.find((item) => item.id === (changesRequest?.workspaceId ?? workspaceId)) ?? workspace}
+      changedFiles={changesRequest?.files ?? []}
+      onOpenFile={(targetFolderIndex, relativePath) => {
+        const targetWorkspaceId = changesRequest?.workspaceId ?? workspaceId;
+        setWorkbenchView("files");
+        onOpenWorkspaceFile(targetWorkspaceId, targetFolderIndex, relativePath);
+      }}
+    /> : <>
     {createOpen && <form className="workspace-create-file" onSubmit={(event) => void createFile(event)}>
       <input autoFocus value={newFileName} placeholder={t("workbenchNamePlaceholder")} aria-label={t("workbenchNamePlaceholder")} onChange={(event) => setNewFileName(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setCreateOpen(false); }} />
       <button type="submit" disabled={!newFileName.trim()}>{t("workbenchCreate")}</button>
@@ -984,6 +1018,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest }: Prop
         </footer>
       </main>
     </div>
+    </>}
     <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} onConfirm={(request) => { setConfirmRequest(null); void request.onConfirm(); }} />
   </section>;
 }

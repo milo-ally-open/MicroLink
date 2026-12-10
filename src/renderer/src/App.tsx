@@ -19,7 +19,6 @@ import { ChatHeader } from "./components/ChatHeader";
 import { Composer, type SlashCommandName, type SlashCommandResult } from "./components/Composer";
 import { ConfirmDialog, type ConfirmDialogRequest } from "./components/ConfirmDialog";
 import { MessageList } from "./components/MessageList";
-import { TurnChangesPanel } from "./components/TurnChanges";
 import { PermissionInbox } from "./components/PermissionInbox";
 import { AskUserQuestionCard } from "./components/AskUserQuestionCard";
 import { StartupSplash } from "./components/StartupSplash";
@@ -42,7 +41,7 @@ const EMPTY_PLANS: Record<AgentId, PlanItem[]> = {};
 /** Set once the user configured a Harness or explicitly chose to do it later. */
 const CONNECTION_SETUP_SEEN_KEY = "vibestudio.harness-setup-seen";
 
-type InspectorTabKind = "start" | "agents" | "files" | "plugin" | "changes";
+type InspectorTabKind = "start" | "agents" | "files" | "plugin";
 interface InspectorTabState {
   id: string;
   kind: InspectorTabKind;
@@ -52,8 +51,6 @@ interface InspectorTabState {
   pluginId?: string;
   panelId?: string;
   icon?: PluginIcon;
-  changeFiles?: TurnChangedFile[];
-  workspaceId?: string;
 }
 
 interface WorkspaceFileOpenRequest {
@@ -114,6 +111,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [inspectorTabs, setInspectorTabs] = useState<InspectorTabState[]>(() => [{ id: "start-home", kind: "start" }]);
   const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
   const [fileOpenRequest, setFileOpenRequest] = useState<WorkspaceFileOpenRequest | null>(null);
+  const [fileChangesRequest, setFileChangesRequest] = useState<{ requestId: string; workspaceId: string; files: TurnChangedFile[] } | null>(null);
   const connectionSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] = useState<"profile" | "agents">("profile");
@@ -246,7 +244,8 @@ function AppContent({ language }: { language: AppLanguage }) {
     const baseline = workspaceTurnSnapshots.current.get(key);
     if (!baseline) return;
     workspaceTurnSnapshots.current.delete(key);
-    void captureWorkspaceSnapshot(baseline.workspaceId, workspaces.find((workspace) => workspace.id === baseline.workspaceId)?.folders.length ?? 0)
+    const baselineWorkspace = workspaces.find((workspace) => workspace.id === baseline.workspaceId);
+    void captureWorkspaceSnapshot(baseline.workspaceId, baselineWorkspace?.folderAssociations?.length ?? baselineWorkspace?.folders.length ?? 0)
       .then((snapshot) => {
         const changes = compareWorkspaceSnapshots(baseline.snapshot, snapshot);
         if (!changes.length) return;
@@ -678,7 +677,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     }));
     setRuntimeError("");
     try {
-      const baseline = await captureWorkspaceSnapshot(activeWorkspace.id, activeWorkspace.folders.length);
+      const baseline = await captureWorkspaceSnapshot(activeWorkspace.id, activeWorkspace.folderAssociations?.length ?? activeWorkspace.folders.length);
       for (const agentId of recipients) workspaceTurnSnapshots.current.set(`${activeConversation.id}\0${agentId}`, { workspaceId: activeWorkspace.id, snapshot: baseline });
       await window.core.prompt({ roomId: activeConversation.id, workspaceId: activeWorkspace.id, workspaceName: activeWorkspace.name, workspaceAgentIds, agentIds: recipients, text: context, userName: displayProfile.name, language, workspaceFolders: activeWorkspace.folders, attachments: attachmentReferences, skillSelections });
     } catch (error) {
@@ -891,10 +890,15 @@ function AppContent({ language }: { language: AppLanguage }) {
     return tabId;
   }
 
+  function openWorkspaceFileInWorkbench(workspaceId: string, folderIndex: number, relativePath: string) {
+    const tabId = openFilesTab();
+    setFileOpenRequest({ requestId: crypto.randomUUID(), tabId, workspaceId, folderIndex, relativePath });
+  }
+
   function openTurnChanges(message: ChatMessage) {
     if (!message.turnChanges?.length || !message.turnWorkspaceId) return;
-    addInspectorTab("changes", { workspaceId: message.turnWorkspaceId, changeFiles: message.turnChanges });
-    setInspectorWidth((width) => Math.max(width, Math.min(980, Math.round(window.innerWidth * 0.58))));
+    openFilesTab();
+    setFileChangesRequest({ requestId: crypto.randomUUID(), workspaceId: message.turnWorkspaceId, files: message.turnChanges });
   }
 
   function openPluginTab(pluginId: string, panelId: string) {
@@ -934,20 +938,22 @@ function AppContent({ language }: { language: AppLanguage }) {
     setActiveInspectorTab(id);
   }
 
-  async function openWorkspaceReference(path: string) {
+  async function openWorkspaceReference(path: string, preferredWorkspaceId?: string) {
     const normalizedTarget = slashPath(path);
     const absolute = isAbsoluteFilePath(path);
     const targets = localFilePathVariants(normalizedTarget);
-    const orderedWorkspaces = activeWorkspace
-      ? [activeWorkspace, ...workspaces.filter((workspace) => workspace.id !== activeWorkspace.id)]
-      : workspaces;
+    const preferredWorkspace = workspaces.find((workspace) => workspace.id === preferredWorkspaceId);
+    const orderedWorkspaces = [...new Map([preferredWorkspace, activeWorkspace, ...workspaces].filter((workspace): workspace is ProjectWorkspace => Boolean(workspace)).map((workspace) => [workspace.id, workspace])).values()];
     let match: { workspaceId: string; folderIndex: number; relativePath: string } | undefined;
     if (absolute) {
       for (const workspace of orderedWorkspaces) {
         let workspaceMatch: { workspaceId: string; folderIndex: number; relativePath: string } | undefined;
         let matchedRootLength = -1;
-        for (let folderIndex = 0; folderIndex < workspace.folders.length; folderIndex += 1) {
-          const folder = slashPath(workspace.folders[folderIndex]);
+        const roots = workspace.folderAssociations
+          ? workspace.folderAssociations.flatMap((association, folderIndex) => association.kind === "local" ? [{ folderIndex, path: association.path }] : [])
+          : workspace.folders.map((path, folderIndex) => ({ folderIndex, path }));
+        for (const { folderIndex, path: rootPath } of roots) {
+          const folder = slashPath(rootPath);
           if (!folder) continue;
           for (const rootVariant of localFilePathVariants(folder)) {
             const root = /^[a-zA-Z]:$/.test(rootVariant) ? `${rootVariant}/` : rootVariant;
@@ -970,25 +976,32 @@ function AppContent({ language }: { language: AppLanguage }) {
         if (workspaceMatch) { match = workspaceMatch; break; }
       }
     } else {
-      const relativePath = normalizedTarget.replace(/^\.\//, "");
-      const segments = relativePath.split("/").filter(Boolean);
-      if (!segments.length || segments.some((segment) => segment === ".." || segment.includes(":") || segment.includes("\\"))) {
-        toast(t("workbenchFileReferenceOutsideWorkspace"));
-        return;
-      }
-      const parentPath = segments.slice(0, -1).join("/");
-      const fileName = segments.at(-1)!;
-      for (const workspace of activeWorkspace ? [activeWorkspace] : []) {
-        for (let folderIndex = 0; folderIndex < workspace.folders.length; folderIndex += 1) {
-          try {
-            const entries = await window.core.listWorkspaceDirectory(workspace.id, folderIndex, parentPath);
-            if (entries.some((entry) => entry.name === fileName)) {
-              match = { workspaceId: workspace.id, folderIndex, relativePath: segments.join("/") };
-              break;
-            }
-          } catch { /* Check the next linked root; each listing stays within its root. */ }
+      const rawRelativePath = normalizedTarget.replace(/^\.\//, "");
+      const relativeCandidates = [...new Set([rawRelativePath, rawRelativePath.replace(/[.,;:!?)}\]]+$/, "")].filter(Boolean))];
+      const relativeWorkspaces = preferredWorkspace ? [preferredWorkspace] : activeWorkspace ? [activeWorkspace] : [];
+      for (const candidate of relativeCandidates) {
+        const segments = candidate.split("/").filter(Boolean);
+        if (!segments.length || segments.some((segment) => segment === ".." || segment.includes(":") || segment.includes("\\"))) continue;
+        const parentPath = segments.slice(0, -1).join("/");
+        const fileName = segments.at(-1)!;
+        for (const workspace of relativeWorkspaces) {
+          const folderCount = workspace.folderAssociations?.length ?? workspace.folders.length;
+          for (let folderIndex = 0; folderIndex < folderCount; folderIndex += 1) {
+            try {
+              const entries = await window.core.listWorkspaceDirectory(workspace.id, folderIndex, parentPath);
+              if (entries.some((entry) => entry.name.toLocaleLowerCase() === fileName.toLocaleLowerCase())) {
+                match = { workspaceId: workspace.id, folderIndex, relativePath: segments.join("/") };
+                break;
+              }
+            } catch { /* Keep checking the remaining linked roots in this conversation's workspace. */ }
+          }
+          if (match) break;
         }
         if (match) break;
+      }
+      if (!match && !relativeCandidates.length) {
+        toast(t("workbenchFileReferenceOutsideWorkspace"));
+        return;
       }
     }
     if (!match) {
@@ -1139,7 +1152,7 @@ function AppContent({ language }: { language: AppLanguage }) {
             ...inspectorTabs.map((tab) => ({
               id: tab.id,
               kind: tab.kind,
-              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : tab.kind === "changes" ? t("turnChangesTitle") : t("fileWorkbench"),
+              label: tab.kind === "plugin" ? pluginCatalog.plugins.find((plugin) => plugin.id === tab.pluginId)?.panels.find((panel) => panel.id === tab.panelId)?.title ?? t("pluginUnavailable") : tab.kind === "start" ? t("startTab") : tab.kind === "agents" ? t("agentsTab") : t("fileWorkbench"),
               icon: tab.icon,
               onClose: () => void closeInspectorTab(tab.id)
             }))
@@ -1155,22 +1168,13 @@ function AppContent({ language }: { language: AppLanguage }) {
                   if (question) { selectConversation(question.roomId); return; }
                   setPermissionInboxAgentId(agentId);
                 }} />
-                : tab.kind === "changes" ? <TurnChangesPanel
-                  workspace={workspaces.find((workspace) => workspace.id === tab.workspaceId) ?? null}
-                  changedFiles={tab.changeFiles ?? []}
-                  onOpenFile={(folderIndex, relativePath) => {
-                    const workspace = workspaces.find((item) => item.id === tab.workspaceId);
-                    const root = workspace?.folders[folderIndex];
-                    if (root) void openWorkspaceReference(`${root.replace(/[\\/]+$/, "")}/${relativePath}`);
-                  }}
-                />
                 : tab.kind === "plugin" ? (() => {
                   const plugin = pluginCatalog.plugins.find((item) => item.id === tab.pluginId && item.enabled && item.status === "running");
                   const panel = plugin?.panels.find((item) => item.id === tab.panelId);
                   if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
                   return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.vibestudio.openExternal(url)} onRefresh={async (pluginId) => { setPluginCatalog(await window.vibestudio.refreshPlugin(pluginId)); }} />;
                 })()
-                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} />}
+                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} onOpenWorkspaceFile={openWorkspaceFileInWorkbench} />}
           </div>)}
         </div>
       </div>}

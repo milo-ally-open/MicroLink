@@ -182,3 +182,7 @@
 @media (max-width: 1180px) {
   .workspace-explorer { width: clamp(140px, 27%, 205px); }
 }
+.workspace-view-switch { display: flex; align-items: center; gap: 2px; padding: 2px; background: var(--paper-soft); border: 1px solid var(--line); border-radius: 8px; }
+.workspace-view-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: max-content; height: 27px; min-height: 27px; padding: 0 8px; color: var(--ink-soft); background: transparent; border: 0; border-radius: 6px; font: inherit; font-size: 10px; cursor: pointer; }
+.workspace-view-switch button:hover, .workspace-view-switch button.is-active { color: var(--ink); background: var(--paper-strong); }
+.workspace-workbench > .turn-changes-panel { flex: 1; min-height: 0; }

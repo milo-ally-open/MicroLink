@@ -1,4 +1,4 @@
-import { Bot, Compass, FileCode2, Files, Globe, Plus, SquareTerminal, X } from "lucide-react";
+import { Bot, Compass, FileCode2, Globe, Plus, SquareTerminal, X } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { PluginIcon } from "@shared/contracts/plugins";
 import { PluginIconView } from "./PluginIconView";
@@ -6,7 +6,7 @@ import { PluginIconView } from "./PluginIconView";
 export interface InspectorTab {
   id: string;
   label: string;
-  kind: "start" | "agents" | "browser" | "files" | "terminal" | "plugin" | "changes";
+  kind: "start" | "agents" | "browser" | "files" | "terminal" | "plugin";
   icon?: PluginIcon;
   pluginId?: string;
   onClose?: () => void;
@@ -31,8 +31,6 @@ export function InspectorTabs({ active, tabs, onSelect, onNewTab, badges = {} }:
           ? <PluginIconView icon={tab.icon ?? "puzzle"} pluginId={tab.pluginId ?? ""} size={12} className="inspector-tab-icon" />
           : tab.kind === "files"
           ? <FileCode2 size={12} className="inspector-tab-icon" />
-          : tab.kind === "changes"
-          ? <Files size={12} className="inspector-tab-icon" />
           : tab.kind === "terminal"
           ? <SquareTerminal size={12} className="inspector-tab-icon" />
           : tab.kind === "browser"

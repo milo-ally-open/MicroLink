@@ -25,7 +25,7 @@ interface Props {
   agents: AgentConfiguration[];
   userProfile: UserProfile;
   onToast: (text: string) => void;
-  onOpenWorkspaceFile: (path: string) => void;
+  onOpenWorkspaceFile: (path: string, preferredWorkspaceId?: string) => void;
   onOpenWebLink: (url: string) => void;
   onViewChanges: (message: ChatMessage) => void;
   busyAgents: AgentId[];
@@ -108,7 +108,7 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
             <div className="message-stack" key={conversation.id}>
               {renderedUnits.map((unit) => unit.type === "activity_group"
                 ? <ActivityGroup key={unit.id} messages={unit.messages} agentId={unit.agentId} agents={agents} />
-                : <MessageRow key={unit.id} message={unit.message} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} onOpenWebLink={onOpenWebLink} onViewChanges={onViewChanges} busyAgents={busyAgents} onStopAgent={onStopAgent} />)}
+                : <MessageRow key={unit.id} message={unit.message} workspaceId={conversation.workspaceId} agents={agents} userProfile={userProfile} onToast={onToast} onOpenWorkspaceFile={onOpenWorkspaceFile} onOpenWebLink={onOpenWebLink} onViewChanges={onViewChanges} busyAgents={busyAgents} onStopAgent={onStopAgent} />)}
             </div>
           )}
           {trailing}
@@ -119,14 +119,14 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   );
 }
 
-function MessageRow({ message, agents, userProfile, onToast, onOpenWorkspaceFile, onOpenWebLink, onViewChanges, busyAgents, onStopAgent }: { message: ChatMessage; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string) => void; onOpenWebLink: (url: string) => void; onViewChanges: (message: ChatMessage) => void; busyAgents: AgentId[]; onStopAgent: (id: AgentId) => void }) {
+function MessageRow({ message, workspaceId, agents, userProfile, onToast, onOpenWorkspaceFile, onOpenWebLink, onViewChanges, busyAgents, onStopAgent }: { message: ChatMessage; workspaceId: string; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string, preferredWorkspaceId?: string) => void; onOpenWebLink: (url: string) => void; onViewChanges: (message: ChatMessage) => void; busyAgents: AgentId[]; onStopAgent: (id: AgentId) => void }) {
   const { t } = useI18n();
   const markdownActions = useRef({ onToast, onOpenWorkspaceFile, onOpenWebLink });
   useLayoutEffect(() => {
     markdownActions.current = { onToast, onOpenWorkspaceFile, onOpenWebLink };
   }, [onToast, onOpenWorkspaceFile, onOpenWebLink]);
   const stableToast = useCallback((text: string) => markdownActions.current.onToast(text), []);
-  const stableOpenWorkspaceFile = useCallback((path: string) => markdownActions.current.onOpenWorkspaceFile(path), []);
+  const stableOpenWorkspaceFile = useCallback((path: string) => markdownActions.current.onOpenWorkspaceFile(path, workspaceId), [workspaceId]);
   const stableOpenWebLink = useCallback((url: string) => markdownActions.current.onOpenWebLink(url), []);
   const markdownComponents = useMemo<Components>(() => ({
     pre: (props) => <CodeBlock {...props} onToast={stableToast} />,
