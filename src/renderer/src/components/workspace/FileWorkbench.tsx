@@ -24,8 +24,7 @@ interface Props {
   workspaces: ProjectWorkspace[];
   activeWorkspace: ProjectWorkspace | null;
   openRequest?: { requestId: string; workspaceId: string; folderIndex: number; relativePath: string } | null;
-  changesRequest?: { requestId: string; workspaceId: string; files: TurnChangedFile[] } | null;
-  onOpenWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => void;
+  changesRequest?: { requestId: string; workspaceId: string; files: TurnChangedFile[]; selectedKey?: string } | null;
 }
 
 function folderLabel(folder: string): string {
@@ -166,7 +165,7 @@ function flattenWorkspaceTree(
   return rows;
 }
 
-export function FileWorkbench({ workspaces, activeWorkspace, openRequest, changesRequest, onOpenWorkspaceFile }: Props) {
+export function FileWorkbench({ workspaces, activeWorkspace, openRequest, changesRequest }: Props) {
   const { language, t } = useI18n();
   const workspaceWatchId = useId();
   const [workspaceId, setWorkspaceId] = useState(activeWorkspace?.id ?? "");
@@ -930,14 +929,9 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
       <button type="button" title={t("workbenchRefresh")} aria-label={t("workbenchRefresh")} onClick={() => void refresh()}><RefreshCw size={13} className={loading ? "spin" : ""} /></button>
       </>}
     </header>
-    {workbenchView === "changes" ? <TurnChangesPanel
-      workspace={workspaces.find((item) => item.id === (changesRequest?.workspaceId ?? workspaceId)) ?? workspace}
+    {workbenchView === "changes" ? <TurnChangesPanel key={changesRequest?.requestId ?? "changes"}
       changedFiles={changesRequest?.files ?? []}
-      onOpenFile={(targetFolderIndex, relativePath) => {
-        const targetWorkspaceId = changesRequest?.workspaceId ?? workspaceId;
-        setWorkbenchView("files");
-        onOpenWorkspaceFile(targetWorkspaceId, targetFolderIndex, relativePath);
-      }}
+      initialSelectedKey={changesRequest?.selectedKey}
     /> : <>
     {createOpen && <form className="workspace-create-file" onSubmit={(event) => void createFile(event)}>
       <input autoFocus value={newFileName} placeholder={t("workbenchNamePlaceholder")} aria-label={t("workbenchNamePlaceholder")} onChange={(event) => setNewFileName(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setCreateOpen(false); }} />

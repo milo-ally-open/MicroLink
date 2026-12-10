@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Children, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useI18n } from "../i18n";
@@ -87,7 +87,7 @@ type MarkdownProps = {
   children?: React.ReactNode;
   node?: unknown;
   onToast: (message: string) => void;
-  onOpenWorkspaceFile?: (path: string) => void;
+  onOpenWorkspaceFile?: (path: string, displayName?: string) => void;
   onOpenWebLink?: (url: string) => void;
 };
 
@@ -112,7 +112,8 @@ export function MarkdownLink({ href, children, node: _node, onToast, onOpenWorks
     const local = localPathFromHref(href);
     if (!local) { onToast(t("mediaLinkUnsupported")); return; }
     if (onOpenWorkspaceFile) {
-      onOpenWorkspaceFile(local);
+      const displayName = Children.toArray(children).map((item) => typeof item === "string" || typeof item === "number" ? String(item) : "").join("").trim();
+      onOpenWorkspaceFile(local, displayName || undefined);
       return;
     }
     if (IMAGE_EXTENSIONS.test(local)) {

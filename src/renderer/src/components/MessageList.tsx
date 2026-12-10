@@ -9,6 +9,7 @@ import "katex/dist/katex.min.css";
 import "highlight.js/styles/github-dark.css";
 import type { AgentConfiguration, AgentId } from "@shared/contracts/agent";
 import type { Conversation, ChatMessage, UserProfile } from "../model";
+import type { TurnChangedFile } from "../workspaceTurnDiff";
 import { agentName, compactToolOutput, formatTime } from "../model";
 import { getGreetingMessage } from "../greetings";
 import { AgentAvatar, UserAvatar } from "./AgentAvatar";
@@ -25,9 +26,9 @@ interface Props {
   agents: AgentConfiguration[];
   userProfile: UserProfile;
   onToast: (text: string) => void;
-  onOpenWorkspaceFile: (path: string, preferredWorkspaceId?: string) => void;
+  onOpenWorkspaceFile: (path: string, preferredWorkspaceId?: string, displayName?: string) => void;
   onOpenWebLink: (url: string) => void;
-  onViewChanges: (message: ChatMessage) => void;
+  onViewChanges: (message: ChatMessage, file?: TurnChangedFile) => void;
   busyAgents: AgentId[];
   onStopAgent: (id: AgentId) => void;
   /** An interactive element (a Harness question) that belongs at the end of the chat. */
@@ -119,14 +120,14 @@ export function MessageList({ conversation, agents, userProfile, onToast, onOpen
   );
 }
 
-function MessageRow({ message, workspaceId, agents, userProfile, onToast, onOpenWorkspaceFile, onOpenWebLink, onViewChanges, busyAgents, onStopAgent }: { message: ChatMessage; workspaceId: string; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string, preferredWorkspaceId?: string) => void; onOpenWebLink: (url: string) => void; onViewChanges: (message: ChatMessage) => void; busyAgents: AgentId[]; onStopAgent: (id: AgentId) => void }) {
+function MessageRow({ message, workspaceId, agents, userProfile, onToast, onOpenWorkspaceFile, onOpenWebLink, onViewChanges, busyAgents, onStopAgent }: { message: ChatMessage; workspaceId: string; agents: AgentConfiguration[]; userProfile: UserProfile; onToast: (text: string) => void; onOpenWorkspaceFile: (path: string, preferredWorkspaceId?: string, displayName?: string) => void; onOpenWebLink: (url: string) => void; onViewChanges: (message: ChatMessage, file?: TurnChangedFile) => void; busyAgents: AgentId[]; onStopAgent: (id: AgentId) => void }) {
   const { t } = useI18n();
   const markdownActions = useRef({ onToast, onOpenWorkspaceFile, onOpenWebLink });
   useLayoutEffect(() => {
     markdownActions.current = { onToast, onOpenWorkspaceFile, onOpenWebLink };
   }, [onToast, onOpenWorkspaceFile, onOpenWebLink]);
   const stableToast = useCallback((text: string) => markdownActions.current.onToast(text), []);
-  const stableOpenWorkspaceFile = useCallback((path: string) => markdownActions.current.onOpenWorkspaceFile(path, workspaceId), [workspaceId]);
+  const stableOpenWorkspaceFile = useCallback((path: string, displayName?: string) => markdownActions.current.onOpenWorkspaceFile(path, workspaceId, displayName), [workspaceId]);
   const stableOpenWebLink = useCallback((url: string) => markdownActions.current.onOpenWebLink(url), []);
   const markdownComponents = useMemo<Components>(() => ({
     pre: (props) => <CodeBlock {...props} onToast={stableToast} />,
@@ -161,7 +162,7 @@ function MessageRow({ message, workspaceId, agents, userProfile, onToast, onOpen
   }
 
   if (message.kind === "turn_changes" && message.turnChanges?.length) {
-    return <div className="turn-changes-message"><TurnChangesCard files={message.turnChanges} onOpen={() => onViewChanges(message)} /></div>;
+    return <div className="turn-changes-message"><TurnChangesCard files={message.turnChanges} onOpen={() => onViewChanges(message)} onOpenFile={(file) => onViewChanges(message, file)} /></div>;
   }
 
   if (message.kind === "activity") {

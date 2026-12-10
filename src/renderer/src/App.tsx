@@ -111,7 +111,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [inspectorTabs, setInspectorTabs] = useState<InspectorTabState[]>(() => [{ id: "start-home", kind: "start" }]);
   const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
   const [fileOpenRequest, setFileOpenRequest] = useState<WorkspaceFileOpenRequest | null>(null);
-  const [fileChangesRequest, setFileChangesRequest] = useState<{ requestId: string; workspaceId: string; files: TurnChangedFile[] } | null>(null);
+  const [fileChangesRequest, setFileChangesRequest] = useState<{ requestId: string; workspaceId: string; files: TurnChangedFile[]; selectedKey?: string } | null>(null);
   const connectionSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] = useState<"profile" | "agents">("profile");
@@ -890,15 +890,10 @@ function AppContent({ language }: { language: AppLanguage }) {
     return tabId;
   }
 
-  function openWorkspaceFileInWorkbench(workspaceId: string, folderIndex: number, relativePath: string) {
-    const tabId = openFilesTab();
-    setFileOpenRequest({ requestId: crypto.randomUUID(), tabId, workspaceId, folderIndex, relativePath });
-  }
-
-  function openTurnChanges(message: ChatMessage) {
+  function openTurnChanges(message: ChatMessage, file?: TurnChangedFile) {
     if (!message.turnChanges?.length || !message.turnWorkspaceId) return;
     openFilesTab();
-    setFileChangesRequest({ requestId: crypto.randomUUID(), workspaceId: message.turnWorkspaceId, files: message.turnChanges });
+    setFileChangesRequest({ requestId: crypto.randomUUID(), workspaceId: message.turnWorkspaceId, files: message.turnChanges, selectedKey: file ? `${file.folderIndex}:${file.path}` : undefined });
   }
 
   function openPluginTab(pluginId: string, panelId: string) {
@@ -938,7 +933,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     setActiveInspectorTab(id);
   }
 
-  async function openWorkspaceReference(path: string, preferredWorkspaceId?: string) {
+  async function openWorkspaceReference(path: string, preferredWorkspaceId?: string, displayName?: string) {
     const normalizedTarget = slashPath(path);
     const absolute = isAbsoluteFilePath(path);
     const targets = localFilePathVariants(normalizedTarget);
@@ -1002,6 +997,35 @@ function AppContent({ language }: { language: AppLanguage }) {
       if (!match && !relativeCandidates.length) {
         toast(t("workbenchFileReferenceOutsideWorkspace"));
         return;
+      }
+    }
+    if (!match) {
+      const fallbackName = (displayName?.trim().split(/[\\/]/).at(-1) || normalizedTarget.split("/").filter(Boolean).at(-1) || "").replace(/[.,;:!?)}\]]+$/, "").toLocaleLowerCase();
+      if (fallbackName) {
+        for (const workspace of orderedWorkspaces) {
+          const folderCount = workspace.folderAssociations?.length ?? workspace.folders.length;
+          const matchingPaths: Array<{ workspaceId: string; folderIndex: number; relativePath: string }> = [];
+          for (let folderIndex = 0; folderIndex < folderCount; folderIndex += 1) {
+            const directories = [{ path: "", depth: 0 }];
+            let visited = 0;
+            while (directories.length && visited < 3000) {
+              const directory = directories.shift()!;
+              let entries;
+              try { entries = await window.core.listWorkspaceDirectory(workspace.id, folderIndex, directory.path); }
+              catch { continue; }
+              for (const entry of entries) {
+                visited += 1;
+                if (entry.kind === "directory" && directory.depth < 12) directories.push({ path: entry.relativePath, depth: directory.depth + 1 });
+                else if (entry.kind !== "directory" && entry.name.toLocaleLowerCase() === fallbackName) matchingPaths.push({ workspaceId: workspace.id, folderIndex, relativePath: entry.relativePath });
+                if (visited >= 3000) break;
+              }
+            }
+          }
+          const preferredSuffix = normalizedTarget.replace(/\\/g, "/").split("/").filter(Boolean).slice(-2).join("/").toLocaleLowerCase();
+          const suffixMatches = preferredSuffix ? matchingPaths.filter((candidate) => candidate.relativePath.toLocaleLowerCase().endsWith(preferredSuffix)) : [];
+          const resolved = suffixMatches.length === 1 ? suffixMatches[0] : matchingPaths.length === 1 ? matchingPaths[0] : undefined;
+          if (resolved) { match = resolved; break; }
+        }
       }
     }
     if (!match) {
@@ -1174,7 +1198,7 @@ function AppContent({ language }: { language: AppLanguage }) {
                   if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
                   return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.vibestudio.openExternal(url)} onRefresh={async (pluginId) => { setPluginCatalog(await window.vibestudio.refreshPlugin(pluginId)); }} />;
                 })()
-                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} onOpenWorkspaceFile={openWorkspaceFileInWorkbench} />}
+                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} />}
           </div>)}
         </div>
       </div>}
