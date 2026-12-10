@@ -2,6 +2,7 @@ import { Bot, Compass, FileCode2 } from "lucide-react";
 import { useI18n } from "../i18n";
 import type { PluginDescriptor } from "@shared/contracts/plugins";
 import { PluginIconView } from "./PluginIconView";
+import { PluginUiSlot } from "../plugins/runtime/PluginUiMount";
 
 interface Props {
   onOpenAgents: () => void;
@@ -35,6 +36,7 @@ export function InspectorStart({ onOpenAgents, onOpenFiles, plugins, onOpenPlugi
             <span className="inspector-start-copy"><b>{panel.title}</b><small>{panel.description || plugin.description}</small></span>
           </button>;
         }))}
+        <PluginUiSlot slot="inspector.start" plugins={plugins} className="inspector-start-plugin-contributions" />
       </div>
     </div>
   );

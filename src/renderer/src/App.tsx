@@ -12,6 +12,7 @@ import { FileWorkbench } from "./components/workspace/FileWorkbench";
 import { InspectorTabs } from "./components/InspectorTabs";
 import { InspectorStart } from "./components/InspectorStart";
 import { PluginPanel } from "./components/PluginPanel";
+import { pluginUiRuntime } from "./plugins/runtime/PluginUiRuntime";
 import { AgentInstanceDialog } from "./components/AgentInstanceDialog";
 import { AppSidebar } from "./components/AppSidebar";
 import { ChatHeader } from "./components/ChatHeader";
@@ -140,6 +141,8 @@ function AppContent({ language }: { language: AppLanguage }) {
     dataHydrated, waitForPendingWrites
   } = useApplicationData({ language, setLanguage, translate: t, statusRef, setRuntimeError });
   const { revisions: workspaceTodoRevisions, markWorkspaceTodoChanged } = useWorkspaceTodoRevisions();
+
+  useEffect(() => { void pluginUiRuntime.sync(pluginCatalog); }, [pluginCatalog]);
 
   const activeConversation = useMemo(
     () => conversations.find((room) => room.id === activeId) ?? conversations[0],
@@ -1065,7 +1068,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onCancel={() => void stopConversation(activeConversation.id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 

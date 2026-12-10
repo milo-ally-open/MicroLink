@@ -6,6 +6,8 @@ import type { AttachmentReference } from "@shared/contracts/acp";
 import type { AgentSkillDescriptor, AgentSkillSelection, AgentSkillSelections } from "@shared/contracts/skills";
 import { WORKSPACE_MCP_TOOL_GROUPS, type WorkspaceMcpToolId } from "@shared/workspaceMcpTools";
 import { AgentAvatar } from "./AgentAvatar";
+import type { PluginCatalogSnapshot } from "@shared/contracts/plugins";
+import { PluginUiSlot } from "../plugins/runtime/PluginUiMount";
 import { AgentBrandLogo } from "./AgentBrandLogo";
 import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { useI18n } from "../i18n";
@@ -21,6 +23,7 @@ interface Props {
   workspaceFolders: string[];
   selectedAgents: AgentId[];
   pluginGroups: ActivePluginMcpGroup[];
+  pluginCatalog: PluginCatalogSnapshot;
   availableAgents: AgentConfiguration[];
   busyAgents: AgentId[];
   draftRequest?: { id: string; text: string; agentId: AgentId; skill?: AgentSkillDescriptor } | null;
@@ -107,7 +110,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, pluginCatalog, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onCancel, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -708,6 +711,7 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
         </div>
         <div className="composer-footer">
           <div className="composer-tools">
+            <PluginUiSlot slot="composer.actions" plugins={pluginCatalog.plugins} className="composer-plugin-actions" />
             <button className="composer-tool" title={t("attachment")} onClick={() => fileRef.current?.click()}><Paperclip size={15} /><span>{t("attachment")}</span></button>
             <button className={`composer-tool mention-trigger ${mentionOpen ? "is-active" : ""}`} onClick={openMentionPicker} title={t("mentionAgent")}><AtSign size={15} /><span>{t("agents")}</span></button>
             <button className={`composer-tool mention-trigger ${skillOpen ? "is-active" : ""}`} onClick={openSkillPickerFromToolbar} title={t("selectSkill")}><span>$</span><span>{t("skills")}</span></button>

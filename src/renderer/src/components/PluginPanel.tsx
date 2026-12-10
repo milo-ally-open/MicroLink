@@ -5,8 +5,9 @@ import { BrowserPanel } from "../plugins/browser/BrowserPanel";
 import { TerminalPanel } from "../plugins/terminal/TerminalPanel";
 import { useI18n } from "../i18n";
 import { PluginIconView } from "./PluginIconView";
+import { PluginRendererPanel } from "../plugins/runtime/PluginUiMount";
 
-/** Runs third-party plugin UI in an opaque-origin iframe. Only explicit action messages cross the boundary. */
+/** Hosts a package-owned UI module or a backward-compatible opaque-origin HTML panel. */
 interface Props {
   plugin: PluginDescriptor;
   panel: PluginPanelDefinition;
@@ -21,7 +22,18 @@ interface Props {
 export function PluginPanel({ plugin, panel, url = "", code, onNavigate, terminal, onOpenLink, onRefresh }: Props) {
   if (panel.hostView === "browser") return <BrowserPanel url={url} code={code} onNavigate={onNavigate} />;
   if (panel.hostView === "terminal") return <TerminalPanel dock="right" open={terminal.open} theme={terminal.theme} cwd={terminal.cwd} height={terminal.height} onHeightChange={terminal.onHeightChange} onClosePanel={terminal.onClose} />;
+  if (plugin.renderer && !panel.entry) return <PluginModulePanel plugin={plugin} panel={panel} onRefresh={onRefresh} />;
   return <PluginWebPanel plugin={plugin} panel={panel} onOpenLink={onOpenLink} onRefresh={onRefresh} />;
+}
+
+function PluginModulePanel({ plugin, panel, onRefresh }: Pick<Props, "plugin" | "panel" | "onRefresh">) {
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const { t } = useI18n();
+  return <section className="vibestudio-plugin-panel vibestudio-plugin-hosted-panel">
+    <header className="vibestudio-plugin-header"><span className="inspector-start-icon"><PluginIconView icon={panel.icon} pluginId={plugin.id} size={18} /></span><div><h2>{panel.title}</h2><p>{panel.description || plugin.description}</p></div><button type="button" className="icon-button" title={t("pluginRefresh")} aria-label={`${t("pluginRefresh")}: ${plugin.name}`} disabled={refreshing} onClick={() => { setRefreshing(true); setError(""); void onRefresh(plugin.id).then(() => undefined).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setRefreshing(false)); }}><RefreshCw size={15} className={refreshing ? "plugin-refresh-spinning" : undefined} /></button></header>
+    {error ? <p className="form-error">{error}</p> : <PluginRendererPanel plugin={plugin} panelId={panel.id} />}
+  </section>;
 }
 
 function PluginWebPanel({ plugin, panel, onOpenLink, onRefresh }: Pick<Props, "plugin" | "panel" | "onOpenLink" | "onRefresh">) {

@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath, readdir } from "node:fs/promises";
 import path from "node:path";
-import type { PluginDescriptor, PluginIcon, PluginManifest, PluginMcpGroup, PluginPanelDefinition } from "../../../shared/contracts/plugins.ts";
+import type { PluginDescriptor, PluginIcon, PluginManifest, PluginMcpGroup, PluginPanelDefinition, PluginRendererDefinition } from "../../../shared/contracts/plugins.ts";
 
 export const MAX_PLUGIN_MANIFEST_BYTES = 64 * 1024;
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -20,7 +20,8 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
       !isBoundedText(packageFields?.main, 1, 240) || !isRelativePath(packageFields!.main as string)) {
     throw new Error("Plugin package is invalid. Check package.json name, version, main and vibestudio metadata.");
   }
-  const panels = Array.isArray(value.panels) ? value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn)) : [];
+  const renderer = value.renderer === undefined ? undefined : parseRenderer(value.renderer);
+  const panels = Array.isArray(value.panels) ? value.panels.map((panel) => parsePanel(panel, String(value.id), trustedBuiltIn, Boolean(renderer))) : [];
   if (new Set(panels.map((panel) => panel.id)).size !== panels.length) throw new Error("Plugin panel IDs must be unique within the plugin.");
   const mcpGroups = value.mcpGroups === undefined ? [] : parseMcpGroups(value.mcpGroups);
   const browserOrigins = value.browserOrigins === undefined ? undefined : parseBrowserOrigins(value.browserOrigins);
@@ -36,6 +37,7 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
     description: value.description,
     icon: value.icon,
     main: (packageFields!.main as string).replaceAll("\\", "/"),
+    ...(renderer ? { renderer } : {}),
     panels,
     ...(mcpGroups.length ? { mcpGroups } : {}),
     ...(browserOrigins ? { browserOrigins } : {}),
@@ -43,6 +45,13 @@ export function parsePluginManifest(value: unknown, packageFields?: { name?: unk
     ...(value.dependencies === undefined ? {} : { dependencies: parseDependencies(value.dependencies) }),
     ...(trustedBuiltIn ? { builtIn: true } : {})
   };
+}
+
+function parseRenderer(value: unknown): PluginRendererDefinition {
+  if (!isRecord(value) || typeof value.entry !== "string" || !isRelativePath(value.entry)) {
+    throw new Error("vibestudio.renderer.entry must be a relative path inside the plugin package.");
+  }
+  return { entry: value.entry.replaceAll("\\", "/") };
 }
 
 function parseBrowserOrigins(value: unknown): string[] {
@@ -82,14 +91,14 @@ function parseMcpGroups(value: unknown): PluginMcpGroup[] {
   return groups;
 }
 
-function parsePanel(value: unknown, pluginId: string, trustedBuiltIn: boolean): PluginPanelDefinition {
+function parsePanel(value: unknown, pluginId: string, trustedBuiltIn: boolean, hasRenderer: boolean): PluginPanelDefinition {
   if (!isRecord(value) || typeof value.id !== "string" || !ID_PATTERN.test(value.id) || !isBoundedText(value.title, 1, 80) ||
       !isBoundedText(value.description, 0, 240) || !isIcon(value.icon)) {
     throw new Error("A plugin panel is invalid. Check its id, title, description, and icon.");
   }
   if (value.entry !== undefined && (typeof value.entry !== "string" || !isRelativePath(value.entry))) throw new Error("Panel entry must be a relative path inside the plugin package.");
   if (value.hostView !== undefined && ((value.hostView !== "browser" && value.hostView !== "terminal") || (!trustedBuiltIn && pluginId !== value.hostView))) throw new Error("A hostView can only be registered by its matching Browser or Terminal plugin package.");
-  if (value.entry === undefined && value.hostView === undefined) throw new Error("A plugin panel must provide an entry file.");
+  if (value.entry === undefined && value.hostView === undefined && !hasRenderer) throw new Error("A plugin panel must provide an entry file or the package must declare a renderer module.");
   return {
     id: value.id, title: value.title, description: value.description, icon: value.icon,
     ...(typeof value.entry === "string" ? { entry: value.entry.replaceAll("\\", "/") } : {}),
@@ -134,6 +143,13 @@ export async function readPluginManifest(pluginDirectory: string, expectedId: st
     if (!entryInfo?.isFile() || entryInfo.isSymbolicLink()) throw new Error(`Panel entry '${panel.entry}' must be a regular package file.`);
     const realEntry = await realpath(entry);
     if (!realEntry.startsWith(`${root}${path.sep}`)) throw new Error("Plugin panel entry escapes its package folder.");
+  }
+  if (manifest.renderer) {
+    const entry = resolvePluginRelativePath(root, manifest.renderer.entry);
+    const entryInfo = await lstat(entry).catch(() => null);
+    if (!entryInfo?.isFile() || entryInfo.isSymbolicLink()) throw new Error(`Renderer entry '${manifest.renderer.entry}' must be a regular package file.`);
+    const realEntry = await realpath(entry);
+    if (!realEntry.startsWith(`${root}${path.sep}`)) throw new Error("Plugin renderer entry escapes its package folder.");
   }
   for (const icon of [manifest.icon, ...manifest.panels.map((panel) => panel.icon)]) if (isPluginIconAssetPath(icon)) {
     const iconPath = resolvePluginRelativePath(root, icon);

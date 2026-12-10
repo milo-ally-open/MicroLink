@@ -21,15 +21,17 @@ export class BuiltInBrowserPlugin {
       webPreferences.nodeIntegration = false;
       webPreferences.contextIsolation = true;
       webPreferences.sandbox = true;
-      if (!/^https?:/i.test(params.src)) event.preventDefault();
+      if (!isWebUrl(params.src)) event.preventDefault();
     });
     window.webContents.on("did-attach-webview", (_event, contents) => {
       this.downloads.attach(contents.session);
       contents.setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
       contents.setWindowOpenHandler(({ url }) => {
-        if (/^https?:/i.test(url)) void contents.loadURL(url);
+        if (isWebUrl(url)) void contents.loadURL(url);
         return { action: "deny" };
       });
+      contents.on("will-navigate", (event, url) => { if (!isWebUrl(url)) event.preventDefault(); });
+      contents.on("will-redirect", (event, url) => { if (!isWebUrl(url)) event.preventDefault(); });
     });
   }
 
@@ -37,3 +39,5 @@ export class BuiltInBrowserPlugin {
     this.downloads.dispose();
   }
 }
+
+function isWebUrl(value: string): boolean { return /^https?:/i.test(value); }

@@ -25,6 +25,7 @@ export class PluginCatalogService {
   private readonly builtInDirectory: string;
   private readonly runtime?: PluginRuntimeService;
   private runtimeErrors = new Map<string, string>();
+  private rendererRevisions = new Map<string, number>();
   private readonly logs = new Map<string, PluginRuntimeLog[]>();
   private stopRuntimeSubscription: (() => void) | null = null;
   private disposed = false;
@@ -260,6 +261,7 @@ export async function activate(api) {
     for (const pluginId of this.pluginRoots.keys()) if (!seen.has(pluginId)) this.pluginRoots.delete(pluginId);
     for (const pluginId of this.errors.keys()) if (!seen.has(pluginId)) this.errors.delete(pluginId);
     for (const pluginId of changed) if (!seen.has(pluginId)) await this.runtime?.deactivate(pluginId);
+    for (const pluginId of changed) if (seen.has(pluginId)) this.rendererRevisions.set(pluginId, (this.rendererRevisions.get(pluginId) ?? 0) + 1);
     await this.syncRuntime(changed);
     for (const id of changed) {
       const previous = previousManifests.get(id);
@@ -329,7 +331,7 @@ export async function activate(api) {
       const runtimeError = this.runtimeErrors.get(id);
       const runtimeStatus = this.runtime?.getStatus(id);
       const status = runtimeStatus === "running" ? "running" : error ? "invalid" : runtimeError ? "error" : runtimeStatus ?? "stopped";
-      if (manifest) plugins.push({ ...pluginDescriptor(manifest, manifest.builtIn ? true : this.settings.enabled[id] ?? true, status, runtimeError ?? error), mcpTools: this.runtime?.listTools().filter((tool) => tool.pluginId === id) ?? [], logs: [...(this.logs.get(id) ?? [])] });
+      if (manifest) plugins.push({ ...pluginDescriptor(manifest, manifest.builtIn ? true : this.settings.enabled[id] ?? true, status, runtimeError ?? error), rendererRevision: this.rendererRevisions.get(id) ?? 0, mcpTools: this.runtime?.listTools().filter((tool) => tool.pluginId === id) ?? [], logs: [...(this.logs.get(id) ?? [])] });
       else plugins.push({ apiVersion: 1, id, name: id, version: "?", description: "", icon: "puzzle", main: "", panels: [], enabled: false, status: "invalid", error });
     }
     plugins.sort((a, b) => a.name.localeCompare(b.name));

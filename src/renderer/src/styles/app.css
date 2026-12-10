@@ -647,6 +647,10 @@ body.is-panel-resizing .app-shell { transition: none; }
 .inspector-start-head h2 { margin: 0; color: #20201f; font-size: 16px; font-weight: 600; }
 .inspector-start-head p { margin: 0; color: #8a8a85; font-size: 10px; }
 .inspector-start-cards { display: flex; width: min(100%, 420px); flex-direction: column; gap: 9px; }
+.inspector-start-plugin-contributions, .composer-plugin-actions { display: contents; }
+.inspector-start-plugin-contributions .vibestudio-plugin-contribution, .composer-plugin-actions .vibestudio-plugin-contribution { display: contents; }
+.vibestudio-plugin-renderer-root { display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
+.vibestudio-plugin-renderer-loading { display: grid; min-height: 160px; flex: 1; place-items: center; color: var(--text-muted, #888); }
 .inspector-start-card { display: flex; align-items: center; gap: 11px; padding: 12px 13px; color: #333330; text-align: left; background: #fff; border: 1px solid #e3e3df; border-radius: 10px; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
 .inspector-start-card:hover { background: #f8f8f6; border-color: #b9b9b4; }
 .vibestudio-plugin-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; gap: 18px; padding: 28px; overflow: auto; background: var(--panel-bg, #fbfbfa); color: var(--text-primary, #20201f); }

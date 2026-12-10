@@ -13,6 +13,11 @@ export interface PluginPanelDefinition {
   hostView?: "browser" | "terminal";
 }
 
+/** Renderer code is loaded as an ESM module by the Vibe Studio shell at runtime. */
+export interface PluginRendererDefinition {
+  entry: string;
+}
+
 /** Declarative association between one detailed Skill and a set of MCP tools. */
 export interface PluginMcpGroup {
   id: string;
@@ -32,6 +37,8 @@ export interface PluginManifest {
   description: string;
   icon: PluginIcon;
   main: string;
+  /** Optional hot-loaded user interface module; legacy iframe panels remain supported. */
+  renderer?: PluginRendererDefinition;
   panels: PluginPanelDefinition[];
   skillsDirectory?: string;
   mcpGroups?: PluginMcpGroup[];
@@ -63,6 +70,8 @@ export interface PluginDescriptor extends PluginManifest {
   /** Recent backend diagnostics for the plugin settings view. */
   logs?: PluginRuntimeLog[];
   mcpTools?: PluginMcpToolDefinition[];
+  /** Changes only when this package's files are refreshed, not on log/status updates. */
+  rendererRevision?: number;
 }
 
 export interface PluginCatalogSnapshot {

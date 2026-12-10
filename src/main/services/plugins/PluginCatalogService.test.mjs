@@ -183,6 +183,28 @@ test("plugin package manifests validate executable entries, panels, and Skill MC
   assert.throws(() => parsePluginManifest({ ...pkg.vibestudio, mcpGroups: [pkg.vibestudio.mcpGroups[0], { ...pkg.vibestudio.mcpGroups[0], id: "another-group" }] }, pkg), /exactly one MCP group/);
   assert.throws(() => parsePluginManifest(pkg.vibestudio, { ...pkg, name: "" }), /package.json name/);
   assert.equal(parsePluginManifest({ ...pkg.vibestudio, icon: "./assets/weather.svg" }, pkg).icon, "./assets/weather.svg", "authors may supply their own plugin icon asset");
+  const rendererPackage = packageJson();
+  rendererPackage.vibestudio.renderer = { entry: "renderer/index.js" };
+  rendererPackage.vibestudio.panels = [{ id: "browser", title: "Browser", description: "Embedded browser", icon: "globe" }];
+  assert.deepEqual(parsePluginManifest(rendererPackage.vibestudio, rendererPackage).renderer, { entry: "renderer/index.js" }, "shell UI modules may implement panel metadata without a legacy iframe entry");
+  assert.throws(() => parsePluginManifest({ ...rendererPackage.vibestudio, renderer: { entry: "../outside.js" } }, rendererPackage), /renderer.entry/);
+});
+
+test("plugin manifest requires the hot-loaded Renderer entry to stay inside the package", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "vibestudio-renderer-manifest-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, "renderer"), { recursive: true });
+  await mkdir(path.join(root, "skills"), { recursive: true });
+  await writeFile(path.join(root, "index.mjs"), "export function activate() {}\n");
+  await writeFile(path.join(root, "renderer", "index.js"), "export function activate() {}\n");
+  const pkg = packageJson();
+  pkg.vibestudio.renderer = { entry: "renderer/index.js" };
+  pkg.vibestudio.panels = [{ id: "dashboard", title: "Dashboard", description: "", icon: "globe" }];
+  await writeFile(path.join(root, "package.json"), JSON.stringify(pkg));
+  assert.deepEqual((await readPluginManifest(root, "sample-plugin")).renderer, pkg.vibestudio.renderer);
+  pkg.vibestudio.renderer.entry = "renderer/missing.js";
+  await writeFile(path.join(root, "package.json"), JSON.stringify(pkg));
+  await assert.rejects(readPluginManifest(root, "sample-plugin"), /Renderer entry/);
 });
 
 test("legacy MicroLink package metadata loads and is canonicalized when edited", async (t) => {
