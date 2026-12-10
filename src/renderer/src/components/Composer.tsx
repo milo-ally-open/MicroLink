@@ -27,6 +27,10 @@ interface Props {
   availableAgents: AgentConfiguration[];
   busyAgents: AgentId[];
   draftRequest?: { id: string; text: string; agentId: AgentId; skill?: AgentSkillDescriptor } | null;
+  workspaceFileRequest?: { id: string; workspaceId: string; folderIndex: number; relativePath: string } | null;
+  pathRequest?: { id: string; text: string } | null;
+  onWorkspaceFileRequestConsumed?: (id: string) => void;
+  onPathRequestConsumed?: (id: string) => void;
   onDraftConsumed?: (id: string) => void;
   onSend: (text: string, attachments: Array<AttachmentReference & { previewUrl?: string }>, targets: AgentId[], skills: AgentSkillSelections) => void;
   onStopAgent: (id: AgentId) => void;
@@ -110,7 +114,7 @@ const SLASH_COMMANDS: Array<{ name: SlashCommandName; descriptionKey: string; ic
   { name: "mcp", descriptionKey: "slashMcpDescription", icon: Share2 }
 ];
 
-export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, pluginCatalog, availableAgents, busyAgents, draftRequest, onDraftConsumed, onSend, onStopAgent, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
+export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceName, workspaceFolders, selectedAgents, pluginGroups, pluginCatalog, availableAgents, busyAgents, draftRequest, workspaceFileRequest, pathRequest, onWorkspaceFileRequestConsumed, onPathRequestConsumed, onDraftConsumed, onSend, onStopAgent, onToast, onSlashCommand, onEditAgent, onOpenHarnessSettings, onStartCommunication, onSetAgentPermission }: Props) {
   const { t } = useI18n();
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
@@ -276,6 +280,33 @@ export function Composer({ roomId, workspaceId, waitForPendingWrites, workspaceN
     }
     if (accepted.length) setAttachments((current) => [...current, ...accepted].slice(0, MAX_ATTACHMENTS));
   };
+
+  useEffect(() => {
+    if (!workspaceFileRequest) return;
+    let cancelled = false;
+    const { id, workspaceId: requestWorkspaceId, folderIndex, relativePath } = workspaceFileRequest;
+    void (async () => {
+      try {
+        const result = await window.core.readWorkspaceFileForChat(requestWorkspaceId, folderIndex, relativePath);
+        if (!cancelled) {
+          const bytes = result.bytes.slice().buffer as ArrayBuffer;
+          await addFiles([new File([bytes], result.name, { type: result.mimeType })]);
+        }
+      } catch (error) {
+        if (!cancelled) onToast(error instanceof Error ? error.message : String(error));
+      } finally {
+        if (!cancelled) onWorkspaceFileRequestConsumed?.(id);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [workspaceFileRequest?.id]);
+
+  useEffect(() => {
+    if (!pathRequest) return;
+    setText((current) => current ? `${current}${current.endsWith("\n") ? "" : "\n"}${pathRequest.text}` : pathRequest.text);
+    requestAnimationFrame(() => inputRef.current?.focus());
+    onPathRequestConsumed?.(pathRequest.id);
+  }, [pathRequest?.id]);
 
   const handleFileDragEnter = (event: DragEvent<HTMLDivElement>) => {
     if (!Array.from(event.dataTransfer.types).includes("Files")) return;

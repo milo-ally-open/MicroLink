@@ -5,7 +5,7 @@ import { languages } from "@codemirror/language-data";
 import { tags } from "@lezer/highlight";
 import { drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, EditorView } from "@codemirror/view";
 
-const codeHighlightStyle = HighlightStyle.define([
+export const codeHighlightStyle = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--workspace-token-keyword)" },
   { tag: tags.controlKeyword, color: "var(--workspace-token-keyword)" },
   { tag: tags.operatorKeyword, color: "var(--workspace-token-keyword)" },

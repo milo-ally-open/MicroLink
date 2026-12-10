@@ -4,7 +4,7 @@ import { readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { MARKDOWN_IMAGE_MIME_TYPES, MIME_TYPES, isSpecialWorkspaceTextFileName, TEXT_EXTENSIONS } from "../../../shared/workspaceFileTypes";
-import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspacePreviewAssetKind, WorkspaceNotebookCell, WorkspaceNotebookDocument, WorkspaceNotebookOutput, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
+import type { WorkspaceFileAttachmentData, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspacePreviewAssetKind, WorkspaceNotebookCell, WorkspaceNotebookDocument, WorkspaceNotebookOutput, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
 import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../../../core/application/ports/WorkspaceFileAccessPort";
 import { WorkspaceChangeMonitor } from "./WorkspaceChangeMonitor";
 
@@ -20,6 +20,7 @@ const MAX_NOTEBOOK_OUTPUT_CHARS = 500_000;
 const MAX_NOTEBOOK_IMAGE_CHARS = 8 * 1024 * 1024;
 const MAX_NOTEBOOK_OUTPUTS_PER_CELL = 16;
 const MAX_MARKDOWN_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_CHAT_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 
 const PREVIEW_TOKEN_TTL_MS = 15 * 60 * 1000;
 const MAX_PREVIEW_TOKENS = 128;
@@ -575,6 +576,26 @@ export class FileWorkbenchService implements WorkspaceFileAccessPort {
     const file = await this.resolvePath(root, relative, true);
     if (!(await stat(file)).isFile()) throw new Error("The selected workspace path is not a file.");
     return file;
+  }
+
+  async resolveWorkspacePath(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ path: string; isDirectory: boolean }> {
+    const root = await this.rootFor(workspaceId, folderIndex);
+    const relative = toRelativePath(relativePath, true);
+    const target = await this.resolvePath(root, relative, true);
+    const metadata = await stat(target);
+    if (!metadata.isDirectory() && !metadata.isFile()) throw new Error("The selected workspace path is not a file or folder.");
+    return { path: target, isDirectory: metadata.isDirectory() };
+  }
+
+  async readFileForChat(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFileAttachmentData> {
+    const root = await this.rootFor(workspaceId, folderIndex);
+    const relative = toRelativePath(relativePath, false);
+    const file = await this.resolvePath(root, relative, true);
+    const metadata = await stat(file);
+    if (!metadata.isFile()) throw new Error("Only files can be added to chat.");
+    if (metadata.size > MAX_CHAT_ATTACHMENT_BYTES) throw new Error("Files larger than 20 MB cannot be added to chat.");
+    const extension = path.extname(file).toLowerCase();
+    return { name: path.basename(file), mimeType: MIME_TYPES[extension]?.mimeType ?? "application/octet-stream", bytes: new Uint8Array(await readFile(file)) };
   }
 
   private async rootFor(workspaceId: string, folderIndex: number): Promise<string> {

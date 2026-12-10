@@ -112,6 +112,8 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
   const [fileOpenRequest, setFileOpenRequest] = useState<WorkspaceFileOpenRequest | null>(null);
   const [fileChangesRequest, setFileChangesRequest] = useState<{ requestId: string; workspaceId: string; files: TurnChangedFile[]; selectedKey?: string } | null>(null);
+  const [composerWorkspaceFileRequest, setComposerWorkspaceFileRequest] = useState<{ id: string; workspaceId: string; folderIndex: number; relativePath: string } | null>(null);
+  const [composerPathRequest, setComposerPathRequest] = useState<{ id: string; text: string } | null>(null);
   const connectionSetupEvaluated = useRef(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] = useState<"profile" | "agents">("profile");
@@ -1161,7 +1163,7 @@ function AppContent({ language }: { language: AppLanguage }) {
               : null}
             trailingKey={activeQuestions[0]?.questionId}
           />
-          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onStopAgent={(id) => void stopAgent(id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
+          <Composer roomId={activeConversation.id} workspaceId={activeWorkspace?.id ?? ""} waitForPendingWrites={waitForPendingWrites} workspaceName={activeWorkspace?.name ?? t("workspaces")} workspaceFolders={activeWorkspace?.folders ?? []} selectedAgents={activeConversation.agentIds} pluginCatalog={pluginCatalog} pluginGroups={activePluginMcpGroups(pluginCatalog.plugins)} availableAgents={status?.agents.filter((agent) => agent.configured && (!activeWorkspace?.memberAgentIds || activeWorkspace.memberAgentIds.includes(agent.id))) ?? []} busyAgents={busyAgents} draftRequest={pluginComposerDraft} workspaceFileRequest={composerWorkspaceFileRequest} pathRequest={composerPathRequest} onWorkspaceFileRequestConsumed={(id) => setComposerWorkspaceFileRequest((current) => current?.id === id ? null : current)} onPathRequestConsumed={(id) => setComposerPathRequest((current) => current?.id === id ? null : current)} onDraftConsumed={(id) => setPluginComposerDraft((current) => current?.id === id ? null : current)} onSend={(value, files, targets, skills) => void sendMessage(value, files, targets, skills)} onStopAgent={(id) => void stopAgent(id)} onToast={toast} onSlashCommand={executeSlashCommand} onEditAgent={openAgentEditor} onOpenHarnessSettings={openHarnessSettings} onStartCommunication={startCommunicationFromSlash} onSetAgentPermission={setAgentPermission} />
         </div>
       </main>
 
@@ -1198,7 +1200,7 @@ function AppContent({ language }: { language: AppLanguage }) {
                   if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
                   return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.vibestudio.openExternal(url)} onRefresh={async (pluginId) => { setPluginCatalog(await window.vibestudio.refreshPlugin(pluginId)); }} />;
                 })()
-                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} />}
+                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} onAddFileToChat={setComposerWorkspaceFileRequest} onInsertPathToChat={setComposerPathRequest} onToast={toast} />}
           </div>)}
         </div>
       </div>}

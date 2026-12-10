@@ -1,4 +1,4 @@
-import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
+import type { WorkspaceFileAttachmentData, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
 
 /** Workspace file use cases exposed by Core; desktop effects stay behind adapters. */
 export interface WorkspaceFilePort {
@@ -12,4 +12,7 @@ export interface WorkspaceFilePort {
   importMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
   previewMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
   openFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+  openInFileExplorer(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+  saveFileAs(workspaceId: string, folderIndex: number, relativePath: string): Promise<boolean>;
+  readFileForChat(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFileAttachmentData>;
 }

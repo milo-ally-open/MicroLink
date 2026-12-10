@@ -33,11 +33,14 @@
 .turn-changes-diff > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; background: var(--paper-soft); border-bottom: 1px solid var(--line); }
 .turn-changes-diff > header b { overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .turn-changes-diff > header small { margin-left: auto; color: var(--green, #16824a); white-space: nowrap; }
-.turn-changes-diff > pre { margin: 0; padding: 10px 0 28px; overflow: auto; color: var(--ink-soft); font: 10px/1.65 ui-monospace, Consolas, monospace; white-space: pre; }
-.turn-changes-diff > pre span { display: block; min-width: max-content; padding: 0 12px; }
-.turn-changes-diff > pre span.added { color: var(--ink); background: color-mix(in srgb, #16824a 18%, transparent); }
-.turn-changes-diff > pre span.deleted { color: var(--ink); background: color-mix(in srgb, #c23a35 17%, transparent); }
-.turn-changes-diff > pre span.hunk { color: var(--accent); background: var(--paper-soft); }
+.turn-changes-diff .workspace-diff-code { min-height: 100%; overflow: auto; --workspace-editor-bg: var(--canvas); --workspace-editor-fg: var(--ink-soft); }
+.turn-changes-diff .workspace-diff-code .cm-editor { min-height: 100%; background: var(--canvas); color: var(--ink-soft); font: 10px/1.65 ui-monospace, Consolas, monospace; }
+.turn-changes-diff .workspace-diff-code .cm-scroller { overflow: visible; }
+.turn-changes-diff .workspace-diff-code .cm-content { padding: 10px 0 28px; }
+.turn-changes-diff .workspace-diff-code .cm-line { min-width: max-content; padding: 0 12px; }
+.turn-changes-diff .workspace-diff-code .workspace-diff-line-added { color: var(--ink); background: color-mix(in srgb, #16824a 18%, transparent); }
+.turn-changes-diff .workspace-diff-code .workspace-diff-line-deleted { color: var(--ink); background: color-mix(in srgb, #c23a35 17%, transparent); }
+.turn-changes-diff .workspace-diff-code .workspace-diff-line-hunk { color: var(--accent); background: var(--paper-soft); }
 .turn-changes-diff > p, .turn-changes-empty { padding: 20px 12px; color: var(--muted); font-size: 11px; }
 .agent-rail { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 22px 15px 13px; background: transparent; border-left: 0; animation: rail-in .23s var(--ease) both; }
 .browser-panel { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: #fff; }

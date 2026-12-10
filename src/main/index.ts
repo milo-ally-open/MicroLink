@@ -535,7 +535,9 @@ app.whenReady().then(async () => {
   );
   workspaceFiles = new WorkspaceFileApplicationService(workspaceFileAccess, {
     createImagePreviewToken: (imagePath) => electronDesktop.workspaceImagePreview(imagePath),
-    openPath: (filePath) => shell.openPath(filePath)
+    openPath: (filePath) => shell.openPath(filePath),
+    openInFileExplorer: (filePath, isDirectory) => electronDesktop.openInFileExplorer(filePath, isDirectory),
+    saveFileAs: (filePath) => electronDesktop.saveFileAs(filePath)
   });
   const emit = (event: CoreEvent) => {
     core?.publish(sanitizeEventForRenderer(event));

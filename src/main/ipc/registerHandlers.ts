@@ -230,6 +230,21 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort,
     requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
     requireFilePath(relativePath, "Invalid workspace-relative path.")
   ));
+  ipcMain.handle(IPC.workspacePathExplorer, (_event, workspaceId, folderIndex, relativePath) => core.openWorkspacePathInExplorer(
+    requireWorkspaceId(workspaceId, "Invalid File Explorer request."),
+    requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+    requireFilePath(relativePath, "Invalid workspace-relative path.")
+  ));
+  ipcMain.handle(IPC.workspaceFileSaveAs, (_event, workspaceId, folderIndex, relativePath) => core.saveWorkspaceFileAs(
+    requireWorkspaceId(workspaceId, "Invalid save-as request."),
+    requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+    requireFilePath(relativePath, "Invalid workspace-relative path.")
+  ));
+  ipcMain.handle(IPC.workspaceFileChatRead, (_event, workspaceId, folderIndex, relativePath) => core.readWorkspaceFileForChat(
+    requireWorkspaceId(workspaceId, "Invalid chat attachment request."),
+    requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
+    requireFilePath(relativePath, "Invalid workspace-relative path.")
+  ));
   ipcMain.handle(IPC.copyGeneratedImage, (_event, imagePath) => desktop.copyGeneratedImageToClipboard(requireFilePath(imagePath, "Invalid image copy request.")));
   ipcMain.handle(IPC.startCommunication, () => core.startCommunication());
   ipcMain.handle(IPC.pluginAction, (_event, pluginId, actionId, input) => {

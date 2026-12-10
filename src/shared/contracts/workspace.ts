@@ -80,6 +80,12 @@ export interface WorkspaceFileEntry {
   modifiedAt: number;
 }
 
+export interface WorkspaceFileAttachmentData {
+  name: string;
+  mimeType: string;
+  bytes: Uint8Array;
+}
+
 export type WorkspaceFileChangeKind = "add" | "change" | "unlink" | "addDir" | "unlinkDir";
 
 export interface WorkspaceFileChange {

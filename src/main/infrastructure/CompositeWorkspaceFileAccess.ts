@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceFolderAssociation, WorkspaceWatchTarget } from "../../shared/contracts/workspace";
+import type { WorkspaceFileAttachmentData, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceFolderAssociation, WorkspaceWatchTarget } from "../../shared/contracts/workspace";
 import { isSpecialWorkspaceTextFileName, MIME_TYPES, TEXT_EXTENSIONS } from "../../shared/workspaceFileTypes";
 import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../../core/application/ports/WorkspaceFileAccessPort";
 import { FileWorkbenchService } from "../services/workspace/FileWorkbenchService";
@@ -105,6 +105,23 @@ export class CompositeWorkspaceFileAccess implements WorkspaceFileAccessPort {
     const root = this.requireRoot(workspaceId, folderIndex);
     if (root.association.kind !== "local") throw new Error("Remote files can be viewed in the workbench, but cannot be opened by a local desktop application directly.");
     return this.local.resolveFileForOpen(workspaceId, root.localIndex, relativePath);
+  }
+
+  resolveWorkspacePath(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ path: string; isDirectory: boolean }> {
+    const root = this.requireRoot(workspaceId, folderIndex);
+    if (root.association.kind !== "local") throw new Error("Remote folders cannot be opened by the local File Explorer.");
+    return this.local.resolveWorkspacePath(workspaceId, root.localIndex, relativePath);
+  }
+
+  async readFileForChat(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFileAttachmentData> {
+    const root = this.requireRoot(workspaceId, folderIndex);
+    if (root.association.kind === "local") return this.local.readFileForChat(workspaceId, root.localIndex, relativePath);
+    const name = path.posix.basename(relativePath);
+    if (remoteFileKind(name) !== "text") throw new Error("Only text files from remote folders can be added to chat.");
+    const result = await this.remote.readWorkspaceFile(workspaceId, root.association.connectionId, this.remotePath(root.association, relativePath));
+    const bytes = new TextEncoder().encode(result.content);
+    if (bytes.byteLength > 20 * 1024 * 1024) throw new Error("Files larger than 20 MB cannot be added to chat.");
+    return { name, mimeType: "text/plain", bytes };
   }
 
   resolvePreviewToken(token: string): Promise<WorkspaceFilePreviewTarget | null> { return this.local.resolvePreviewToken(token); }

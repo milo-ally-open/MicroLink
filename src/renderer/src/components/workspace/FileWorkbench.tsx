@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, Eye, File, FileCode2, Folder, FolderOpen, LoaderCircle, Minus, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { ChevronDown, ChevronRight, Copy, ExternalLink, Eye, File, FileCode2, Folder, FolderOpen, Link2, LoaderCircle, Minus, Paperclip, Pencil, Plus, RefreshCw, Save, X } from "lucide-react";
 import type { RemoteConnectionProfile, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceWatchTarget, WorkspaceFolderAssociation } from "@shared/contracts/workspace";
 import { workspaceFolderKey, type ProjectWorkspace } from "../../model";
 import { useI18n } from "../../i18n";
@@ -25,6 +25,20 @@ interface Props {
   activeWorkspace: ProjectWorkspace | null;
   openRequest?: { requestId: string; workspaceId: string; folderIndex: number; relativePath: string } | null;
   changesRequest?: { requestId: string; workspaceId: string; files: TurnChangedFile[]; selectedKey?: string } | null;
+  onAddFileToChat?: (request: { id: string; workspaceId: string; folderIndex: number; relativePath: string }) => void;
+  onInsertPathToChat?: (request: { id: string; text: string }) => void;
+  onToast?: (text: string) => void;
+}
+
+interface FileContextMenuState {
+  x: number;
+  y: number;
+  workspaceId: string;
+  folderIndex: number;
+  relativePath: string;
+  isDirectory: boolean;
+  isRemote: boolean;
+  absolutePath: string;
 }
 
 function folderLabel(folder: string): string {
@@ -165,7 +179,7 @@ function flattenWorkspaceTree(
   return rows;
 }
 
-export function FileWorkbench({ workspaces, activeWorkspace, openRequest, changesRequest }: Props) {
+export function FileWorkbench({ workspaces, activeWorkspace, openRequest, changesRequest, onAddFileToChat, onInsertPathToChat, onToast }: Props) {
   const { language, t } = useI18n();
   const workspaceWatchId = useId();
   const [workspaceId, setWorkspaceId] = useState(activeWorkspace?.id ?? "");
@@ -197,6 +211,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
   const [fileListViewportHeight, setFileListViewportHeight] = useState(480);
   const [remoteConnections, setRemoteConnections] = useState<RemoteConnectionProfile[]>([]);
   const [workbenchView, setWorkbenchView] = useState<"files" | "changes">("files");
+  const [fileContextMenu, setFileContextMenu] = useState<FileContextMenuState | null>(null);
   const fileListRef = useRef<HTMLDivElement>(null);
   const activeFileRowRef = useRef<HTMLButtonElement>(null);
   const directoryContextId = useRef(0);
@@ -221,6 +236,52 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
   workspacesRef.current = workspaces;
   const activeWorkspaceIdRef = useRef(activeWorkspace?.id ?? "");
   const workspaceFolderSnapshotsRef = useRef(new Map(workspaces.map((item) => [item.id, rootReferences(item)])));
+
+  const showFileContextMenu = (event: MouseEvent, relativePath: string, isDirectory: boolean) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!workspaceId || !selectedAssociation) return;
+    const rootPath = selectedAssociation.path;
+    const absolutePath = selectedAssociation.kind === "remote"
+      ? `${rootPath.replace(/\/$/, "")}${relativePath ? `/${relativePath.replace(/\\/g, "/")}` : ""}`
+      : absoluteFilePath(rootPath, relativePath);
+    setFileContextMenu({ x: Math.max(6, Math.min(event.clientX, window.innerWidth - 260)), y: Math.max(6, Math.min(event.clientY, window.innerHeight - (isDirectory ? 170 : 200))), workspaceId, folderIndex, relativePath, isDirectory, isRemote: selectedAssociation.kind === "remote", absolutePath });
+  };
+
+  const runFileContextAction = async (action: "explorer" | "saveAs" | "copyPath" | "addToChat" | "relativePath" | "absolutePath") => {
+    const target = fileContextMenu;
+    if (!target) return;
+    setFileContextMenu(null);
+    try {
+      if (action === "explorer") await window.core.openWorkspacePathInExplorer(target.workspaceId, target.folderIndex, target.relativePath);
+      else if (action === "saveAs") {
+        const saved = await window.core.saveWorkspaceFileAs(target.workspaceId, target.folderIndex, target.relativePath);
+        if (saved) onToast?.(t("workbenchSavedAs"));
+      } else if (action === "copyPath") {
+        await window.vibestudio.writeTerminalClipboard(target.absolutePath);
+        onToast?.(t("workbenchPathCopied"));
+      } else if (action === "addToChat" && !target.isDirectory) {
+        onAddFileToChat?.({ id: crypto.randomUUID(), workspaceId: target.workspaceId, folderIndex: target.folderIndex, relativePath: target.relativePath });
+      } else if (action === "relativePath") {
+        onInsertPathToChat?.({ id: crypto.randomUUID(), text: target.relativePath || "." });
+      } else if (action === "absolutePath") {
+        onInsertPathToChat?.({ id: crypto.randomUUID(), text: target.absolutePath });
+      }
+    } catch (error) {
+      onToast?.(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  useEffect(() => {
+    if (!fileContextMenu) return;
+    const close = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".workspace-file-context-menu")) setFileContextMenu(null);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setFileContextMenu(null); };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
+  }, [fileContextMenu]);
 
   const workspace = useMemo(() => workspaces.find((item) => item.id === workspaceId) ?? null, [workspaces, workspaceId]);
   const associations = useMemo(() => workspaceAssociations(workspace), [workspace]);
@@ -947,7 +1008,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
           {loadError && <div className="workspace-error">{loadError}</div>}
           {!loading && !loadError && !selectedFolder && <div className="workspace-empty">{t("workbenchNoFolders")}</div>}
           {!loading && !loadError && selectedFolder && !entries.length && <div className="workspace-empty">{t("workbenchNoFiles")}</div>}
-          {selectedFolder && !loadError && <button type="button" className={`workspace-root-row${createDirectory === "" ? " is-target" : ""}`} title={selectedFolderDisplay} onClick={() => setCreateDirectory("") }>
+          {selectedFolder && !loadError && <button type="button" className={`workspace-root-row${createDirectory === "" ? " is-target" : ""}`} title={selectedFolderDisplay} onClick={() => setCreateDirectory("")} onContextMenu={(event) => showFileContextMenu(event, "", true)}>
             <FolderOpen size={13} /><span className="workspace-root-label">{selectedFolder ? folderLabel(selectedAssociation?.path ?? selectedFolder) : ""}</span>
           </button>}
           {visibleTreeStart > 0 && <div className="workspace-tree-spacer" aria-hidden="true" style={{ height: visibleTreeStart * WORKSPACE_TREE_ROW_HEIGHT }} />}
@@ -962,6 +1023,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
               aria-expanded={entry.kind === "directory" ? expandedDirectories.has(entry.relativePath) : undefined}
               aria-posinset={visibleTreeStart + visibleIndex + 1}
               aria-setsize={treeRows.length}
+              onContextMenu={(event) => showFileContextMenu(event, entry.relativePath, entry.kind === "directory")}
             >
               {entry.kind === "directory"
                 ? loadingDirectories.has(entry.relativePath)
@@ -1014,6 +1076,15 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
       </main>
     </div>
     </>}
+    {fileContextMenu && <div className="workspace-file-context-menu" role="menu" style={{ left: fileContextMenu.x, top: fileContextMenu.y }}>
+      <button type="button" role="menuitem" disabled={fileContextMenu.isRemote} onClick={() => void runFileContextAction("explorer")}><FolderOpen size={14} />{t("workbenchOpenInExplorer")}</button>
+      {!fileContextMenu.isDirectory && <button type="button" role="menuitem" disabled={fileContextMenu.isRemote} onClick={() => void runFileContextAction("saveAs")}><Save size={14} />{t("workbenchSaveAs")}</button>}
+      <button type="button" role="menuitem" onClick={() => void runFileContextAction("copyPath")}><Copy size={14} />{t("workbenchCopyPath")}</button>
+      {fileContextMenu.isDirectory ? <>
+        <button type="button" role="menuitem" onClick={() => void runFileContextAction("relativePath")}><Link2 size={14} />{t("workbenchAddRelativePathToChat")}</button>
+        <button type="button" role="menuitem" onClick={() => void runFileContextAction("absolutePath")}><Link2 size={14} />{t("workbenchAddAbsolutePathToChat")}</button>
+      </> : <button type="button" role="menuitem" onClick={() => void runFileContextAction("addToChat")}><Paperclip size={14} />{t("workbenchAddToChat")}</button>}
+    </div>}
     <ConfirmDialog request={confirmRequest} onClose={() => setConfirmRequest(null)} onConfirm={(request) => { setConfirmRequest(null); void request.onConfirm(); }} />
   </section>;
 }

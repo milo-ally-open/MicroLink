@@ -5,6 +5,8 @@ import type { WorkspaceFilePort } from "../ports/WorkspaceFilePort";
 export interface WorkspaceFileApplicationPorts {
   createImagePreviewToken(path: string): Promise<string | null>;
   openPath(path: string): Promise<string>;
+  openInFileExplorer(path: string, isDirectory: boolean): Promise<void>;
+  saveFileAs(path: string): Promise<boolean>;
 }
 
 /** GUI-facing workspace file use cases. Filesystem safety stays in its access adapter. */
@@ -60,6 +62,20 @@ export class WorkspaceFileApplicationService implements WorkspaceFilePort {
     const filePath = await this.access.resolveFileForOpen(workspaceId, folderIndex, relativePath);
     const error = await this.ports.openPath(filePath);
     if (error) throw new Error(error);
+  }
+
+  async openInFileExplorer(workspaceId: string, folderIndex: number, relativePath: string): Promise<void> {
+    const target = await this.access.resolveWorkspacePath(workspaceId, folderIndex, relativePath);
+    await this.ports.openInFileExplorer(target.path, target.isDirectory);
+  }
+
+  async saveFileAs(workspaceId: string, folderIndex: number, relativePath: string): Promise<boolean> {
+    const filePath = await this.access.resolveFileForOpen(workspaceId, folderIndex, relativePath);
+    return this.ports.saveFileAs(filePath);
+  }
+
+  readFileForChat(workspaceId: string, folderIndex: number, relativePath: string) {
+    return this.access.readFileForChat(workspaceId, folderIndex, relativePath);
   }
 
   resolvePreviewToken(token: string): Promise<WorkspaceFilePreviewTarget | null> {

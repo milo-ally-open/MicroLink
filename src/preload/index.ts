@@ -124,6 +124,9 @@ const api: DesktopApi = {
   importWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) => ipcRenderer.invoke(IPC.workspaceMarkdownImageImport, workspaceId, folderIndex, markdownPath, fileName, content),
   previewWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string) => ipcRenderer.invoke(IPC.workspaceMarkdownImagePreview, workspaceId, folderIndex, markdownPath, imageSource),
   openWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFileOpen, workspaceId, folderIndex, relativePath),
+  openWorkspacePathInExplorer: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspacePathExplorer, workspaceId, folderIndex, relativePath),
+  saveWorkspaceFileAs: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFileSaveAs, workspaceId, folderIndex, relativePath),
+  readWorkspaceFileForChat: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFileChatRead, workspaceId, folderIndex, relativePath),
   listWorkspaceTodos: (workspaceId: string) => invokeIpc(IPC.workspaceTodosList, workspaceId),
   createWorkspaceTodo: (workspaceId: string, title: string, description = "") => invokeIpc(IPC.workspaceTodoCreate, workspaceId, title, description),
   updateWorkspaceTodo: (workspaceId: string, todoId: string, patch: { title?: string; description?: string; status?: WorkspaceTodoStatus }) => invokeIpc(IPC.workspaceTodoUpdate, workspaceId, todoId, patch),
@@ -197,7 +200,7 @@ const coreMethods: (keyof CoreClient)[] = [
   "writeWorkspaceTextFile", "startWorkspaceWatch", "stopWorkspaceWatch", "previewWorkspaceFile",
   "onCoreEvent",
   "listWorkspaceNotebookKernels", "importWorkspaceMarkdownImage", "previewWorkspaceMarkdownImage",
-  "openWorkspaceFile", "listWorkspaceTodos", "createWorkspaceTodo", "updateWorkspaceTodo", "deleteWorkspaceTodo",
+    "openWorkspaceFile", "openWorkspacePathInExplorer", "saveWorkspaceFileAs", "readWorkspaceFileForChat", "listWorkspaceTodos", "createWorkspaceTodo", "updateWorkspaceTodo", "deleteWorkspaceTodo",
   "startCommunication", "listRemoteConnections", "testRemoteConnection", "saveRemoteConnection",
   "deleteRemoteConnection", "browseRemoteDirectory", "respondPermission", "answerQuestion"
 ];

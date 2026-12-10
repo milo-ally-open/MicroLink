@@ -73,6 +73,9 @@ export interface DesktopApi {
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
   previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
   openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+    openWorkspacePathInExplorer(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+    saveWorkspaceFileAs(workspaceId: string, folderIndex: number, relativePath: string): Promise<boolean>;
+    readWorkspaceFileForChat(workspaceId: string, folderIndex: number, relativePath: string): Promise<import("./workspace").WorkspaceFileAttachmentData>;
   listWorkspaceTodos(workspaceId: string): Promise<WorkspaceTodo[]>;
   createWorkspaceTodo(workspaceId: string, title: string, description?: string): Promise<WorkspaceTodo>;
   updateWorkspaceTodo(workspaceId: string, todoId: string, patch: { title?: string; description?: string; status?: WorkspaceTodoStatus }): Promise<WorkspaceTodo>;
@@ -166,6 +169,9 @@ export interface CoreClient {
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
   previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
   openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+  openWorkspacePathInExplorer(workspaceId: string, folderIndex: number, relativePath: string): Promise<void>;
+  saveWorkspaceFileAs(workspaceId: string, folderIndex: number, relativePath: string): Promise<boolean>;
+  readWorkspaceFileForChat(workspaceId: string, folderIndex: number, relativePath: string): Promise<import("./workspace").WorkspaceFileAttachmentData>;
   listWorkspaceTodos(workspaceId: string): Promise<WorkspaceTodo[]>;
   createWorkspaceTodo(workspaceId: string, title: string, description?: string): Promise<WorkspaceTodo>;
   updateWorkspaceTodo(workspaceId: string, todoId: string, patch: { title?: string; description?: string; status?: WorkspaceTodoStatus }): Promise<WorkspaceTodo>;

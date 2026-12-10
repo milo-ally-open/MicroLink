@@ -1,4 +1,4 @@
-import type { WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
+import type { WorkspaceFileAttachmentData, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
 
 export interface WorkspaceFilePreviewTarget {
   path: string;
@@ -21,6 +21,8 @@ export interface WorkspaceFileAccessPort {
   importMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
   resolveMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
   resolveFileForOpen(workspaceId: string, folderIndex: number, relativePath: string): Promise<string>;
+  resolveWorkspacePath(workspaceId: string, folderIndex: number, relativePath: string): Promise<{ path: string; isDirectory: boolean }>;
+  readFileForChat(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFileAttachmentData>;
   resolvePreviewToken(token: string): Promise<WorkspaceFilePreviewTarget | null>;
   dispose(): void;
 }

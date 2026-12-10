@@ -121,6 +121,9 @@ export class CoreService implements CorePort {
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) { return this.workspaceFiles.importMarkdownImage(workspaceId, folderIndex, markdownPath, fileName, content); }
   previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null> { return this.workspaceFiles.previewMarkdownImage(workspaceId, folderIndex, markdownPath, imageSource); }
   openWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<void> { return this.workspaceFiles.openFile(workspaceId, folderIndex, relativePath); }
+  openWorkspacePathInExplorer(workspaceId: string, folderIndex: number, relativePath: string): Promise<void> { return this.workspaceFiles.openInFileExplorer(workspaceId, folderIndex, relativePath); }
+  saveWorkspaceFileAs(workspaceId: string, folderIndex: number, relativePath: string): Promise<boolean> { return this.workspaceFiles.saveFileAs(workspaceId, folderIndex, relativePath); }
+  readWorkspaceFileForChat(workspaceId: string, folderIndex: number, relativePath: string) { return this.workspaceFiles.readFileForChat(workspaceId, folderIndex, relativePath); }
 
   getStatus(): ReturnType<AgentSessionPort["getStatus"]> { return this.sessions.getStatus(); }
   getPluginCatalog(): PluginCatalogSnapshot { return this.plugins?.getSnapshot() ?? { revision: 0, plugins: [] }; }

@@ -3,6 +3,7 @@ import { FileCode2, Search } from "lucide-react";
 import type { TurnChangedFile } from "../workspaceTurnDiff";
 import { useI18n } from "../i18n";
 import { FileTypeIcon } from "./FileTypeIcon";
+import { WorkspaceDiffSurface } from "./workspace/WorkspaceDiffSurface";
 
 export function TurnChangesCard({ files, onOpen, onOpenFile }: { files: TurnChangedFile[]; onOpen: () => void; onOpenFile: (file: TurnChangedFile) => void }) {
   const { t } = useI18n();
@@ -49,7 +50,7 @@ export function TurnChangesPanel({ changedFiles, initialSelectedKey = "" }: Prop
     <div className="turn-changes-diff">
       {selected ? <>
         <header><FileTypeIcon fileName={selected.path} compact /><b>{selected.path}</b><small>+{selected.additions} <em>-{selected.deletions}</em></small></header>
-        {selected.patch ? <pre>{selected.patch.split("\n").filter((line) => !line.startsWith("Index: ") && !line.startsWith("===")).map((line, index) => <span key={index} className={line.startsWith("+") && !line.startsWith("+++") ? "added" : line.startsWith("-") && !line.startsWith("---") ? "deleted" : line.startsWith("@@") ? "hunk" : ""}>{line}{"\n"}</span>)}</pre> : <p>{t("turnChangesNoTextDiff")}</p>}
+        {selected.patch ? <WorkspaceDiffSurface fileName={selected.path} patch={selected.patch} /> : <p>{t("turnChangesNoTextDiff")}</p>}
       </> : <p>{t("turnChangesNoChanges")}</p>}
     </div>
   </section>;
