@@ -553,7 +553,7 @@ export async function packagePlatform(platform) {
     if (platform !== "win") {
       const iconPath = path.join(projectRoot, "build", "icon.png");
       await mkdir(path.dirname(iconPath), { recursive: true });
-      await copyFile(path.join(projectRoot, "src", "renderer", "src", "assets", "brand-mark.png"), iconPath);
+      await copyFile(path.join(projectRoot, "src", "renderer", "src", "assets", "app-icon-rounded.png"), iconPath);
     }
 
     await runNodeScript(terminalRuntimeScript, [], "Verify the platform PTY runtime for the integrated terminal");

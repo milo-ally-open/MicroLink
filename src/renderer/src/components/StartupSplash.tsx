@@ -22,7 +22,7 @@ export function StartupSplash({ ready }: { ready: boolean }) {
     if (event.target === event.currentTarget && leaving) setVisible(false);
   }}>
     <div className="startup-splash-content">
-      <div className="startup-logo-stage"><span className="startup-logo-orbit" /><span className="startup-logo-orbit startup-logo-orbit-secondary" /><img src={brandMarkUrl} alt="" /></div>
+      <div className="startup-logo-stage"><span className="startup-logo-orbit" /><span className="startup-logo-orbit startup-logo-orbit-secondary" /><span className="startup-logo-glass"><img src={brandMarkUrl} alt="" /></span></div>
       <strong>Vibe Studio</strong>
       <small>{t("splashTagline")}</small>
       <i className="startup-progress"><span /></i>

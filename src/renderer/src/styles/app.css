@@ -1684,3 +1684,220 @@ body.is-panel-resizing .app-shell { transition: none; }
 
 .plugin-refresh-spinning { animation: plugin-refresh-spin 0.8s linear infinite; }
 @keyframes plugin-refresh-spin { to { transform: rotate(360deg); } }
+
+/* Vibe Studio visual system: pink-white / blue-violet glass themes. */
+:root {
+  --ink: #241e2b;
+  --ink-soft: #39313f;
+  --canvas: #fff8fb;
+  --paper: rgba(255, 252, 254, .78);
+  --paper-soft: rgba(249, 237, 246, .82);
+  --paper-strong: rgba(241, 222, 238, .9);
+  --line: rgba(105, 70, 104, .18);
+  --line-dark: rgba(105, 70, 104, .3);
+  --muted: #756b7a;
+  --subtle: #938896;
+  --accent: #895bd1;
+  --accent-soft: rgba(188, 155, 239, .2);
+  --glass-blur: 18px;
+  --glass-shadow: 0 14px 36px rgba(70, 40, 74, .1);
+  --message-user: #3478d5;
+  --message-agent: rgba(255, 252, 254, .72);
+  color: var(--ink);
+  color-scheme: light;
+  background: var(--canvas);
+}
+
+.app-shell[data-theme="dark"] {
+  --ink: #f1effb;
+  --ink-soft: #ded9ef;
+  --canvas: #171625;
+  --paper: rgba(31, 30, 48, .78);
+  --paper-soft: rgba(43, 41, 66, .82);
+  --paper-strong: rgba(59, 55, 88, .92);
+  --line: rgba(222, 215, 255, .16);
+  --line-dark: rgba(222, 215, 255, .3);
+  --muted: #b2acc7;
+  --subtle: #89839f;
+  --accent: #c0a8ff;
+  --accent-soft: rgba(164, 132, 255, .2);
+  --glass-shadow: 0 16px 42px rgba(4, 3, 18, .28);
+  --message-user: #326bd0;
+  --message-agent: rgba(34, 33, 52, .76);
+  color-scheme: dark;
+  filter: none;
+}
+
+.app-shell, .sidebar, .inspector-panel, .conversation-main, .messages-region,
+.chat-stage, .messages-viewport, .composer-dock, .inspector-start,
+.inspector-tabs, .composer-card, .modal-panel, .question-card {
+  color: var(--ink);
+}
+.app-shell { background: var(--canvas); }
+.app-shell[data-theme="dark"] .browser-page,
+.app-shell[data-theme="dark"] .message-image,
+.app-shell[data-theme="dark"] .message-image-copy,
+.app-shell[data-theme="dark"] .image-attachment img,
+.app-shell[data-theme="dark"] .agent-custom-avatar,
+.app-shell[data-theme="dark"] .profile-avatar img,
+.app-shell[data-theme="dark"] .user-avatar img,
+.app-shell[data-theme="dark"] .profile-avatar-editor > img,
+.app-shell[data-theme="dark"] .workspace-media-preview,
+.app-shell[data-theme="dark"] .file-type-icon,
+.app-shell[data-theme="dark"] .markdown-body img,
+.app-shell[data-theme="dark"] .workspace-markdown-editor .milkdown img,
+.app-shell[data-theme="dark"] .terminal-xterm-container,
+.app-shell[data-theme="dark"] .member-runtime-indicator,
+.app-shell[data-theme="dark"] .member-permission-badge,
+.app-shell[data-theme="dark"] .inspector-tab-badge,
+.app-shell[data-theme="dark"] .header-permission-badge { filter: none; }
+
+/* The Vibe Studio mark uses the same luminous glass tile in app and startup. */
+.brand-mark-glass {
+  position: relative; display: grid; place-items: center; flex: none; width: 35px; height: 35px;
+  overflow: hidden; border: 1px solid var(--line-dark); border-radius: 13px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--paper) 84%, white), var(--accent-soft));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.58), 0 5px 15px rgba(96,69,150,.12);
+  backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.brand-mark-image { width: 24px; height: 24px; object-fit: contain; filter: none; }
+.app-shell[data-theme="dark"] .brand-mark-glass {
+  background: linear-gradient(145deg, rgba(116,95,177,.38), rgba(48,47,77,.6));
+  border-color: rgba(219,210,255,.25); box-shadow: inset 0 1px 0 rgba(255,255,255,.22), 0 5px 18px rgba(5,4,20,.28);
+}
+.startup-logo-glass {
+  z-index: 2; display: grid; width: 64px; height: 64px; place-items: center; overflow: hidden;
+  border: 1px solid rgba(231,224,255,.3); border-radius: 22px;
+  background: linear-gradient(145deg, rgba(167,139,250,.34), rgba(38,37,62,.66));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 12px 36px rgba(56,43,112,.32);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.startup-logo-glass img { width: 42px; height: 42px; object-fit: contain; }
+
+/* Fixed shell stays translucent while retaining the original resizers and grid. */
+.sidebar, .inspector-panel, .inspector-tabs, .top-bar, .chat-header,
+.composer-card, .inspector-start-card, .modal-panel, .question-card,
+.settings-dialog, .agent-instance-dialog, .workspace-dialog,
+.plugin-settings-row, .plugin-mcp-group, .plugin-runtime-logs,
+.workspace-todo-panel, .harness-connection-card, .remote-connection-form {
+  background-color: var(--paper);
+  border-color: var(--line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.sidebar { background: var(--paper); }
+.inspector-panel { background: var(--paper); }
+.inspector-tabs { background: var(--paper-soft); }
+.conversation-search, .workspace-group.is-active > .workspace-group-heading,
+.workspace-group-heading:hover, .conversation-row:hover,
+.conversation-row.is-active, .workspace-group .conversation-row.is-active,
+.icon-button:hover, .workspace-action:hover, .workspace-group-toggle:hover {
+  color: var(--ink); background: var(--paper-soft); border-color: var(--line);
+}
+.conversation-row, .workspace-group-title, .profile-row { color: var(--ink-soft); }
+.conversation-row.is-active { box-shadow: inset 0 0 0 1px var(--line); }
+.conversation-row:hover, .workspace-group-heading:hover { border-radius: 12px; }
+.workspace-group-inner { padding-left: 12px; }
+.workspace-group .conversation-row { min-height: 36px; border-radius: 11px; }
+.workspace-group .conversation-copy b { white-space: normal; overflow-wrap: anywhere; }
+
+/* Ambient motion is contained to the conversation canvas; no bubble glow. */
+.conversation-main { position: relative; isolation: isolate; background: var(--canvas); }
+.conversation-main .messages-region, .conversation-main .messages-viewport,
+.conversation-main .chat-stage { background: transparent; }
+.conversation-main::before {
+  position: absolute; z-index: 0; inset: 8% 8% 12%; content: ""; pointer-events: none;
+  background: radial-gradient(ellipse at 48% 46%, rgba(119, 86, 219, .23), transparent 65%),
+              radial-gradient(ellipse at 68% 61%, rgba(77, 111, 221, .18), transparent 58%);
+  filter: blur(38px); opacity: .9; animation: vibe-ambient-drift 28s ease-in-out infinite alternate;
+}
+.app-shell[data-theme="light"] .conversation-main::before {
+  background: radial-gradient(ellipse at 48% 46%, rgba(220, 157, 203, .25), transparent 65%),
+              radial-gradient(ellipse at 68% 61%, rgba(177, 151, 227, .2), transparent 58%);
+}
+.conversation-main > * { position: relative; z-index: 1; }
+@keyframes vibe-ambient-drift { from { transform: translate3d(-1.5%, -1%, 0) scale(.98); } to { transform: translate3d(1.5%, 1%, 0) scale(1.04); } }
+
+/* Complete pill-shaped messages, preserving avatar, metadata and markdown. */
+.message-bubble, .workspace-mcp-chat-bubble, .workspace-mcp-chat-pending {
+  border-radius: 28px; box-shadow: none; backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.agent-bubble { color: var(--ink-soft); background: var(--message-agent); border-color: var(--line); }
+.user-bubble { color: #fff; background: var(--message-user); border-color: transparent; border-radius: 28px; }
+.message-row.is-user .message-bubble { border-radius: 28px; }
+.message-row.is-agent .message-bubble { border-radius: 28px; }
+.message-row .message-avatar, .message-row .agent-avatar, .message-row .user-avatar { flex: none; }
+.connection-check { min-height: 40px; padding: 7px 13px; color: var(--ink-soft); background: var(--paper); border-color: var(--line); border-radius: 999px; box-shadow: none; backdrop-filter: blur(var(--glass-blur)); }
+.connection-check.is-succeeded, .connection-check.is-failed { color: var(--ink-soft); border-color: var(--line); }
+.connection-check-copy span, .thinking-message, .thinking-agent-name { color: var(--muted); }
+.system-line { background: var(--line); }
+
+/* Compact timeline, neutral outlined status marks and app-like hover selection. */
+.activity-stack, .activity-card { color: var(--muted); }
+.activity-stack-trigger, .activity-trigger { min-height: 32px; border-radius: 12px; }
+.activity-stack-trigger:hover, .activity-trigger:hover, .trace-event-trigger:hover {
+  color: var(--ink); background: var(--paper-soft);
+}
+.activity-stack-copy b, .activity-copy b { color: var(--ink-soft); }
+.activity-stack-copy small, .activity-copy small, .activity-preview { color: var(--muted); }
+.activity-icon, .activity-icon.is-done, .activity-icon.is-failed {
+  width: 18px; height: 18px; color: var(--muted); border: 1px solid currentColor; border-radius: 50%;
+}
+.activity-icon svg { width: 11px; height: 11px; }
+.activity-detail { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); border-radius: 14px; }
+.activity-stack-body { border-color: var(--line); }
+
+/* Welcome state and composer keep their controls and behavior, gain glass depth. */
+.chat-stage.is-empty { background: transparent; }
+.welcome-glyph, .inspector-start-mark, .inspector-start-icon {
+  color: var(--accent); background: var(--accent-soft); border-color: var(--line); border-radius: 16px;
+}
+.welcome-state h2, .welcome-user-name, .welcome-question { color: var(--ink); }
+.welcome-state > p, .chat-stage.is-empty .welcome-state > p { color: var(--muted); }
+.suggestion-grid button, .inspector-start-card, .panel-card {
+  color: var(--ink-soft); background: var(--paper); border-color: var(--line); border-radius: 18px;
+  box-shadow: var(--glass-shadow); backdrop-filter: blur(var(--glass-blur));
+}
+.suggestion-grid button:hover, .inspector-start-card:hover { background: var(--paper-soft); border-color: var(--line-dark); }
+.suggestion-grid span, .inspector-start-copy small { color: var(--muted); }
+.composer-dock { background: linear-gradient(180deg, color-mix(in srgb, var(--canvas) 0%, transparent), var(--canvas) 32%); }
+.composer-card { width: min(100%, 900px); padding: 14px 18px 11px; background: var(--paper); border-color: var(--line-dark); border-radius: 30px; box-shadow: var(--glass-shadow); }
+.composer-card:focus-within { border-color: color-mix(in srgb, var(--accent) 62%, var(--line)); box-shadow: var(--glass-shadow); }
+.composer-card textarea { color: var(--ink); }
+.composer-card textarea::placeholder { color: var(--subtle); }
+.composer-footer { border-color: var(--line); }
+.composer-tool { color: var(--muted); border-radius: 999px; }
+.composer-tool:hover, .composer-tool.is-active { color: var(--ink); background: var(--paper-strong); }
+.send-button { color: #fff; background: var(--message-user); border-color: var(--message-user); border-radius: 50%; }
+.send-button:hover:not(:disabled) { color: #fff; background: color-mix(in srgb, var(--message-user) 86%, var(--accent)); }
+
+/* Inspector, dialogs, controls, and plugin/file panels share the same surface system. */
+.inspector-tabs button { color: var(--muted); border-radius: 999px; }
+.inspector-tabs button.is-active, .inspector-tabs button[aria-selected="true"] { color: var(--ink); background: var(--accent-soft); }
+.inspector-start { background: transparent; }
+.inspector-start-head h2, .inspector-start-card, .inspector-start-copy b { color: var(--ink); }
+.inspector-start-card:hover { background: var(--paper-soft); border-color: var(--line-dark); }
+.modal-backdrop { background: rgba(15, 12, 26, .42); backdrop-filter: blur(9px); }
+.app-shell[data-theme="dark"] .modal-backdrop { background: rgba(8, 7, 18, .56); }
+.modal-panel { color: var(--ink); background: var(--paper); border-radius: 24px; }
+.question-card { color: var(--ink); background: var(--paper); border-radius: 24px; }
+.question-text, .question-option-copy b { color: var(--ink); }
+.question-option, .question-note input { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); border-radius: 16px; }
+.primary-button, .secondary-button, .choice-picker-trigger, .plugin-mcp-group, .plugin-runtime-logs,
+.remote-browser-connection, .remote-connection-form, .harness-connection-card {
+  color: var(--ink-soft); background: var(--paper); border-color: var(--line); border-radius: 14px;
+}
+.primary-button { color: #fff; background: var(--message-user); border-color: var(--message-user); }
+.secondary-button:hover, .choice-picker-trigger:hover, .remote-browser-connection:hover,
+.remote-browser-connection.is-selected { background: var(--paper-soft); border-color: var(--line-dark); }
+.toast { color: var(--ink); background: var(--paper); border-color: var(--line); border-radius: 18px; backdrop-filter: blur(var(--glass-blur)); }
+.toast > span { color: var(--ink); background: var(--accent-soft); }
+.app-shell[data-theme="dark"] .member-permission-badge,
+.app-shell[data-theme="dark"] .inspector-tab-badge,
+.app-shell[data-theme="dark"] .header-permission-badge { filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-main::before { animation: none; }
+}
