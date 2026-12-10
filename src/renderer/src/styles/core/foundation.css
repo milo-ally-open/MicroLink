@@ -1,0 +1,49 @@
+:root {
+  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: #181817;
+  background: #f7f7f5;
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --ease: cubic-bezier(.22,1,.36,1);
+  --ease-standard: cubic-bezier(.2,.8,.2,1);
+}
+
+@font-face {
+  font-family: "VibeStudio Seti File Icons";
+  src: url("../assets/file-icons/seti.woff") format("woff");
+  font-style: normal;
+  font-weight: normal;
+  font-display: block;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; overflow: hidden; }
+body { background: var(--canvas); }
+button, input, textarea { font: inherit; }
+button { color: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid #777; outline-offset: 2px; }
+::selection { color: #fff; background: #333; }
+
+.app-shell {
+  width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden;
+  --sidebar-width: 248px; --inspector-width: 286px;
+  display: grid; grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 6px var(--inspector-width);
+  background: var(--canvas); animation: app-enter .42s var(--ease) both;
+  transition: grid-template-columns .38s var(--ease), filter .26s var(--ease);
+}
+.app-shell.sidebar-open.inspector-open { grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 6px var(--inspector-width); }
+.app-shell.sidebar-open.inspector-closed { grid-template-columns: var(--sidebar-width) 6px minmax(360px, 1fr) 0 0; }
+.app-shell.sidebar-closed.inspector-open { grid-template-columns: 0 0 minmax(360px, 1fr) 6px var(--inspector-width); }
+.app-shell.sidebar-closed.inspector-closed { grid-template-columns: 0 0 minmax(360px, 1fr) 0 0; }
+/* Dragging a divider repaints on every frame; kill the layout animation (it
+   would make the panel chase the cursor) and stop text selection. */
+body.is-panel-resizing { cursor: col-resize; user-select: none; }
+body.is-panel-resizing .app-shell { transition: none; }
+.panel-resizer { position: relative; z-index: 4; min-width: 0; cursor: col-resize; touch-action: none; user-select: none; }
+.panel-resizer::after { position: absolute; inset: 0 auto 0 2px; width: 2px; background: transparent; content: ""; transition: background .15s ease; }
+.panel-resizer:hover::after, .panel-resizer:focus-visible::after, .panel-resizer:active::after { background: #9b9b95; }
+.panel-resizer:focus-visible { outline: none; }
+.panel-resizer.is-disabled { visibility: hidden; pointer-events: none; }
+.app-shell[data-theme="dark"] .modal-backdrop { background: #ffffff73; }

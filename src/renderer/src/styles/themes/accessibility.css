@@ -1,0 +1,6 @@
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell .sidebar, .app-shell .inspector-panel, .app-shell .top-bar, .app-shell .chat-header,
+  .app-shell .inspector-tabs, .app-shell .composer-card, .app-shell .modal-panel,
+  .app-shell .question-card, .app-shell .harness-usage-panel, .app-shell .slash-info-panel,
+  .app-shell .browser-toolbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}

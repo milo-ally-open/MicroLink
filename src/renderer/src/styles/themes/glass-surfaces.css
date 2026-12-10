@@ -1,0 +1,27 @@
+/* Fixed shell stays translucent while retaining the original resizers and grid. */
+.sidebar, .inspector-panel, .inspector-tabs, .top-bar, .chat-header,
+.composer-card, .inspector-start-card, .modal-panel, .question-card,
+.settings-dialog, .agent-instance-dialog, .workspace-dialog,
+.plugin-settings-row, .plugin-mcp-group, .plugin-runtime-logs,
+.workspace-todo-panel, .harness-connection-card, .remote-connection-form {
+  background-color: var(--paper);
+  border-color: var(--line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.sidebar { background: var(--paper); }
+.inspector-panel { background: var(--paper); }
+.inspector-tabs { background: var(--paper-soft); }
+.conversation-search, .workspace-group.is-active > .workspace-group-heading,
+.workspace-group-heading:hover, .conversation-row:hover,
+.conversation-row.is-active, .workspace-group .conversation-row.is-active,
+.icon-button:hover, .workspace-action:hover, .workspace-group-toggle:hover {
+  color: var(--ink); background: var(--paper-soft); border-color: var(--line);
+}
+.conversation-row, .workspace-group-title, .profile-row { color: var(--ink-soft); }
+.conversation-row.is-active { box-shadow: inset 0 0 0 1px var(--line); }
+.conversation-row:hover, .workspace-group-heading:hover { border-radius: 12px; }
+.workspace-group-inner { padding-left: 12px; }
+.workspace-group .conversation-row { min-height: 36px; border-radius: 11px; }
+.workspace-group .conversation-copy b { white-space: normal; overflow-wrap: anywhere; }

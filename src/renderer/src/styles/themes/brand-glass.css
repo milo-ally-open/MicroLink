@@ -1,0 +1,17 @@
+/* The Vibe Studio mark uses the same luminous glass tile in app and startup. */
+.brand-mark-glass {
+  position: relative; display: grid; place-items: center; flex: none; width: 35px; height: 35px;
+  overflow: hidden; border: 1px solid var(--line-dark); border-radius: 13px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--paper) 84%, white), var(--accent-soft));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.58), 0 5px 15px rgba(0,0,0,.12);
+  backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.brand-mark-image { width: 24px; height: 24px; object-fit: contain; filter: none; }
+.startup-logo-glass {
+  z-index: 2; display: grid; width: 64px; height: 64px; place-items: center; overflow: hidden;
+  border: 1px solid rgba(255,255,255,.28); border-radius: 22px;
+  background: linear-gradient(145deg, rgba(255,255,255,.2), rgba(30,30,30,.44));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 12px 36px rgba(0,0,0,.32);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+}
+.startup-logo-glass img { width: 42px; height: 42px; object-fit: contain; }

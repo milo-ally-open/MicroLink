@@ -1,0 +1,165 @@
+/* Approval inbox opened from the badge. */
+.permission-inbox { display: flex; flex-direction: column; width: min(100%, 560px); max-height: min(84vh, 720px); }
+.permission-inbox-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; padding: 4px 18px 18px; }
+.permission-inbox-item { display: flex; flex-direction: column; gap: 7px; padding: 12px; background: #fafaf8; border: 1px solid #e7e7e3; border-radius: 9px; }
+.permission-inbox-item > header { display: flex; align-items: center; gap: 7px; }
+.permission-inbox-item > header .permission-heading-icon { width: 24px; height: 24px; border-radius: 7px; }
+.permission-inbox-item > header small { margin-left: auto; color: #85857f; font-size: 8px; }
+.permission-inbox-item h3 { margin: 0; color: #20201f; font-size: 13px; font-weight: 600; line-height: 1.4; }
+.permission-inbox-item .permission-description { max-height: 96px; overflow: auto; }
+.permission-inbox-item .permission-actions { margin-top: 2px; }
+.permission-inbox-empty { margin: 0; padding: 20px; color: #8d8d87; text-align: center; font-size: 9px; }
+.permission-detail-toggle { margin: 2px 0 0; }
+.permission-detail-toggle summary { display: inline-flex; align-items: center; gap: 4px; color: #85857f; font-size: 8px; cursor: pointer; list-style: none; }
+.permission-detail-toggle summary::-webkit-details-marker { display: none; }
+.permission-detail-toggle[open] summary svg { transform: rotate(180deg); }
+.workspace-dialog { width: min(100%, 520px); }
+.workspace-dialog-body { padding: 17px 18px 10px; }
+.workspace-name-field { display: flex; flex-direction: column; gap: 7px; color: #767672; font-size: 9px; }
+.workspace-name-field input { height: 36px; padding: 0 10px; color: #2d2d2b; background: #fff; border: 1px solid #dfdfdb; border-radius: 6px; outline: 0; font-size: 10px; transition: border-color .22s var(--ease), box-shadow .22s var(--ease); }
+.workspace-name-field input:focus { border-color: #92928e; box-shadow: 0 0 0 3px #0000000b; }
+.workspace-description-field { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; color: #767672; font-size: 9px; }
+.workspace-description-field > span { display: flex; justify-content: space-between; }
+.workspace-description-field small { color: #a2a29e; font-size: 8px; }
+.workspace-description-field textarea { width: 100%; min-height: 55px; padding: 8px 10px; color: #2d2d2b; background: #fff; border: 1px solid #dfdfdb; border-radius: 6px; outline: 0; font: inherit; font-size: 9px; line-height: 1.5; resize: vertical; }
+.workspace-description-field textarea:focus { border-color: #92928e; box-shadow: 0 0 0 3px #0000000b; }
+.workspace-folders-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 19px 0 9px; }
+.workspace-folders-heading > div { display: flex; flex-direction: column; gap: 4px; }
+.workspace-folders-heading b { color: #444441; font-size: 9px; }
+.workspace-folders-heading small { color: #92928e; font-size: 8px; }
+.workspace-folder-picker-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; min-height: 72px; overflow-y: auto; padding: 8px; background: #f5f5f3; border: 1px solid #e7e7e3; border-radius: 7px; }
+/* Scope is declared per session, not granted per workspace folder. */
+.workspace-scope-hint { margin: 8px 0 0; padding: 8px 10px; background: #fafaf8; border: 1px solid #ecece8; border-radius: 6px; color: #85857f; font-size: 9px; line-height: 1.6; }
+.workspace-folder-chip { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 31px; padding: 0 6px 0 9px; color: #575753; background: #fff; border: 1px solid #e6e6e2; border-radius: 5px; font: 8px "Cascadia Mono", Consolas, monospace; }
+.workspace-folder-chip span { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-folder-chip button { display: grid; place-items: center; width: 22px; height: 22px; color: #8a8a86; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+.workspace-folder-chip button:hover { color: #222; background: #f0f0ee; }
+.workspace-folder-placeholder { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; color: #999995; font-size: 8px; }
+.workspace-dialog-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; color: #999995; background: #f5f5f3; border-top: 1px solid #e8e8e5; font-size: 8px; }
+.remote-browser-backdrop { position: fixed; z-index: 35; inset: 0; display: grid; place-items: center; padding: 24px; background: #10100f73; backdrop-filter: blur(5px); animation: backdrop-in .18s ease both; }
+.app-shell[data-theme="dark"] .remote-browser-backdrop { background: #ffffff73; }
+.remote-browser-dialog { display: flex; width: min(100%, 1060px); max-height: min(88vh, 850px); min-height: min(580px, 72vh); flex-direction: column; overflow: hidden; color: #242422; background: #fbfbfa; border: 1px solid #dcdcd8; border-radius: 12px; box-shadow: 0 22px 80px #00000035; animation: dialog-in .28s var(--ease) both; }
+.remote-browser-header { display: flex; align-items: center; gap: 12px; flex: none; padding: 15px 17px 13px; border-bottom: 1px solid #e9e9e6; }
+.remote-browser-title-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; color: #4b4b46; background: #f0f0ed; border: 1px solid #e3e3df; border-radius: 9px; }
+.remote-browser-header > div:nth-child(2) { min-width: 0; flex: 1; }
+.remote-browser-header h2 { margin: 3px 0 2px; color: #242422; font-size: 15px; font-weight: 600; }
+.remote-browser-header p { margin: 0; color: #888883; font-size: 9px; line-height: 1.45; }
+.remote-browser-header .icon-button { flex: none; }
+.remote-browser-layout { display: grid; min-height: 0; flex: 1; grid-template-columns: 250px minmax(0, 1fr); overflow: hidden; }
+.remote-browser-sidebar { display: flex; min-width: 0; min-height: 0; flex-direction: column; padding: 12px; background: #f4f4f1; border-right: 1px solid #e5e5e1; }
+.remote-browser-sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 0 9px; color: #5b5b56; font-size: 9px; }
+.remote-browser-sidebar-heading .secondary-button { min-height: 27px; padding: 0 7px; font-size: 8px; }
+.remote-browser-connections { display: flex; max-height: 36%; min-height: 40px; flex-direction: column; gap: 5px; overflow: auto; }
+.remote-browser-connection-item { display: flex; min-width: 0; align-items: stretch; gap: 3px; }
+.remote-browser-connection { display: flex; min-width: 0; min-height: 42px; flex: 1; align-items: center; gap: 8px; padding: 6px 8px; color: #676762; background: #fff; border: 1px solid #e5e5e1; border-radius: 6px; text-align: left; cursor: pointer; }
+.remote-browser-connection:hover, .remote-browser-connection.is-selected { color: #333330; background: #f9f9f7; border-color: #aaa9a3; }
+.remote-browser-connection > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.remote-browser-connection b { overflow: hidden; font-size: 9px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.remote-browser-connection small { overflow: hidden; color: #888883; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-browser-edit-connection, .remote-browser-delete-connection { display: grid; width: 30px; flex: none; place-items: center; background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.remote-browser-edit-connection { color: #72726d; }
+.remote-browser-edit-connection:hover:not(:disabled) { color: #252523; background: #ededeb; border-color: #deded9; }
+.remote-browser-edit-connection:disabled { opacity: .45; cursor: not-allowed; }
+.remote-browser-delete-connection { color: #8b625f; }
+.remote-browser-delete-connection:hover:not(:disabled) { color: #a93226; background: #f9eceb; border-color: #edcfcc; }
+.remote-browser-delete-connection:disabled { opacity: .45; cursor: not-allowed; }
+.remote-selection-panel { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 6px; overflow: auto; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e1e1dd; }
+.remote-selection-heading { display: flex; align-items: center; justify-content: space-between; color: #5b5b56; font-size: 9px; }
+.remote-selection-heading > span { display: grid; min-width: 18px; height: 18px; place-items: center; color: #777771; background: #e8e8e4; border-radius: 999px; font-size: 8px; }
+.remote-selection-panel > small { color: #999994; font-size: 8px; line-height: 1.5; }
+.remote-selected-folder { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 6px; background: #fff; border: 1px solid #e5e5e1; border-radius: 5px; }
+.remote-selected-folder > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.remote-selected-folder b, .remote-selected-folder small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-selected-folder b { color: #555550; font-size: 8px; }
+.remote-selected-folder small { color: #888883; font: 7px "Cascadia Mono", Consolas, monospace; }
+.remote-selected-folder button { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: #888883; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+.remote-selected-folder button:hover { color: #252523; background: #ededeb; }
+.remote-browser-main { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 8px; overflow: hidden; padding: 12px; }
+.remote-browser-toolbar { display: grid; flex: none; grid-template-columns: 30px 30px minmax(0, 1fr) 30px; align-items: end; gap: 6px; }
+.remote-browser-toolbar > .icon-button { width: 30px; height: 32px; align-self: end; }
+.remote-browser-path { display: flex; min-width: 0; flex-direction: column; gap: 4px; color: #74746f; font-size: 8px; }
+.remote-browser-path input { display: block; width: 100%; height: 32px; min-width: 0; margin: 0; padding: 0 9px; color: #2d2d2b; background: #fff; border: 1px solid #deded9; border-radius: 5px; outline: 0; font: 9px "Cascadia Mono", Consolas, monospace; }
+.remote-browser-path input:focus { border-color: #92928e; box-shadow: 0 0 0 2px #0000000b; }
+.remote-browser-location { display: flex; min-width: 0; align-items: center; gap: 6px; padding: 2px 2px 0; color: #7b7b76; font-size: 8px; }
+.remote-browser-location b { color: #555550; }
+.remote-browser-location code { min-width: 0; overflow: hidden; color: #777771; font: 8px "Cascadia Mono", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.remote-browser-filelist { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow: auto; background: #fff; border: 1px solid #e5e5e1; border-radius: 7px; }
+.remote-browser-columns, .remote-browser-entry { display: grid; grid-template-columns: 28px minmax(0, 1fr) 84px 148px; align-items: center; gap: 5px; }
+.remote-browser-columns { position: sticky; z-index: 1; top: 0; min-height: 30px; padding: 0 9px; color: #81817c; background: #f4f4f1; border-bottom: 1px solid #e5e5e1; font-size: 8px; }
+.remote-browser-entry { min-height: 31px; padding: 3px 9px; color: #555550; border-bottom: 1px solid #f0f0ed; }
+.remote-browser-entry:last-child { border-bottom: 0; }
+.remote-browser-entry:hover, .remote-browser-entry.is-active { background: #f4f4f1; }
+.remote-browser-entry > input[type="checkbox"] { justify-self: center; margin: 0; accent-color: #555550; }
+.remote-browser-entry > input[type="checkbox"]:disabled { visibility: hidden; }
+.remote-browser-entry-name { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 4px 0; overflow: hidden; color: inherit; background: transparent; border: 0; text-align: left; font-size: 9px; cursor: default; }
+.remote-browser-entry.is-directory .remote-browser-entry-name { cursor: pointer; }
+.remote-browser-entry.is-directory .remote-browser-entry-name > svg { color: #8b8062; }
+.remote-browser-entry-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-browser-entry > small { overflow: hidden; color: #888883; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-browser-entry > time { overflow: hidden; color: #898984; font-size: 7px; text-overflow: ellipsis; white-space: nowrap; }
+.remote-browser-empty { display: flex; min-height: 46px; align-items: center; justify-content: center; gap: 7px; color: #92928d; font-size: 9px; }
+.remote-browser-no-host { flex: 1; }
+.remote-connection-form { display: flex; flex-direction: column; gap: 10px; padding: 11px; background: #fff; border: 1px solid #e5e5e1; border-radius: 7px; }
+.remote-browser-host-form { flex: none; max-height: 100%; overflow: auto; }
+.remote-browser-form-heading { display: flex; min-height: 24px; align-items: center; justify-content: space-between; color: #41413d; font-size: 10px; }
+.remote-browser-form-heading .text-button { padding: 3px 6px; color: #777771; background: transparent; border: 0; cursor: pointer; }
+.remote-browser-form-heading .text-button:hover:not(:disabled) { color: #252523; text-decoration: underline; }
+.remote-connection-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.remote-connection-fields > label, .remote-connection-fields > .remote-auth-field { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: #6f6f6a; font-size: 9px; line-height: 1.35; }
+.remote-auth-field { position: relative; z-index: 2; }
+.remote-connection-fields > label.remote-connection-wide { grid-column: 1 / -1; }
+.remote-connection-fields input, .remote-connection-fields textarea { display: block; width: 100%; min-width: 0; margin: 0; padding: 7px 9px; color: #2d2d2b; background: #fff; border: 1px solid #deded9; border-radius: 5px; outline: 0; font: 10px/1.45 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+.remote-connection-fields input { height: 32px; }
+.remote-connection-fields textarea { min-height: 78px; resize: vertical; font-family: "Cascadia Mono", Consolas, monospace; }
+.remote-connection-fields input:focus, .remote-connection-fields textarea:focus { border-color: #92928e; box-shadow: 0 0 0 2px #0000000b; }
+.remote-auth-select { position: relative; min-width: 0; }
+.remote-auth-trigger { display: flex; width: 100%; height: 32px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 9px; color: #2d2d2b; background: #fff; border: 1px solid #deded9; border-radius: 5px; font: 10px/1.45 "Segoe UI", "Microsoft YaHei UI", sans-serif; text-align: left; cursor: pointer; }
+.remote-auth-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-auth-trigger:focus-visible { border-color: #92928e; outline: 2px solid #777; outline-offset: 1px; }
+.remote-auth-menu { position: absolute; z-index: 10; inset: calc(100% + 3px) 0 auto; display: flex; flex-direction: column; overflow: hidden; padding: 3px; background: #fff; border: 1px solid #deded9; border-radius: 6px; box-shadow: 0 8px 22px #00000024; }
+.remote-auth-option { display: flex; min-height: 30px; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; color: #41413d; background: transparent; border: 0; border-radius: 3px; font: 9px/1.4 "Segoe UI", "Microsoft YaHei UI", sans-serif; text-align: left; cursor: pointer; }
+.remote-auth-option:hover, .remote-auth-option:focus-visible { color: #20201e; background: #ededeb; outline: 0; }
+.remote-auth-option.is-selected { color: #242422; background: #f2f2ef; }
+.remote-auth-option.is-selected:hover, .remote-auth-option.is-selected:focus-visible { background: #e7e7e3; }
+.remote-security-note { color: #898984; font-size: 8px; line-height: 1.5; }
+.remote-connection-actions { display: flex; justify-content: flex-end; }
+.remote-fingerprint-check { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding-top: 9px; border-top: 1px solid #e9e9e5; }
+.remote-fingerprint-check > b { color: #426e50; font-size: 9px; }
+.remote-fingerprint-check code { max-width: 100%; overflow-wrap: anywhere; color: #585852; font: 8px/1.5 "Cascadia Mono", Consolas, monospace; }
+.remote-fingerprint-check > label { display: flex; align-items: flex-start; gap: 7px; color: #676762; font-size: 8px; line-height: 1.5; }
+.remote-fingerprint-check input[type="checkbox"] { flex: none; margin: 1px 0 0; }
+.remote-picker-error { margin: 0; }
+.remote-browser-footer { display: flex; min-height: 56px; align-items: center; justify-content: space-between; gap: 10px; flex: none; padding: 10px 14px; background: #f5f5f3; border-top: 1px solid #e8e8e5; }
+.remote-browser-footer > div { display: flex; flex: none; gap: 7px; }
+.remote-browser-footer .secondary-button, .remote-browser-footer .primary-button { min-height: 32px; }
+@media (max-width: 560px) {
+  .remote-browser-backdrop { padding: 8px; }
+  .remote-browser-dialog { max-height: 94vh; min-height: min(520px, 84vh); }
+  .remote-browser-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .remote-browser-sidebar { max-height: 150px; padding: 7px 9px; border-right: 0; border-bottom: 1px solid #e5e5e1; }
+  .remote-browser-connections { max-height: 55px; flex-direction: row; }
+  .remote-browser-connection-item { min-width: 210px; }
+  .remote-selection-panel { display: none; }
+  .remote-browser-main { padding: 8px; }
+  .remote-browser-columns, .remote-browser-entry { grid-template-columns: 24px minmax(0, 1fr) 56px 92px; }
+  .remote-browser-entry > time { font-size: 6px; }
+  .remote-connection-fields { grid-template-columns: minmax(0, 1fr); }
+  .remote-connection-fields > label.remote-connection-wide { grid-column: auto; }
+  .remote-browser-footer { align-items: stretch; flex-direction: column; }
+  .remote-browser-footer > div { justify-content: flex-end; }
+}
+.permission-dialog .modal-header { padding: 0 0 16px; border: 0; }
+.permission-heading-icon { display: grid; place-items: center; width: 34px; height: 34px; color: #252524; background: #e9e9e6; border: 1px solid #dededb; border-radius: 9px; }
+.permission-dialog h2 { margin: 6px 0 8px; color: #20201f; font-size: 17px; font-weight: 600; }
+.permission-description { overflow-wrap: anywhere; margin: 0; padding: 10px 11px; color: #454542; background: #f1f1ef; border: 1px solid #e6e6e2; border-radius: 6px; font: 9px/1.65 "Cascadia Mono", Consolas, monospace; }
+.permission-agent { margin: 10px 0 0; color: #898985; font-size: 8px; }
+.permission-agent b { color: #50504d; font-weight: 600; }
+.permission-source { display: inline-block; margin: 0 0 0 6px; padding: 2px 7px; border-radius: 999px; font-size: 8px; line-height: 1.5; }
+.permission-source.is-client { color: #2f5d46; background: #e6f1ea; border: 1px solid #cfe3d7; }
+.permission-source.is-remote { color: #345a78; background: #e8f0f6; border: 1px solid #d0e0ec; }
+.permission-source.is-harness { color: #5a4a22; background: #f5efe0; border: 1px solid #e8dcc2; }
+.permission-detail { max-height: 150px; overflow: auto; margin: 10px 0 0; padding: 9px; color: #555551; background: #fff; border: 1px solid #e7e7e4; border-radius: 6px; font: 8px/1.5 "Cascadia Mono", Consolas, monospace; }
+.permission-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 18px; }
+.button-spinner { width: 12px; height: 12px; border: 1px solid #fff8; border-top-color: #fff; border-radius: 50%; animation: spin .8s linear infinite; }
+.toast { position: fixed; z-index: 40; right: 24px; bottom: 22px; display: flex; align-items: center; gap: 8px; max-width: min(460px, calc(100vw - 48px)); padding: 10px 13px; color: #f5f5f2; background: #252524; border: 1px solid #454542; border-radius: 7px; box-shadow: 0 10px 30px #00000024; font-size: 9px; line-height: 1.45; animation: toast-in .22s var(--ease) both; }
+.toast > span { display: grid; place-items: center; width: 17px; height: 17px; color: #252524; background: #dfdfdc; border-radius: 50%; }

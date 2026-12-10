@@ -1,0 +1,218 @@
+/* Shared themed surfaces, controls and contrast rules. Keep per-feature files
+   focused on layout and behavior; color changes belong here and in tokens.css. */
+:root:has(.app-shell) .app-shell {
+  color: var(--ink);
+  background: var(--ambient-background);
+}
+
+.app-shell .conversation-main {
+  color: var(--ink);
+  background: var(--ambient-background);
+}
+
+.app-shell .sidebar,
+.app-shell .inspector-panel,
+.app-shell .top-bar,
+.app-shell .chat-header,
+.app-shell .inspector-tabs,
+.app-shell .composer-card,
+.app-shell .modal-panel,
+.app-shell .question-card,
+.app-shell .settings-dialog,
+.app-shell .agent-instance-dialog,
+.app-shell .workspace-dialog,
+.app-shell .workspace-todo-panel,
+.app-shell .plugin-settings-row,
+.app-shell .plugin-mcp-group,
+.app-shell .plugin-runtime-logs {
+  color: var(--ink);
+  border-color: var(--line);
+  background-color: var(--paper);
+}
+
+.app-shell :is(.conversation-main, .chat-stage, .messages-region, .messages-viewport, .inspector-panel-body) {
+  color: var(--ink);
+}
+
+.app-shell :is(.modal-panel, .settings-workbench, .settings-dialog, .agent-instance-dialog,
+  .workspace-dialog, .recruit-dialog, .remote-browser-dialog, .permission-inbox) {
+  color: var(--ink);
+  background: var(--dialog-surface);
+  border-color: var(--line-dark);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(var(--glass-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(115%);
+}
+
+.app-shell :is(.modal-panel, .settings-workbench, .settings-dialog, .agent-instance-dialog,
+  .workspace-dialog, .recruit-dialog, .remote-browser-dialog, .permission-inbox) > :is(header, footer),
+.app-shell :is(.modal-footer, .workspace-dialog-footer, .settings-workbench-footer,
+  .settings-content-footer, .remote-browser-footer) {
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--dialog-surface) 96%, var(--paper-soft));
+  border-color: var(--line);
+}
+
+.app-shell :is(.settings-dialog, .settings-workbench, .agent-instance-dialog,
+  .workspace-dialog, .profile-dialog, .conversation-rename-dialog, .recruit-dialog,
+  .remote-browser-dialog, .permission-inbox) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  color: var(--ink);
+  color-scheme: inherit;
+  background: var(--control-surface);
+  border-color: var(--line-dark);
+  box-shadow: none;
+}
+
+.app-shell :is(.settings-dialog, .settings-workbench, .agent-instance-dialog,
+  .workspace-dialog, .profile-dialog, .conversation-rename-dialog, .recruit-dialog,
+  .remote-browser-dialog, .permission-inbox) :is(input, textarea)::placeholder {
+  color: var(--subtle);
+  opacity: 1;
+}
+
+.app-shell :is(.settings-workbench-header, .modal-header, .settings-dialog-header,
+  .agent-settings-heading, .agent-settings-summary, .settings-harness-heading,
+  .harness-connection-summary, .profile-dialog-body, .workspace-dialog-body) {
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.app-shell :is(.settings-workbench, .settings-dialog, .agent-instance-dialog,
+  .workspace-dialog, .profile-dialog, .conversation-rename-dialog, .recruit-dialog,
+  .permission-inbox) :is(h1, h2, h3, h4, b, strong, legend) {
+  color: var(--ink);
+}
+
+.app-shell :is(.settings-workbench, .settings-dialog, .agent-instance-dialog,
+  .workspace-dialog, .profile-dialog, .conversation-rename-dialog, .recruit-dialog,
+  .permission-inbox) :is(p, small, label, .eyebrow, .field-hint, .dialog-description) {
+  color: var(--muted);
+}
+
+.app-shell :is(.settings-harness-group, .settings-harness-card, .agent-settings-card,
+  .agent-settings-section, .agent-instance-card, .harness-instance-card, .harness-connection-card,
+  .harness-installation-card, .harness-login-panel, .harness-login-code, .harness-test-pending,
+  .harness-test-report, .harness-usage-panel, .harness-usage-window, .harness-usage-state,
+  .harness-usage-balance, .model-list-status, .profile-avatar-editor, .question-option,
+  .recruit-harness-option, .recruit-member, .recruit-empty, .trace-harness, .trace-agent,
+  .remote-browser-connection, .remote-connection-form, .remote-selected-folder,
+  .workspace-folder-picker-list, .workspace-folder-placeholder, .workspace-scope-hint,
+  .workspace-member-group, .workspace-member-option, .remote-browser-empty,
+  .remote-browser-sidebar, .remote-browser-main, .remote-browser-filelist,
+  .remote-browser-columns, .remote-browser-location, .remote-selection-panel,
+  .remote-auth-menu, .remote-auth-trigger, .settings-card-list, .settings-option-row,
+  .settings-empty-state, .settings-field, .settings-picker, .settings-section-heading) {
+  color: var(--ink-soft);
+  background-color: color-mix(in srgb, var(--paper) 86%, var(--canvas));
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.app-shell :is(.settings-harness-group, .settings-harness-card, .agent-settings-card,
+  .agent-settings-section, .agent-instance-card, .harness-instance-card, .harness-connection-card,
+  .harness-installation-card, .harness-login-panel, .harness-login-code, .harness-test-pending,
+  .harness-test-report, .harness-usage-panel, .harness-usage-window, .harness-usage-state,
+  .harness-usage-balance, .model-list-status, .profile-avatar-editor, .question-option,
+  .recruit-harness-option, .recruit-member, .recruit-empty, .trace-harness, .trace-agent,
+  .remote-browser-connection, .remote-connection-form, .remote-selected-folder,
+  .workspace-folder-picker-list, .workspace-folder-placeholder, .workspace-scope-hint,
+  .workspace-member-group, .workspace-member-option, .remote-browser-empty,
+  .remote-browser-sidebar, .remote-browser-main, .remote-browser-filelist,
+  .remote-browser-columns, .remote-browser-location, .remote-selection-panel,
+  .remote-auth-menu, .remote-auth-trigger, .settings-card-list, .settings-option-row,
+  .settings-empty-state, .settings-field, .settings-picker, .settings-section-heading) :is(h1, h2, h3, h4, b, strong) {
+  color: var(--ink);
+}
+
+.app-shell :is(.agent-settings-summary-copy small, .settings-harness-heading small,
+  .harness-usage-panel p, .harness-usage-footer, .harness-usage-window-label span,
+  .harness-usage-window small, .harness-usage-currency, .harness-usage-key > p,
+  .harness-usage-heading p, .harness-connection-summary-copy small, .harness-connection-help,
+  .harness-installation-row > span, .harness-installation-row > small, .harness-installation-detail,
+  .harness-connection-fields label, .harness-connection-note, .harness-test-next,
+  .profile-avatar-editor small, .question-desc, .question-pending, .recruit-member small) {
+  color: var(--muted);
+}
+
+.app-shell :is(.conversation-row, .workspace-group-heading, .inspector-tab,
+  .settings-workbench-nav button, .composer-tool, .icon-button, .workspace-action) {
+  color: var(--ink-soft);
+}
+
+.app-shell :is(.conversation-row:hover, .conversation-row.is-active,
+  .workspace-group-heading:hover, .workspace-group.is-active > .workspace-group-heading,
+  .inspector-tab:hover, .settings-workbench-nav button:hover, .settings-workbench-nav button.active,
+  .composer-tool:hover, .composer-tool.is-active, .icon-button:hover, .workspace-action:hover) {
+  color: var(--ink);
+  background: var(--paper-strong);
+  border-color: transparent;
+}
+
+.app-shell :is(.agent-bubble, .workspace-mcp-chat-bubble, .workspace-mcp-chat-pending) {
+  color: var(--ink-soft);
+  background: var(--message-agent);
+  border-color: var(--line);
+}
+
+.app-shell .user-bubble {
+  color: var(--message-user-text);
+  background: var(--message-user);
+  border-color: transparent;
+}
+
+.app-shell :is(.primary-button, .send-button:not(.stop-button)) {
+  color: var(--message-user-text);
+  background: var(--message-user);
+  border-color: var(--message-user);
+}
+
+.app-shell :is(.primary-button, .send-button:not(.stop-button)):hover:not(:disabled) {
+  color: var(--message-user-text);
+  background: color-mix(in srgb, var(--message-user) 88%, var(--muted));
+}
+
+.app-shell .modal-backdrop {
+  background: rgba(0, 0, 0, .46);
+  backdrop-filter: blur(10px);
+}
+
+.app-shell[data-theme="dark"] .modal-backdrop {
+  background: rgba(0, 0, 0, .72);
+}
+
+.app-shell .remote-browser-backdrop {
+  background: rgba(0, 0, 0, .46);
+  backdrop-filter: blur(10px);
+}
+
+.app-shell[data-theme="dark"] .remote-browser-backdrop {
+  background: rgba(0, 0, 0, .72);
+}
+
+.app-shell .conversation-main::before {
+  background: var(--ambient-field);
+}
+
+.app-shell .brand-mark-glass,
+.app-shell .startup-logo-glass {
+  border: 0;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--paper-strong) 70%, transparent), color-mix(in srgb, var(--paper-soft) 30%, transparent));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 5px 18px rgba(0,0,0,.14);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+
+.app-shell .brand-mark-image,
+.app-shell[data-theme="dark"] .brand-mark-image { filter: none; }
+
+.app-shell :is(input, textarea, select, button):focus-visible {
+  outline-color: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell :is(.sidebar, .inspector-panel, .top-bar, .chat-header, .inspector-tabs,
+    .composer-card, .modal-panel, .question-card, .settings-workbench, .remote-browser-dialog) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

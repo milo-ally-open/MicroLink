@@ -1,0 +1,34 @@
+/* Shared base paint for the original Vibe Studio shell. */
+:root {
+  color: var(--ink);
+  background: var(--canvas);
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+  filter: none;
+}
+
+.app-shell, .sidebar, .inspector-panel, .conversation-main, .messages-region,
+.chat-stage, .messages-viewport, .composer-dock, .inspector-start,
+.inspector-tabs, .composer-card, .modal-panel, .question-card {
+  color: var(--ink);
+}
+.app-shell { background: var(--canvas); }
+.app-shell[data-theme="dark"] .browser-page,
+.app-shell[data-theme="dark"] .message-image,
+.app-shell[data-theme="dark"] .message-image-copy,
+.app-shell[data-theme="dark"] .image-attachment img,
+.app-shell[data-theme="dark"] .agent-custom-avatar,
+.app-shell[data-theme="dark"] .profile-avatar img,
+.app-shell[data-theme="dark"] .user-avatar img,
+.app-shell[data-theme="dark"] .profile-avatar-editor > img,
+.app-shell[data-theme="dark"] .workspace-media-preview,
+.app-shell[data-theme="dark"] .file-type-icon,
+.app-shell[data-theme="dark"] .markdown-body img,
+.app-shell[data-theme="dark"] .workspace-markdown-editor .milkdown img,
+.app-shell[data-theme="dark"] .terminal-xterm-container,
+.app-shell[data-theme="dark"] .member-runtime-indicator,
+.app-shell[data-theme="dark"] .member-permission-badge,
+.app-shell[data-theme="dark"] .inspector-tab-badge,
+.app-shell[data-theme="dark"] .header-permission-badge { filter: none; }

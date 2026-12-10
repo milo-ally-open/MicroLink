@@ -1,0 +1,28 @@
+/* Inspector, dialogs, controls, and plugin/file panels share the same surface system. */
+.inspector-tabs button { color: var(--muted); border-radius: 999px; }
+.inspector-tabs button.is-active, .inspector-tabs button[aria-selected="true"] { color: var(--ink); background: var(--accent-soft); }
+.inspector-start { background: transparent; }
+.inspector-start-head h2, .inspector-start-card, .inspector-start-copy b { color: var(--ink); }
+.inspector-start-card:hover { background: var(--paper-soft); border-color: var(--line-dark); }
+.modal-backdrop { background: rgba(15, 12, 26, .42); backdrop-filter: blur(9px); }
+.app-shell[data-theme="dark"] .modal-backdrop { background: rgba(8, 7, 18, .56); }
+.modal-panel { color: var(--ink); background: var(--paper); border-radius: 24px; }
+.question-card { color: var(--ink); background: var(--paper); border-radius: 24px; }
+.question-text, .question-option-copy b { color: var(--ink); }
+.question-option, .question-note input { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); border-radius: 16px; }
+.primary-button, .secondary-button, .choice-picker-trigger, .plugin-mcp-group, .plugin-runtime-logs,
+.remote-browser-connection, .remote-connection-form, .harness-connection-card {
+  color: var(--ink-soft); background: var(--paper); border-color: var(--line); border-radius: 14px;
+}
+.primary-button { color: #fff; background: var(--message-user); border-color: var(--message-user); }
+.secondary-button:hover, .choice-picker-trigger:hover, .remote-browser-connection:hover,
+.remote-browser-connection.is-selected { background: var(--paper-soft); border-color: var(--line-dark); }
+.toast { color: var(--ink); background: var(--paper); border-color: var(--line); border-radius: 18px; backdrop-filter: blur(var(--glass-blur)); }
+.toast > span { color: var(--ink); background: var(--accent-soft); }
+.app-shell[data-theme="dark"] .member-permission-badge,
+.app-shell[data-theme="dark"] .inspector-tab-badge,
+.app-shell[data-theme="dark"] .header-permission-badge { filter: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .conversation-main::before { animation: none; }
+}

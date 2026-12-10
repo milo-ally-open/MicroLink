@@ -1,0 +1,23 @@
+/* Welcome state and composer keep their controls and behavior, gain glass depth. */
+.chat-stage.is-empty { background: transparent; }
+.welcome-glyph, .inspector-start-mark, .inspector-start-icon {
+  color: var(--accent); background: var(--accent-soft); border-color: var(--line); border-radius: 16px;
+}
+.welcome-state h2, .welcome-user-name, .welcome-question { color: var(--ink); }
+.welcome-state > p, .chat-stage.is-empty .welcome-state > p { color: var(--muted); }
+.suggestion-grid button, .inspector-start-card, .panel-card {
+  color: var(--ink-soft); background: var(--paper); border-color: var(--line); border-radius: 18px;
+  box-shadow: var(--glass-shadow); backdrop-filter: blur(var(--glass-blur));
+}
+.suggestion-grid button:hover, .inspector-start-card:hover { background: var(--paper-soft); border-color: var(--line-dark); }
+.suggestion-grid span, .inspector-start-copy small { color: var(--muted); }
+.composer-dock { background: linear-gradient(180deg, color-mix(in srgb, var(--canvas) 0%, transparent), var(--canvas) 32%); }
+.composer-card { width: min(100%, 900px); padding: 14px 18px 11px; background: var(--paper); border-color: var(--line-dark); border-radius: 30px; box-shadow: var(--glass-shadow); }
+.composer-card:focus-within { border-color: color-mix(in srgb, var(--accent) 62%, var(--line)); box-shadow: var(--glass-shadow); }
+.composer-card textarea { color: var(--ink); }
+.composer-card textarea::placeholder { color: var(--subtle); }
+.composer-footer { border-color: var(--line); }
+.composer-tool { color: var(--muted); border-radius: 999px; }
+.composer-tool:hover, .composer-tool.is-active { color: var(--ink); background: var(--paper-strong); }
+.send-button { color: #fff; background: var(--message-user); border-color: var(--message-user); border-radius: 50%; }
+.send-button:hover:not(:disabled) { color: #fff; background: color-mix(in srgb, var(--message-user) 86%, var(--accent)); }

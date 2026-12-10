@@ -1,0 +1,14 @@
+/* Connection state is a divider in the conversation timeline, never a card. */
+.app-shell .connection-check {
+  display: flex; min-height: 38px; align-items: center; gap: 12px; padding: 3px 0;
+  color: var(--muted); background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.app-shell .connection-check::before, .app-shell .connection-check::after {
+  height: 1px; flex: 1; background: var(--line); content: "";
+}
+.app-shell .connection-check-copy { flex: 0 1 auto; align-items: center; gap: 4px; text-align: center; }
+.app-shell .connection-check-copy b { color: var(--muted); font-size: 10px; font-weight: 500; }
+.app-shell .connection-check-copy span { max-width: min(42vw, 520px); color: var(--subtle); }
+.app-shell .connection-check.is-succeeded, .app-shell .connection-check.is-failed { color: var(--muted); }
+.app-shell .connection-check-icon { color: var(--muted); }

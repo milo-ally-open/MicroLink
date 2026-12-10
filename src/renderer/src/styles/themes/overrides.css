@@ -1,0 +1,14 @@
+/* Final theme audit: legacy component colours must follow the active palette. */
+.app-shell .conversation-row.is-active,
+.app-shell .workspace-group .conversation-row.is-active {
+  color: var(--ink); background: var(--paper-strong); border-color: transparent; box-shadow: none;
+}
+.app-shell .conversation-row:hover, .app-shell .workspace-group-heading:hover,
+.app-shell .workspace-group.is-active > .workspace-group-heading {
+  color: var(--ink); background: var(--paper-soft); border-color: transparent; box-shadow: none;
+}
+.app-shell .settings-workbench-nav button.active,
+.app-shell .inspector-tab.is-active {
+  color: var(--ink); background: var(--paper-strong); border-color: transparent; box-shadow: none;
+}
+.app-shell .settings-workbench-nav button.active::before { display: none; }

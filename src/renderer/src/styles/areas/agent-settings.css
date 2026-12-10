@@ -1,0 +1,161 @@
+/* Agent settings: vertical service cards, provider marks and a themed model list. */
+.mini-agent-avatar { overflow: hidden; background: #f0f0ee; }
+.mini-agent-avatar.agent-codex, .agent-avatar.agent-codex, .message-avatar.agent-codex, .tiny-avatar.agent-codex,
+.mini-agent-avatar.agent-deepseek, .agent-avatar.agent-deepseek, .message-avatar.agent-deepseek, .tiny-avatar.agent-deepseek { color: inherit; background: #f0f0ee; }
+.agent-brand-mark { display: block; width: 100%; height: 100%; flex: none; object-fit: contain; }
+/* Harnesses without bundled artwork fall back to a neutral initial badge. */
+.agent-brand-initial { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; background: #e6e6e2; color: #55554f; font: 600 11px/1 "Cascadia Mono", Consolas, monospace; text-transform: uppercase; }
+.message-avatar:not(.user-avatar), .tiny-avatar, .agent-avatar { overflow: hidden; }
+.message-avatar:not(.user-avatar), .tiny-avatar, .agent-avatar { background: #f0f0ee; }
+.agent-avatar { border: 1px solid #e3e3df; }
+.settings-dialog.modal-panel { width: min(100%, 820px); max-height: min(92vh, 940px); }
+.settings-dialog .modal-header { padding: 20px 24px 17px; }
+.settings-dialog .modal-header h2 { font-size: 20px; }
+.settings-dialog .modal-header p { margin: 5px 0 0; color: #858581; font-size: 11px; }
+.settings-dialog .runtime-facts { margin: 12px 24px 4px; font-size: 9px; }
+.settings-dialog form { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.settings-agent-list { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 15px; overflow: auto; padding: 16px 22px 20px; scrollbar-width: thin; scrollbar-color: #c9c9c5 transparent; }
+.harness-usage-panel { display: flex; min-width: 0; flex-direction: column; gap: 10px; padding: 12px; background: #fafaf8; border: 1px solid #e7e7e3; border-radius: 9px; }
+.harness-usage-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.harness-usage-heading > div { min-width: 0; }
+.harness-usage-heading h3 { margin: 0; color: #343432; font-size: 12px; font-weight: 650; }
+.harness-usage-heading p { margin: 4px 0 0; color: #888884; font-size: 10px; line-height: 1.45; }
+.harness-usage-refresh { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px; min-height: 29px; padding: 0 9px; font-size: 10px; }
+.harness-usage-windows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.harness-usage-window { display: flex; min-width: 0; flex-direction: column; gap: 6px; padding: 9px 10px; background: #fff; border: 1px solid #ebebe7; border-radius: 7px; }
+.harness-usage-window-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #4a4a46; font-size: 10px; }
+.harness-usage-window-label span, .harness-usage-window small { color: #8c8c87; font-size: 9px; }
+.harness-usage-meter { height: 5px; overflow: hidden; background: #e9e9e6; border-radius: 99px; }
+.harness-usage-meter i { display: block; height: 100%; background: #5c7967; border-radius: inherit; transition: width .25s ease; }
+.harness-usage-state { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 34px; padding: 8px 10px; color: #6c6c67; background: #fff; border: 1px solid #ebebe7; border-radius: 7px; font-size: 10px; line-height: 1.45; }
+.harness-usage-state.is-invalidApiKey { color: #9b4b42; }
+.harness-usage-balance { display: flex; flex-direction: column; gap: 8px; padding: 9px 10px; background: #fff; border: 1px solid #ebebe7; border-radius: 7px; }
+.harness-usage-balance > b { color: #656560; font-size: 10px; font-weight: 550; }
+.harness-usage-balance > b.is-available { color: #4d7259; }
+.harness-usage-balance > b.is-unavailable { color: #9b4b42; }
+.harness-usage-currency { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; color: #8a8a85; font-size: 9px; }
+.harness-usage-currency strong { color: #3f3f3c; font: 600 12px "Cascadia Mono", Consolas, monospace; }
+.harness-usage-balance > small { color: #8a8a85; font-size: 9px; }
+.harness-usage-key { display: flex; flex-direction: column; gap: 6px; }
+.harness-usage-key > label { color: #696965; font-size: 10px; }
+.harness-usage-key-controls { display: flex; align-items: center; gap: 7px; }
+.harness-usage-key-controls input { width: 100%; min-width: 0; height: 34px; padding: 0 10px; color: #333330; background: #fff; border: 1px solid #dfdfdb; border-radius: 7px; outline: 0; font: 11px "Cascadia Mono", Consolas, monospace; }
+.harness-usage-key-controls input:focus { border-color: #999995; box-shadow: 0 0 0 3px #1111110c; }
+.harness-usage-key-controls .secondary-button { display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px; min-height: 34px; padding: 0 9px; font-size: 10px; }
+.harness-usage-remove-key { flex: none; color: #8b6058; }
+.harness-usage-key > p { margin: 0; color: #888884; font-size: 9px; line-height: 1.45; }
+.harness-usage-notice { color: #68766d; font-size: 9px; }
+.harness-usage-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #999994; }
+.harness-usage-footer small { font-size: 8px; }
+.harness-usage-panel.is-summary { gap: 7px; margin: 5px 0 0 36px; padding: 8px; background: #fafaf9; border-radius: 7px; }
+.harness-usage-panel.is-summary .harness-usage-heading { align-items: center; }
+.harness-usage-panel.is-summary .harness-usage-heading h3 { font-size: 10px; }
+.harness-usage-panel.is-summary .harness-usage-windows { grid-template-columns: 1fr; gap: 5px; }
+.harness-usage-panel.is-summary .harness-usage-window { gap: 4px; padding: 6px 7px; }
+.harness-usage-panel.is-summary .harness-usage-state { min-height: 28px; padding: 6px 7px; }
+.harness-usage-panel.is-summary .harness-usage-currency { font-size: 8px; }
+.harness-usage-panel.is-summary .harness-usage-currency strong { font-size: 10px; }
+.harness-usage-panel.is-summary .harness-usage-footer { justify-content: flex-start; }
+.harness-usage-panel.is-summary .harness-usage-footer small { font-size: 8px; }
+.agent-settings-card { display: block; min-width: 0; flex: none; padding: 0; background: #fff; border: 1px solid #e4e4e0; border-radius: 11px; box-shadow: 0 2px 9px #00000004; }
+.agent-settings-summary { display: flex; align-items: center; gap: 11px; min-height: 64px; padding: 11px 15px; cursor: pointer; list-style: none; }
+.agent-settings-summary::-webkit-details-marker, .recruit-member > summary::-webkit-details-marker, .recruit-prompt-preview > summary::-webkit-details-marker { display: none; }
+.agent-settings-summary::marker, .recruit-member > summary::marker, .recruit-prompt-preview > summary::marker { content: ""; }
+.agent-settings-summary-avatar { width: 37px; height: 37px; border-radius: 10px; }
+.agent-settings-summary-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.agent-settings-summary-copy b { overflow: hidden; color: #282826; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-settings-summary-copy small { overflow: hidden; color: #858581; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.agent-settings-summary-chevron { flex: none; color: #8c8c87; transition: transform .2s ease; }
+.agent-settings-card[open] > .agent-settings-summary { border-bottom: 1px solid #ecece9; }
+.agent-settings-card[open] > .agent-settings-summary .agent-settings-summary-chevron { transform: rotate(180deg); }
+.agent-settings-content { display: flex; min-width: 0; flex-direction: column; gap: 18px; padding: 16px; }
+.agent-settings-heading { display: flex; align-items: center; gap: 12px; margin: 0; }
+.agent-settings-heading .agent-avatar { width: 38px; height: 38px; border-radius: 10px; }
+.agent-settings-heading > div { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; }
+.agent-settings-heading b { color: #282826; font-size: 14px; font-weight: 650; }
+.agent-settings-heading small { color: #858581; font-size: 11px; }
+.config-state { display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px; color: #747470; background: #f4f4f2; border: 1px solid #e9e9e6; border-radius: 99px; font-size: 10px; }
+.config-state .status-led { width: 6px; height: 6px; }
+.config-state.ready .status-led { background: #4d4d4a; }
+.config-state.not-ready .status-led { background: #b8b8b4; }
+.setup-hint { margin: -6px 0 0; padding: 10px 12px; color: #6a6a66; background: #f5f5f3; border: 1px solid #e8e8e4; border-radius: 7px; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.agent-settings-section { display: flex; min-width: 0; flex-direction: column; gap: 11px; padding: 15px; background: #fafaf9; border: 1px solid #ecece9; border-radius: 9px; }
+.agent-settings-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.agent-settings-section-heading > div:first-child { min-width: 0; }
+.section-eyebrow { display: block; margin-bottom: 4px; color: #a0a09b; font: 9px "Cascadia Mono", Consolas, monospace; letter-spacing: .08em; }
+.agent-settings-section-heading h3 { margin: 0; color: #343432; font-size: 13px; font-weight: 650; }
+.agent-settings-section-heading p { margin: 4px 0 0; color: #888884; font-size: 10px; line-height: 1.45; }
+.model-list-actions { display: flex; align-items: center; justify-content: flex-end; flex: none; gap: 7px; }
+.model-list-actions .secondary-button { min-height: 34px; padding: 0 11px; font-size: 10px; white-space: nowrap; }
+.agent-settings-card label { display: flex; min-width: 0; flex-direction: column; gap: 7px; margin: 0; color: #696965; font-size: 11px; }
+.agent-settings-card label > span { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.agent-settings-card label small { color: #969692; font-size: 10px; line-height: 1.4; text-align: right; }
+.agent-settings-card input, .agent-settings-card textarea, .agent-settings-card select { width: 100%; min-width: 0; padding: 10px 11px; color: #333330; background: #fff; border: 1px solid #dfdfdb; border-radius: 7px; outline: 0; font: 12px/1.55 "Segoe UI", "Microsoft YaHei UI", sans-serif; transition: border-color .15s ease, box-shadow .15s ease; }
+.agent-settings-card input:focus, .agent-settings-card textarea:focus { border-color: #999995; box-shadow: 0 0 0 3px #1111110c; }
+.agent-settings-card textarea { min-height: 86px; resize: vertical; }
+.agent-settings-card .agent-model-id-field { margin-top: 1px; }
+.agent-settings-card .agent-model-id-field input { font-family: "Cascadia Mono", Consolas, monospace; font-size: 11px; }
+.model-picker { position: relative; width: 100%; }
+.model-picker-trigger { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 53px; padding: 9px 12px; color: #373734; background: #fff; border: 1px solid #deded9; border-radius: 8px; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+.choice-picker { position: relative; width: 100%; }
+.choice-picker-trigger { min-height: 39px; padding: 8px 10px; border-radius: 7px; }
+.choice-picker-trigger .model-picker-trigger-copy b { font-size: 11px; font-weight: 500; }
+.choice-picker-trigger:disabled { opacity: .6; cursor: wait; }
+.choice-picker-menu { padding: 5px; }
+.choice-picker-menu .model-picker-option { min-height: 35px; padding: 8px 9px; }
+.choice-picker-menu .model-picker-option-copy b { font-size: 11px; font-weight: 500; }
+.reasoning-effort-field { margin-top: 1px; }
+.reasoning-effort-help { margin-top: -2px; color: #888884; font-size: 10px; line-height: 1.45; }
+.model-picker-trigger:hover, .model-picker-trigger.is-open { border-color: #a8a8a3; box-shadow: 0 0 0 3px #11111108; }
+.model-picker-trigger-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.model-picker-trigger-copy b { overflow: hidden; color: #30302e; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-trigger-copy small { overflow: hidden; color: #92928d; font: 10px "Cascadia Mono", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-chevron { flex: none; color: #777773; transition: transform .16s ease; }
+.model-picker-trigger.is-open .model-picker-chevron { transform: rotate(180deg); }
+.model-picker-menu { z-index: 50; overflow: auto; padding: 6px; color: #333330; background: #fff; border: 1px solid #dcdcd8; border-radius: 10px; box-shadow: 0 16px 44px #00000020; scrollbar-width: thin; scrollbar-color: #c9c9c5 transparent; }
+.model-picker-option { display: flex; align-items: center; gap: 14px; width: 100%; min-width: 0; padding: 10px 11px; color: #3b3b38; background: transparent; border: 0; border-radius: 7px; text-align: left; cursor: pointer; transition: background .12s ease; }
+.model-picker-option:hover, .model-picker-option.is-active { background: #f1f1ef; }
+.model-picker-option.is-selected { color: #242422; }
+.model-picker-option-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
+.model-picker-option-copy b { overflow: hidden; color: #323230; font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.model-picker-option-copy small { display: -webkit-box; overflow: hidden; color: #878782; font-size: 10px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.model-picker-check { flex: none; color: #333330; }
+.model-list-status { padding: 11px 12px; background: #fff; border: 1px dashed #d9d9d4; border-radius: 7px; }
+.model-list-note { margin: 0; color: #858580; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.model-list-note.has-error { color: #9d4a42; }
+.model-list-error { color: #777773; font-size: 10px; }
+.model-list-error summary { cursor: pointer; }
+.model-list-error pre { max-height: 140px; overflow: auto; margin: 7px 0 0; padding: 9px; color: #7d3b34; background: #f7efee; border-radius: 6px; font: 10px/1.5 "Cascadia Mono", Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.auth-url-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 0; padding: 12px 13px; color: #494945; background: #f5f5f2; border: 1px solid #dfdfda; border-radius: 8px; font-size: 11px; }
+.auth-url-card > div { display: grid; min-width: 0; gap: 6px; }
+.auth-url-card p { margin: 0; line-height: 1.45; }
+.auth-url-card code { overflow-wrap: anywhere; color: #5c5c58; font: 10px/1.45 "Cascadia Mono", Consolas, monospace; }
+.auth-url-card button { flex: none; }
+.prompt-settings-section { gap: 11px; }
+.agent-settings-section-heading.prompt-heading { justify-content: flex-start; }
+.agent-settings-card textarea.agent-instructions-editor { min-height: 152px; color: #333330; font-size: 12px; line-height: 1.7; }
+.settings-empty-state { padding: 28px 16px; color: #858581; background: #fff; border: 1px dashed #dcdcd8; border-radius: 10px; font-size: 12px; text-align: center; }
+.settings-dialog .modal-footer { min-height: 66px; padding: 12px 22px; font-size: 10px; }
+.settings-dialog .modal-footer .primary-button { min-height: 38px; padding: 0 15px; font-size: 11px; }
+
+@media (max-width: 620px) {
+  .settings-dialog.modal-panel { max-height: 96vh; }
+  .settings-agent-list { gap: 10px; padding: 12px; }
+  .agent-settings-section { padding: 12px; }
+  .agent-settings-section-heading { align-items: flex-start; flex-direction: column; }
+  .model-list-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+  .agent-settings-card label > span { flex-direction: column; gap: 4px; }
+  .agent-settings-card label small { text-align: left; }
+  .auth-url-card { align-items: flex-start; flex-direction: column; }
+  .settings-dialog .modal-footer { padding: 10px 12px; }
+  .harness-usage-windows { grid-template-columns: 1fr; }
+  .harness-usage-key-controls { flex-wrap: wrap; }
+  .harness-usage-key-controls input { flex-basis: 100%; }
+  .harness-connection-fields { grid-template-columns: 1fr; }
+  .harness-connection-fields .harness-connection-field-wide { grid-column: auto; }
+  .harness-connection-summary { flex-wrap: wrap; }
+  .harness-setup-footer { align-items: stretch; flex-direction: column; padding: 12px; }
+  .harness-setup-actions { justify-content: flex-end; }
+  .harness-setup-body { padding: 4px 12px 14px; }
+  .harness-setup-note { padding: 0 12px 14px; }
+}

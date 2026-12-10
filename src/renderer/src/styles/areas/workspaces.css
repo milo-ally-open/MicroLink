@@ -1,0 +1,69 @@
+/* Workspace membership and the compact Harness roster. */
+.workspace-dialog { display: flex; flex-direction: column; }
+.workspace-dialog-body { min-height: 0; flex: 1; overflow: auto; }
+.workspace-members-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 0 8px; }
+.workspace-members-heading > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.workspace-members-heading b { color: #444441; font-size: 10px; }
+.workspace-members-heading small, .workspace-members-heading > span { color: #92928e; font-size: 9px; }
+.workspace-members-list { display: flex; max-height: 230px; flex-direction: column; gap: 10px; overflow: auto; padding: 10px; background: #f5f5f3; border: 1px solid #e7e7e3; border-radius: 7px; }
+.workspace-member-group { display: flex; flex-direction: column; gap: 3px; }
+.workspace-member-harness { display: flex; align-items: center; gap: 8px; padding: 2px 4px 5px; color: #444441; font-size: 9px; }
+.workspace-member-harness .harness-avatar { width: 23px; height: 23px; border-radius: 6px; }
+.workspace-member-harness .agent-brand-mark { width: 16px; height: 16px; }
+.workspace-member-option { display: flex; min-width: 0; align-items: center; gap: 8px; padding: 6px 7px; background: #fff; border: 1px solid #e6e6e2; border-radius: 6px; cursor: pointer; }
+.workspace-member-option:hover { border-color: #d3d3ce; }
+.workspace-member-option input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: #292927; }
+.workspace-member-option .agent-avatar { width: 29px; height: 29px; border-radius: 7px; }
+.workspace-member-option > span:last-child { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.workspace-member-option b { overflow: hidden; color: #393936; font-size: 9px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-member-option small { overflow: hidden; color: #888884; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+
+.member-rail { padding: 22px 14px 14px; }
+.member-rail .trace-rail-intro { margin-bottom: 12px; }
+.member-harness-list { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: 8px; overflow: auto; padding: 1px 1px 8px; scrollbar-width: thin; }
+.member-harness { flex: none; overflow: hidden; background: #fff; border: 1px solid #e5e5e1; border-radius: 9px; }
+.member-harness-heading { display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 3px; }
+.member-harness-toggle { display: flex; min-width: 0; min-height: 54px; flex: 1; align-items: center; gap: 8px; padding: 5px 7px; color: #555551; background: transparent; border: 0; text-align: left; cursor: pointer; }
+.member-harness-toggle > svg:first-child { flex: none; color: #8f8f8b; }
+.member-harness-toggle .harness-avatar { width: 31px; height: 31px; border-radius: 8px; }
+.member-harness-toggle .agent-brand-mark { width: 21px; height: 21px; }
+.member-harness-copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.member-harness-copy b { overflow: hidden; color: #292927; font-size: 10px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.member-harness-copy small { color: #92928e; font-size: 8px; }
+.member-action, .member-add, .member-stop, .member-select, .member-agent-expand { display: grid; flex: none; place-items: center; padding: 0; cursor: pointer; }
+.member-action { width: 26px; height: 26px; color: #747470; background: transparent; border: 1px solid transparent; border-radius: 6px; }
+.member-action:hover { color: #292927; background: #f3f3f1; border-color: #e5e5e1; }
+.member-action.member-delete { color: #9a7773; }
+.member-action.member-delete:hover { color: #fff; background: #a44940; border-color: #a44940; }
+.member-add { width: 29px; height: 29px; color: #666662; background: #f4f4f2; border: 1px solid #e7e7e3; border-radius: 7px; }
+.member-add:hover { color: #fff; background: #292927; border-color: #292927; }
+.member-agent-list { display: flex; flex-direction: column; gap: 6px; padding: 0 7px 8px; }
+.member-agent { overflow: hidden; background: #fff; border: 1px solid #e7e7e3; border-radius: 7px; }
+/* Let the pending badge's pulse ring escape the card. */
+.member-agent.has-permission { overflow: visible; }
+.member-agent.is-open { border-color: #d9d9d4; }
+.member-agent-row { display: flex; min-width: 0; min-height: 46px; align-items: center; gap: 4px; padding: 4px 5px; }
+.member-agent-expand { width: 20px; height: 25px; color: #90908c; background: transparent; border: 0; border-radius: 5px; }
+.member-agent-expand:hover { background: #f2f2f0; }
+.member-agent-row > .agent-avatar { width: 29px; height: 29px; border-radius: 7px; }
+.member-agent-summary { display: flex; min-width: 0; min-height: 35px; flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 2px 3px; color: #3f3f3c; background: transparent; border: 0; text-align: left; cursor: pointer; }
+.member-agent-summary b { display: block; overflow: hidden; color: #292927; font-size: 9px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.member-agent-summary small { display: block; overflow: hidden; color: #92928e; font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.member-agent-details { padding: 0 9px 8px 34px; border-top: 1px solid #efefec; animation: surface-in .16s var(--ease) both; }
+.member-agent-details p { margin: 7px 0 0; color: #777773; font-size: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+.member-agent-details .member-setup-hint { color: #9a5d54; }
+.member-stop { width: 23px; height: 23px; color: #a44940; background: transparent; border: 0; border-radius: 5px; }
+.member-stop:hover { color: #fff; background: #a44940; }
+.member-select { width: 25px; height: 25px; background: transparent; border: 0; border-radius: 5px; }
+.member-select:hover { background: #f2f2f0; }
+.member-select:disabled { opacity: .4; cursor: not-allowed; }
+.member-select > span { display: grid; width: 14px; height: 14px; place-items: center; color: #fff; border: 1px solid #c8c8c3; border-radius: 4px; }
+.member-select.is-selected > span { background: #292927; border-color: #292927; }
+.member-empty { margin: 0; padding: 9px 8px 10px; color: #92928e; font-size: 8px; }
+
+@media (max-width: 620px) {
+  .workspace-dialog { max-height: 96vh; }
+  .workspace-dialog-body { padding-right: 13px; padding-left: 13px; }
+  .member-rail { display: none; }
+}
+.tiny-avatar { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 7px; font-weight: 700; }

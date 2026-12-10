@@ -1,0 +1,26 @@
+/* Ambient motion is contained to the conversation canvas; no bubble glow. */
+.conversation-main { position: relative; isolation: isolate; background: var(--canvas); }
+.conversation-main .messages-region, .conversation-main .messages-viewport,
+.conversation-main .chat-stage { background: transparent; }
+.conversation-main::before {
+  position: absolute; z-index: 0; inset: 8% 8% 12%; content: ""; pointer-events: none;
+  background: var(--ambient-field);
+  filter: blur(38px); opacity: .9; animation: vibe-ambient-drift 28s ease-in-out infinite alternate;
+}
+.conversation-main > * { position: relative; z-index: 1; }
+@keyframes vibe-ambient-drift { from { transform: translate3d(-1.5%, -1%, 0) scale(.98); } to { transform: translate3d(1.5%, 1%, 0) scale(1.04); } }
+
+/* Complete pill-shaped messages, preserving avatar, metadata and markdown. */
+.message-bubble, .workspace-mcp-chat-bubble, .workspace-mcp-chat-pending {
+  border-radius: 28px; box-shadow: none; backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+}
+.agent-bubble { color: var(--ink-soft); background: var(--message-agent); border-color: var(--line); }
+.user-bubble { color: var(--message-user-text); background: var(--message-user); border-color: transparent; border-radius: 28px; }
+.message-row.is-user .message-bubble { border-radius: 28px; }
+.message-row.is-agent .message-bubble { border-radius: 28px; }
+.message-row .message-avatar, .message-row .agent-avatar, .message-row .user-avatar { flex: none; }
+.connection-check { min-height: 40px; padding: 7px 13px; color: var(--ink-soft); background: var(--paper); border-color: var(--line); border-radius: 999px; box-shadow: none; backdrop-filter: blur(var(--glass-blur)); }
+.connection-check.is-succeeded, .connection-check.is-failed { color: var(--ink-soft); border-color: var(--line); }
+.connection-check-copy span, .thinking-message, .thinking-agent-name { color: var(--muted); }
+.system-line { background: var(--line); }

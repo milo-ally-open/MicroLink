@@ -1,0 +1,74 @@
+/* Monochrome surface tokens. Components consume these roles instead of owning
+   separate light and dark paint values. */
+:root {
+  color-scheme: light;
+  --ink: #151515;
+  --ink-soft: #292929;
+  --canvas: #f4f4f4;
+  --paper: rgba(255, 255, 255, .76);
+  --paper-soft: rgba(255, 255, 255, .58);
+  --paper-strong: rgba(255, 255, 255, .9);
+  --dialog-surface: rgba(255, 255, 255, .97);
+  --control-surface: rgba(250, 250, 250, .96);
+  --line: rgba(20, 20, 20, .12);
+  --line-dark: rgba(20, 20, 20, .24);
+  --muted: #606060;
+  --subtle: #777;
+  --accent: #171717;
+  --accent-soft: rgba(25, 25, 25, .08);
+  --message-user: #222;
+  --message-user-text: #fff;
+  --message-agent: rgba(255, 255, 255, .7);
+  --ambient-background:
+    radial-gradient(ellipse at 52% 38%, rgba(0, 0, 0, .07), transparent 58%),
+    linear-gradient(145deg, #fff 0%, #f5f5f5 54%, #e9e9e9 100%);
+  --ambient-field:
+    radial-gradient(ellipse at 48% 46%, rgba(0, 0, 0, .08), transparent 65%),
+    radial-gradient(ellipse at 68% 61%, rgba(255, 255, 255, .62), transparent 58%);
+  --glass-blur: 22px;
+  --glass-shadow: 0 12px 34px rgba(0, 0, 0, .1);
+  --agent-relay-ink: #242424;
+  --agent-relay-surface: rgba(35, 35, 35, .08);
+  --agent-relay-border: rgba(20, 20, 20, .18);
+  --composer-surface: var(--paper);
+  --composer-border: var(--line-dark);
+  --composer-divider: var(--line);
+  --composer-hover: var(--paper-strong);
+}
+
+:root:has(.app-shell[data-theme="dark"]) {
+  color-scheme: dark;
+  --ink: #f5f5f5;
+  --ink-soft: #dedede;
+  --canvas: #090909;
+  --paper: rgba(25, 25, 25, .84);
+  --paper-soft: rgba(38, 38, 38, .88);
+  --paper-strong: rgba(54, 54, 54, .94);
+  --dialog-surface: rgba(23, 23, 23, .985);
+  --control-surface: rgba(35, 35, 35, .98);
+  --line: rgba(255, 255, 255, .14);
+  --line-dark: rgba(255, 255, 255, .27);
+  --muted: #bdbdbd;
+  --subtle: #999;
+  --accent: #f2f2f2;
+  --accent-soft: rgba(255, 255, 255, .1);
+  --message-user: #f0f0f0;
+  --message-user-text: #111;
+  --message-agent: rgba(30, 30, 30, .9);
+  --ambient-background:
+    radial-gradient(ellipse at 52% 38%, rgba(255, 255, 255, .1), transparent 58%),
+    linear-gradient(145deg, #141414 0%, #080808 54%, #111 100%);
+  --ambient-field:
+    radial-gradient(ellipse at 48% 46%, rgba(255, 255, 255, .09), transparent 65%),
+    radial-gradient(ellipse at 68% 61%, rgba(255, 255, 255, .045), transparent 58%);
+  --glass-shadow: 0 16px 42px rgba(0, 0, 0, .42);
+  --agent-relay-ink: #f0f0f0;
+  --agent-relay-surface: rgba(255, 255, 255, .08);
+  --agent-relay-border: rgba(255, 255, 255, .18);
+  --composer-surface: var(--paper);
+  --composer-border: var(--line-dark);
+  --composer-divider: var(--line);
+  --composer-hover: var(--paper-strong);
+}
+
+:root, body { color: var(--ink); background: var(--canvas); }

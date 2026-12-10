@@ -1,0 +1,53 @@
+/* Agent file permissions (shared by the Agent dialog and /permission). */
+.permission-scope-picker { display: flex; gap: 7px; margin: 0 0 10px; }
+.permission-scope-picker button { flex: 1; padding: 8px 10px; color: #5d5d58; background: #fafaf8; border: 1px solid #e3e3df; border-radius: 7px; font-size: 9px; cursor: pointer; }
+.permission-scope-picker button.selected { color: #1f1f1e; background: #f0f0ec; border-color: #c9c9c2; font-weight: 600; }
+.permission-readonly-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; padding: 8px 10px; background: #fafaf8; border: 1px solid #ecece8; border-radius: 7px; }
+.permission-readonly-option { display: flex; align-items: center; gap: 8px; color: #4c4c48; font-size: 9px; }
+.permission-readonly-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.permission-harness-note { display: block; color: #8d8d87; font-size: 8px; line-height: 1.6; }
+.slash-permission-note { margin: 6px 0 0; color: #8d8d87; font-size: 8px; line-height: 1.6; }
+
+/* Three dsh permission presets inside /permission. */
+.permission-mode-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.permission-mode-row button { padding: 5px 9px; color: #5d5d58; background: #fafaf8; border: 1px solid #e3e3df; border-radius: 6px; font-size: 8px; cursor: pointer; }
+.permission-mode-row button.selected { color: #1f1f1e; background: #efefe9; border-color: #c9c9c2; font-weight: 600; }
+
+/* Local images referenced from chat markdown, plus the in-app lightbox. */
+.markdown-body img { display: block; max-width: 100%; height: auto; margin: 7px 0; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; }
+.markdown-image-fallback { display: inline-block; padding: 2px 5px; color: #8d8d87; background: #f1f1ef; border: 1px dashed #dcdcd8; border-radius: 5px; font-size: 9px; }
+.markdown-body a { cursor: pointer; }
+.image-lightbox { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 34px; background: #0b0b0bee; cursor: zoom-out; animation: backdrop-in .16s ease both; }
+.image-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 20px 60px #00000066; cursor: default; }
+.image-lightbox-close { position: absolute; top: 18px; right: 20px; display: grid; place-items: center; width: 30px; height: 30px; color: #f2f2ef; background: #ffffff1f; border: 1px solid #ffffff33; border-radius: 8px; cursor: pointer; }
+.image-lightbox-close:hover { background: #ffffff33; }
+/* ask_user_question: an interactive question inside the chat. */
+.question-card { display: flex; flex-direction: column; gap: 10px; width: min(100%, 760px); margin: 14px auto 6px; padding: 14px 16px 12px; background: #fbfbfa; border: 1px solid #e3e3df; border-radius: 12px; box-shadow: 0 1px 2px #00000008; }
+.question-header { display: flex; align-items: center; justify-content: space-between; }
+.question-heading { display: flex; align-items: center; gap: 6px; color: #6f6f69; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.question-close { display: grid; place-items: center; width: 22px; height: 22px; color: #8a8a85; background: transparent; border: 0; border-radius: 5px; cursor: pointer; }
+.question-close:hover { color: #242423; background: #ececea; }
+.question-body { display: flex; flex-direction: column; gap: 12px; }
+.question-block { display: flex; flex-direction: column; gap: 6px; }
+.question-text { margin: 0; color: #20201f; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.question-text b { color: #e5484d; }
+.question-desc { color: #8a8a85; font-size: 9px; line-height: 1.5; }
+.question-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.question-pending { margin: 0; color: #8a8a85; font-size: 9px; }
+.question-options { display: flex; flex-direction: column; gap: 6px; }
+.question-option { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 9px 10px; color: #333330; text-align: left; background: #fff; border: 1px solid #e3e3df; border-radius: 8px; cursor: pointer; transition: border-color .16s ease, background .16s ease; }
+.question-option:hover { background: #fbfbfa; border-color: #cfcfca; }
+.question-option.is-selected { background: #f4f4f1; border-color: #242423; }
+.question-option-index { display: grid; place-items: center; flex: none; width: 20px; height: 20px; color: #6f6f69; background: #efefec; border-radius: 5px; font: 600 9px/1 "Cascadia Mono", Consolas, monospace; }
+.question-option.is-selected .question-option-index { color: #fff; background: #242423; }
+.question-option-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.question-option-copy b { color: #2b2b29; font-size: 10px; font-weight: 600; }
+.question-option-copy small { color: #8a8a85; font-size: 9px; line-height: 1.5; }
+.question-note { display: flex; align-items: center; gap: 7px; color: #8a8a85; }
+.question-note svg { flex: none; }
+.question-note input { flex: 1; min-width: 0; min-height: 30px; padding: 5px 8px; color: #333330; background: #fff; border: 1px solid #dcdcd7; border-radius: 7px; outline: 0; font: 10px "Cascadia Mono", Consolas, monospace; }
+.question-note input:focus { border-color: #a5a5a0; }
+
+
+.plugin-refresh-spinning { animation: plugin-refresh-spin 0.8s linear infinite; }
+@keyframes plugin-refresh-spin { to { transform: rotate(360deg); } }

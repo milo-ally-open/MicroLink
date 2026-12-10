@@ -1,0 +1,35 @@
+/* New conversation welcome and vendor marks stay visible in every response row. */
+.chat-stage.is-empty { justify-content: center; gap: 22px; overflow-x: hidden; overflow-y: auto; padding: 26px clamp(18px, 5vw, 70px) 36px; }
+.chat-stage.is-empty > .messages-region { flex: none; align-self: center; width: min(100%, 980px); height: auto; min-height: 0; overflow: visible; background: transparent; }
+.chat-stage.is-empty .messages-viewport { height: auto; overflow: visible; }
+.chat-stage.is-empty .messages-inner { width: 100%; min-height: 0; padding: 0; }
+.chat-stage.is-empty .welcome-state { align-items: flex-start; width: min(100%, 980px); margin: 0 auto; padding: 0; text-align: left; }
+.welcome-greeting { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; width: 100%; max-width: 100%; }
+.welcome-user-name { max-width: 100%; margin: 0; color: #252524; font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif; font-size: clamp(42px, 7vw, 82px); font-weight: 400; letter-spacing: -.065em; line-height: 1.05; overflow-wrap: anywhere; }
+.welcome-user-name-art-0 { font-style: italic; }
+.welcome-user-name-art-1 { font-family: "Times New Roman", "Noto Serif CJK SC", serif; font-weight: 600; letter-spacing: -.035em; }
+.welcome-user-name-art-2 { font-family: Georgia, "Noto Serif CJK SC", serif; font-style: italic; letter-spacing: -.08em; text-shadow: 1px 1px 0 color-mix(in srgb, var(--ink) 18%, transparent); }
+.welcome-user-name-art-3 { color: transparent; background: linear-gradient(112deg, var(--ink) 8%, var(--muted) 52%, var(--ink) 92%); background-clip: text; -webkit-background-clip: text; }
+.welcome-question { max-width: 100%; margin: 0; color: #252524; font-family: Georgia, "Noto Serif CJK SC", "Songti SC", serif; font-size: clamp(26px, 4.1vw, 51px); font-weight: 400; letter-spacing: -.045em; line-height: 1.2; overflow-wrap: anywhere; }
+.chat-stage.is-empty .welcome-state > p { align-self: stretch; max-width: none; margin-top: 14px; color: #888884; font-size: 11px; text-align: left; }
+.chat-stage.is-empty .composer-dock { width: min(100%, 980px); align-self: center; padding: 0; background: transparent; }
+.chat-stage.is-empty .composer-card { width: 100%; min-height: 126px; padding: 12px 16px 10px; border-radius: 24px; box-shadow: 0 8px 30px #0000000a; }
+.chat-stage.is-empty .composer-card textarea { min-height: 69px; font-size: 13px; }
+.chat-stage.is-first-send .composer-dock { animation: composer-settle .68s cubic-bezier(.2,.75,.25,1) both; }
+.chat-stage.is-first-send .messages-region { animation: message-space-open .68s cubic-bezier(.2,.75,.25,1) both; }
+.message-vendor-mark { display: inline-grid; place-items: center; flex: none; width: 14px; height: 14px; overflow: hidden; }
+.message-vendor-mark .agent-brand-mark { width: 100%; height: 100%; }
+.activity-agent-mark, .trace-event-agent-mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; align-self: center; overflow: hidden; border-radius: 50%; }
+.activity-agent-mark .agent-brand-mark, .trace-event-agent-mark .agent-brand-mark { width: 100%; height: 100%; }
+.activity-agent-mark.agent-codex, .trace-event-agent-mark.agent-codex { background: #1b1b1a; }
+.activity-agent-mark.agent-deepseek, .trace-event-agent-mark.agent-deepseek { background: #d9d9d5; }
+@keyframes composer-settle { from { opacity: .65; transform: translateY(-min(34vh, 260px)) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes message-space-open { from { opacity: .82; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (max-width: 620px) {
+  .chat-stage.is-empty { gap: 18px; padding: 20px 13px 27px; }
+  .welcome-greeting { gap: 7px; }
+  .welcome-user-name { font-size: clamp(38px, 13vw, 64px); }
+  .welcome-question { font-size: clamp(24px, 7vw, 36px); }
+  .chat-stage.is-empty .composer-card { min-height: 117px; }
+}

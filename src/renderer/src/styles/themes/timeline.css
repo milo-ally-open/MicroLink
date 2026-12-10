@@ -1,0 +1,14 @@
+/* Compact timeline, neutral outlined status marks and app-like hover selection. */
+.activity-stack, .activity-card { color: var(--muted); }
+.activity-stack-trigger, .activity-trigger { min-height: 32px; border-radius: 12px; }
+.activity-stack-trigger:hover, .activity-trigger:hover, .trace-event-trigger:hover {
+  color: var(--ink); background: var(--paper-soft);
+}
+.activity-stack-copy b, .activity-copy b { color: var(--ink-soft); }
+.activity-stack-copy small, .activity-copy small, .activity-preview { color: var(--muted); }
+.activity-icon, .activity-icon.is-done, .activity-icon.is-failed {
+  width: 18px; height: 18px; color: var(--muted); border: 1px solid currentColor; border-radius: 50%;
+}
+.activity-icon svg { width: 11px; height: 11px; }
+.activity-detail { color: var(--ink-soft); background: var(--paper-soft); border-color: var(--line); border-radius: 14px; }
+.activity-stack-body { border-color: var(--line); }

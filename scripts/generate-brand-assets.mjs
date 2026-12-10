@@ -8,49 +8,12 @@ const symbolSvg = await sharp(path.join(assets, "brand-symbol.svg"))
   .resize(256, 256)
   .png()
   .toBuffer();
-const iconMark = await sharp(path.join(assets, "app-icon.svg"))
-  .resize(284, 284)
-  .png()
-  .toBuffer();
-const iconPixels = Buffer.alloc(512 * 512 * 4);
-const insideRoundedSquare = (x, y, inset, radius) => {
-  const left = inset;
-  const right = 511 - inset;
-  const top = inset;
-  const bottom = 511 - inset;
-  if (x < left || x > right || y < top || y > bottom) return false;
-  const cx = x < left + radius ? left + radius : x > right - radius ? right - radius : x;
-  const cy = y < top + radius ? top + radius : y > bottom - radius ? bottom - radius : y;
-  return (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2;
-};
-for (let y = 0; y < 512; y += 1) {
-  for (let x = 0; x < 512; x += 1) {
-    const index = (y * 512 + x) * 4;
-    const outer = insideRoundedSquare(x, y, 27, 132);
-    if (!outer) continue;
-    const inner = insideRoundedSquare(x, y, 39, 124);
-    if (!inner) {
-      iconPixels[index] = 255;
-      iconPixels[index + 1] = 255;
-      iconPixels[index + 2] = 255;
-      iconPixels[index + 3] = 255;
-      continue;
-    }
-    iconPixels[index] = 0;
-    iconPixels[index + 1] = 0;
-    iconPixels[index + 2] = 0;
-    iconPixels[index + 3] = 255;
-  }
-}
-const baseTile = await sharp(iconPixels, { raw: { width: 512, height: 512, channels: 4 } })
-  .png()
-  .toBuffer();
-const glassSheen = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><path d="M68 181c23-80 91-130 178-138" fill="none" stroke="#fff" stroke-opacity="1" stroke-width="4" stroke-linecap="round"/></svg>`);
-const iconPng = await sharp(baseTile)
-  .composite([
-    { input: glassSheen },
-    { input: iconMark, left: 114, top: 114 }
-  ])
+// The generated source is the approved black glass tile with the original
+// woven mark. Keep this source in assets so every platform rebuild uses it.
+const symbolCenter = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><circle cx="256" cy="256" r="8" fill="#fff"/></svg>`);
+const iconPng = await sharp(path.join(assets, "app-icon-glass-generated.png"))
+  .resize(512, 512, { fit: "cover" })
+  .composite([{ input: symbolCenter }])
   .png()
   .toBuffer();
 await Promise.all([
