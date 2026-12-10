@@ -642,6 +642,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
       if (!openRequest || processedOpenRequest.current === openRequest.requestId) return;
       if (dirtyRef.current && !(await flushPendingSave())) return;
       if (cancelled) return;
+      setWorkbenchView("files");
       if (workspaceId !== openRequest.workspaceId) {
         setWorkspaceId(openRequest.workspaceId);
         setFolderIndex(openRequest.folderIndex);
