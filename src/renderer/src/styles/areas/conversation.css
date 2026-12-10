@@ -5,7 +5,7 @@
 .window-sidebar-toggle { display: grid; place-items: center; width: 23px; height: 22px; padding: 0; color: #787874; background: transparent; border: 0; border-radius: 5px; cursor: pointer; -webkit-app-region: no-drag; transition: color .16s ease, background .16s ease; }
 .window-sidebar-toggle:hover { color: #20201f; background: #e9e9e6; }
 .runtime-alert { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: #5c5c58; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
-.chat-header { display: flex; align-items: center; justify-content: space-between; min-width: 0; padding: 0 24px; background: var(--paper); border-top: 1px solid #ededeb; border-bottom: 1px solid var(--line); }
+.chat-header { display: flex; align-items: center; justify-content: space-between; min-width: 0; padding: 0 24px; background: var(--paper); border-top: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 52%, transparent); }
 .chat-title-stack { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
 .breadcrumb { display: flex; align-items: center; gap: 7px; color: #92928e; font-size: 9px; }
 .crumb-divider { color: #c3c3bf; }

@@ -19,6 +19,15 @@ test("desktop glass mark has a transparent canvas instead of a black tile", asyn
   assert.ok(data.some((value, index) => index % 4 === 3 && value > 200), "glass mark should remain visibly opaque");
 });
 
+test("Codex avatar uses the supplied OpenAI icon asset", async () => {
+  const component = await readFile(path.join(root, "src", "renderer", "src", "components", "AgentBrandLogo.tsx"), "utf8");
+  const ico = await readFile(path.join(assets, "openai-chatgpt-mark.ico"));
+  const png = await sharp(path.join(assets, "openai-chatgpt-mark.png")).metadata();
+  assert.match(component, /openai-chatgpt-mark\.png/);
+  assert.equal(ico.readUInt16LE(2), 1, "renamed original Codex ICO should remain a valid icon resource");
+  assert.ok(png.width >= 32 && png.height >= 32, "Codex avatar raster should be sharp at normal UI sizes");
+});
+
 test("Windows icon contains alpha-preserving frames at native shell sizes", async () => {
   const ico = await readFile(path.join(assets, "app-icon-glass.ico"));
   assert.equal(ico.readUInt16LE(0), 0);

@@ -4,17 +4,15 @@ import sharp from "sharp";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const assets = path.join(root, "src", "renderer", "src", "assets");
-const symbolSvg = await sharp(path.join(assets, "brand-symbol.svg"))
-  .resize(256, 256)
+// This transparent ImageGen master preserves the Vibe Studio mark geometry and
+// carries the monochrome optical-glass finish. Keep alpha for every shell size.
+const iconPng = await sharp(path.join(assets, "vibe-glass-mark-master.png"))
+  .resize(512, 512, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
   .png()
   .toBuffer();
-// Keep the original mark as a transparent cutout. The glass treatment lives
-// on the strokes themselves so Windows can composite it over any wallpaper.
-const iconSvgPath = path.join(assets, "app-icon-glass.svg");
-const iconSvg = await sharp(iconSvgPath).png().toBuffer();
-const iconPng = await sharp(iconSvg).resize(512, 512).png().toBuffer();
+const symbolPng = await sharp(iconPng).resize(256, 256).png().toBuffer();
 await Promise.all([
-  sharp(symbolSvg).png().toFile(path.join(assets, "brand-mark.png")),
+  sharp(symbolPng).png().toFile(path.join(assets, "brand-mark.png")),
   sharp(iconPng).png().toFile(path.join(assets, "app-icon-rounded.png"))
 ]);
 

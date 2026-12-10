@@ -1,5 +1,5 @@
 import type { HarnessId } from "@shared/contracts/harness";
-import codexMark from "../assets/openai-mark.svg";
+import codexMark from "../assets/openai-chatgpt-mark.png";
 import deepseekMark from "../assets/deepseek-mark.svg";
 
 /** Only the seeded Harnesses ship artwork; everything else gets an initial badge. */
