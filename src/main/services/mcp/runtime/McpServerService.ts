@@ -155,7 +155,7 @@ export class McpServerService implements AgentToolServerPort {
     }
     const pluginNames = new Set(next.keys());
     registration.enabledTools = [...new Set([...registration.enabledTools.filter((name) => !name.startsWith("plugin_") || pluginNames.has(name)), ...pluginNames])];
-    registration.server.sendToolListChanged();
+    await registration.server.sendToolListChanged();
   }
 
   private registerPluginTool(server: McpServer, context: WorkspaceMcpContext, tool: PluginMcpToolDefinition, wireName = pluginMcpWireName(tool.pluginId, tool.id)): RegisteredMcpTool {
