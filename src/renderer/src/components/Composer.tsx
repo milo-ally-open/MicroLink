@@ -11,7 +11,7 @@ import { HarnessUsagePanel } from "./HarnessUsagePanel";
 import { useI18n } from "../i18n";
 import { moveSkillPickerIndex } from "../skillPickerNavigation";
 import { addAgentSkillSelection, removeAgentSkillSelection } from "../skillPickerSelection";
-import { countWorkspaceMcpTools, type ActivePluginMcpGroup } from "../mcpToolCount";
+import { countBuiltInMcpTools, countPluginMcpTools, countWorkspaceMcpTools, type ActivePluginMcpGroup } from "../mcpToolCount";
 
 interface Props {
   roomId: string;
@@ -784,7 +784,7 @@ function SlashCommandInfoPanel({ panel, pluginGroups, onClose, onAgentClick, onO
           </div>
           <div className="slash-communication-section"><small>{t("currentChat")}</small><div className="slash-agent-pills">{result.currentAgents.length ? result.currentAgents.map((agent) => <span key={agent}>{agent}</span>) : <span className="slash-no-agents">{t("noConversations")}</span>}</div></div>
           <div className="slash-communication-tools">
-            <small>{t("workspaceMcp")} · {countWorkspaceMcpTools(pluginGroups)}</small>
+            <small>{t("workspaceMcp")} · {t("workspaceMcpToolCount", { total: countWorkspaceMcpTools(pluginGroups), builtin: countBuiltInMcpTools(), plugins: countPluginMcpTools(pluginGroups) })}</small>
             <div className="slash-mcp-tool-groups">
               {WORKSPACE_MCP_TOOL_GROUPS.map(({ id, toolIds }) => <section className="slash-mcp-tool-group" key={id}>
                 <header><b>{t(WORKSPACE_MCP_GROUP_LABELS[id])}</b><small>{toolIds.length}</small></header>
@@ -793,7 +793,7 @@ function SlashCommandInfoPanel({ panel, pluginGroups, onClose, onAgentClick, onO
                 </span>)}</div>
               </section>)}
               {pluginGroups.map(({ pluginId, pluginName, id, name, description, toolIds }) => <section className="slash-mcp-tool-group slash-mcp-plugin-tool-group" key={`${pluginId}/${id}`}>
-                <header><b>{pluginName} · {name}</b><small>{toolIds.length}</small></header>
+                <header><b>{pluginName}{name ? ` · ${name}` : ` · ${t("workspaceMcpUngrouped")}`}</b><small>{toolIds.length}</small></header>
                 {description && <p>{description}</p>}
                 <div>{toolIds.map((toolId) => <span className="slash-mcp-tool" key={toolId}>
                   <b>{toolId in WORKSPACE_MCP_TOOL_LABELS ? t(WORKSPACE_MCP_TOOL_LABELS[toolId as WorkspaceMcpToolId]) : toolId}</b><code>{toolId}</code>

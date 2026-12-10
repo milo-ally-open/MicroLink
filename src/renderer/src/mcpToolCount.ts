@@ -23,13 +23,30 @@ export function activePluginMcpGroups(plugins: readonly PluginMcpCatalogEntry[])
   return plugins.flatMap((plugin) => {
     if (!plugin.enabled || plugin.status !== "running") return [];
     const registered = new Set((plugin.mcpTools ?? []).map(({ id }) => id));
-    return (plugin.mcpGroups ?? []).flatMap((group) => {
+    const groups = (plugin.mcpGroups ?? []).flatMap((group) => {
       const toolIds = group.toolIds.filter((id) => registered.has(id));
       return toolIds.length ? [{ pluginId: plugin.id, pluginName: plugin.name, ...group, toolIds }] : [];
     });
+    const grouped = new Set(groups.flatMap(({ toolIds }) => toolIds));
+    const ungroupedToolIds = [...registered].filter((id) => !grouped.has(id));
+    if (ungroupedToolIds.length) groups.push({
+      pluginId: plugin.id,
+      pluginName: plugin.name,
+      id: "ungrouped",
+      name: "",
+      description: "",
+      toolIds: ungroupedToolIds
+    });
+    return groups;
   });
 }
 
+export function countBuiltInMcpTools(): number { return WORKSPACE_MCP_TOOLS.length; }
+
+export function countPluginMcpTools(pluginGroups: readonly ActivePluginMcpGroup[]): number {
+  return pluginGroups.reduce((total, group) => total + group.toolIds.length, 0);
+}
+
 export function countWorkspaceMcpTools(pluginGroups: readonly ActivePluginMcpGroup[]): number {
-  return WORKSPACE_MCP_TOOLS.length + pluginGroups.reduce((total, group) => total + group.toolIds.length, 0);
+  return countBuiltInMcpTools() + countPluginMcpTools(pluginGroups);
 }
