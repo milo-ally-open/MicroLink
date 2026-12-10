@@ -45,6 +45,20 @@
   --code-hover: #d8d8d8;
   --code-scrollbar: #a3a3a3;
   --code-inline: #e8e8e8;
+  --terminal-surface: #f5f5f5;
+  --terminal-toolbar: #f0f0f0;
+  --terminal-body: #fff;
+  --terminal-ink: #242424;
+  --terminal-muted: #777777;
+  --terminal-line: #dedede;
+  --terminal-tab-hover: #e8e8e8;
+  --terminal-tab-active: #fff;
+  --terminal-tab-active-line: #5d5d5d;
+  --terminal-action-hover: #e5e5e5;
+  --terminal-action-hover-line: #d7d7d7;
+  --terminal-error-ink: #555555;
+  --terminal-error-surface: #f0f0f0;
+  --terminal-error-line: #d0d0d0;
 }
 
 :root:has(.app-shell[data-theme="dark"]) {
@@ -91,6 +105,20 @@
   --code-hover: #383838;
   --code-scrollbar: #777;
   --code-inline: #303030;
+  --terminal-surface: #111111;
+  --terminal-toolbar: #191919;
+  --terminal-body: #111111;
+  --terminal-ink: #e3e3e3;
+  --terminal-muted: #a4a4a4;
+  --terminal-line: #303030;
+  --terminal-tab-hover: #252525;
+  --terminal-tab-active: #303030;
+  --terminal-tab-active-line: #aaaaaa;
+  --terminal-action-hover: #2a2a2a;
+  --terminal-action-hover-line: #424242;
+  --terminal-error-ink: #e0e0e0;
+  --terminal-error-surface: #303030;
+  --terminal-error-line: #505050;
 }
 
 :root, body { color: var(--ink); background: var(--canvas); }

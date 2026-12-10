@@ -99,7 +99,7 @@
 .workspace-markdown-image-syntax button.is-primary { color: var(--ink); background: var(--paper); border-color: var(--line-dark); }
 .workspace-markdown-image-syntax button:hover { color: var(--ink); border-color: var(--ink-muted); }
 .workspace-markdown-image-syntax small { flex-basis: 100%; color: var(--danger, #b44); font-size: 10px; }
-.workspace-markdown-editor .milkdown { width: min(100%, 1040px); min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: clamp(14px, 3vw, 34px) clamp(14px, 4vw, 52px); zoom: var(--workspace-zoom); }
+.workspace-markdown-editor .milkdown { --crepe-color-background: var(--paper); --crepe-color-on-background: var(--ink); --crepe-color-surface: var(--paper-soft); --crepe-color-surface-low: var(--paper-soft); --crepe-color-on-surface: var(--ink); --crepe-color-on-surface-variant: var(--muted); --crepe-color-outline: var(--line-dark); --crepe-color-primary: var(--ink); --crepe-color-secondary: var(--paper-strong); --crepe-color-on-secondary: var(--ink); --crepe-color-inverse: var(--ink); --crepe-color-on-inverse: var(--canvas); --crepe-color-inline-code: var(--code-ink); --crepe-color-error: var(--ink); --crepe-color-hover: var(--paper-soft); --crepe-color-selected: var(--accent-soft); --crepe-color-inline-area: var(--paper); width: min(100%, 1040px); min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: clamp(14px, 3vw, 34px) clamp(14px, 4vw, 52px); zoom: var(--workspace-zoom); }
 .workspace-markdown-editor .milkdown .ProseMirror { min-height: 100%; outline: none; caret-color: var(--ink) !important; }
 .workspace-markdown-editor .milkdown .ProseMirror-focused { --prosemirror-virtual-cursor-color: var(--ink) !important; }
 .workspace-markdown-editor .milkdown img { max-width: 100%; max-height: 680px; object-fit: contain; cursor: pointer; }
@@ -109,9 +109,6 @@
 .workspace-markdown-fallback { flex: 1; min-width: 0; min-height: 0; padding: 16px; resize: none; color: var(--ink); background: var(--paper); border: 0; outline: none; font: 13px/1.65 "Cascadia Code", Consolas, monospace; zoom: var(--workspace-zoom, 1); }
 .workspace-image-stage { align-items: center; justify-content: center; padding: 12px; background: #ededeb; }
 .workspace-image-preview { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
-.app-shell[data-theme="dark"] .workspace-image-preview,
-.app-shell[data-theme="dark"] .workspace-notebook-markdown-image,
-.app-shell[data-theme="dark"] .workspace-notebook-output-image img { filter: invert(1); }
 .workspace-media-stage { align-items: center; justify-content: center; padding: 12px; background: #1b1b1b; }
 .workspace-media-stage video { display: block; width: 100%; max-height: 100%; background: #080808; }
 .workspace-audio-stage { display: grid; align-content: center; justify-items: center; flex: 1; min-width: 0; min-height: 0; padding: 18px; background: var(--paper-soft); }
@@ -171,8 +168,7 @@
 .workspace-notebook-output-image img { display: block; max-width: 100%; max-height: 640px; object-fit: contain; }
 .workspace-notebook-empty, .workspace-notebook-truncated { max-width: 1000px; margin: 12px auto; padding: 10px 12px; color: var(--subtle); background: var(--paper-soft); border: 1px solid var(--line); border-radius: 6px; font-size: 9px; line-height: 1.5; }
 .app-shell[data-theme="dark"] .workspace-document-host { filter: invert(1); }
-.app-shell[data-theme="dark"] .workspace-code-editor { --workspace-editor-bg: #0d1117; --workspace-editor-fg: #e6edf3; --workspace-gutter-bg: #0d1117; --workspace-gutter-fg: #7d8590; --workspace-editor-line: #161b22; --workspace-editor-border: #30363d; --workspace-selection: #264f78; --workspace-token-keyword: #ff7b72; --workspace-token-operator: #d2a8ff; --workspace-token-string: #a5d6ff; --workspace-token-number: #79c0ff; --workspace-token-comment: #8b949e; --workspace-token-type: #ffa657; --workspace-token-function: #d2a8ff; --workspace-token-definition: #ffa657; --workspace-token-property: #79c0ff; --workspace-token-meta: #79c0ff; --workspace-token-punctuation: #8b949e; --workspace-token-invalid: #f85149; filter: invert(1); }
-.app-shell[data-theme="dark"] .workspace-notebook-code { filter: invert(1); }
+.app-shell[data-theme="dark"] .workspace-code-editor { --workspace-editor-bg: #0d1117; --workspace-editor-fg: #e6edf3; --workspace-gutter-bg: #0d1117; --workspace-gutter-fg: #7d8590; --workspace-editor-line: #161b22; --workspace-editor-border: #30363d; --workspace-selection: #264f78; --workspace-token-keyword: #ff7b72; --workspace-token-operator: #d2a8ff; --workspace-token-string: #a5d6ff; --workspace-token-number: #79c0ff; --workspace-token-comment: #8b949e; --workspace-token-type: #ffa657; --workspace-token-function: #d2a8ff; --workspace-token-definition: #ffa657; --workspace-token-property: #79c0ff; --workspace-token-meta: #79c0ff; --workspace-token-punctuation: #8b949e; --workspace-token-invalid: #f85149; }
 .workspace-markdown-editor img.workspace-markdown-image-unavailable { visibility: hidden; }
 .workspace-workbench { color-scheme: light; --scrollbar-thumb: #bcbcb8; }
 .workspace-workbench * { scrollbar-color: #bcbcb8 transparent; }

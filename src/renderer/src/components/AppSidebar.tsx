@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, FolderClosed, FolderOpen, FolderPlus, LoaderCircle, Pencil, Plus, Search, Settings2, Trash2, X } from "lucide-react";
-import brandMarkUrl from "../assets/brand-mark.png";
 import type { Conversation, ProjectWorkspace } from "../model";
 import { formatConversationTime } from "../model";
 import { useI18n } from "../i18n";
@@ -56,7 +55,6 @@ export function AppSidebar(props: Props) {
   return (
     <aside className={`sidebar ${props.isOpen ? "is-open" : "is-closed"}`} aria-hidden={!props.isOpen} inert={!props.isOpen}>
       <div className="brand-row">
-        <span className="brand-mark-glass"><img className="brand-mark-image" src={brandMarkUrl} alt="" /></span>
         <div className="brand-copy"><strong>Vibe Studio</strong><small>{t("workspaceSubtitle")}</small></div>
         <span className="brand-version">0.3</span>
       </div>

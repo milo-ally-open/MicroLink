@@ -184,6 +184,32 @@
   background: var(--chip-surface);
   border-color: var(--chip-line);
 }
+.app-shell .slash-info-footer {
+  color: var(--muted);
+  background: var(--paper-soft);
+  border-color: var(--line);
+}
+.app-shell .slash-info-footer > span {
+  color: var(--chip-ink);
+  background: var(--chip-surface);
+}
+.app-shell .slash-info-footer > small { color: var(--muted); }
+.app-shell :is(.workspace-folder-picker-list, .remote-selected-folder) {
+  color: var(--ink-soft);
+  background: var(--paper-soft);
+  border-color: var(--line);
+}
+.app-shell :is(.workspace-folder-chip, .remote-selected-folder) {
+  color: var(--ink-soft);
+  background: var(--paper);
+  border-color: var(--line);
+}
+.app-shell :is(.workspace-folder-chip button, .remote-selected-folder button) { color: var(--muted); }
+.app-shell :is(.workspace-folder-chip button:hover, .remote-selected-folder button:hover) {
+  color: var(--ink);
+  background: var(--paper-strong);
+}
+.app-shell .workspace-folder-placeholder { color: var(--muted); }
 .app-shell :is(.composer-mention-tag button, .attachment-chip button) { color: var(--muted); }
 .app-shell :is(.composer-mention-tag button:hover, .attachment-chip button:hover) {
   color: var(--ink);

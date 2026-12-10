@@ -1,36 +1,35 @@
 /* Integrated local shell. The terminal is its own PTY-backed bottom panel; the
    regular conversation keeps scrolling independently above it. */
-.terminal-panel { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; color: #242424; background: #f5f5f3; border-top: 1px solid #d8d8d4; }
+.terminal-panel { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; overflow: hidden; color: var(--terminal-ink); background: var(--terminal-surface); border-top: 1px solid var(--terminal-line); }
 .terminal-panel.is-right-docked { flex: 1 1 auto; width: 100%; border-top: 0; }
 .terminal-panel.is-closed { display: none; }
 .terminal-resize-handle { position: absolute; z-index: 2; inset: 0 0 auto; height: 5px; cursor: row-resize; touch-action: none; }
 .terminal-resize-handle::after { position: absolute; inset: 0 0 auto; height: 1px; content: ""; background: transparent; }
-.terminal-resize-handle:hover::after, .terminal-resize-handle:active::after { height: 2px; background: #777773; }
-.terminal-panel-toolbar { display: flex; align-items: stretch; flex: none; min-width: 0; height: 34px; gap: 12px; padding: 0 10px 0 15px; background: #f0f0ee; border-bottom: 1px solid #deded9; }
-.terminal-panel-heading { display: flex; align-items: center; flex: none; gap: 7px; color: #43433f; font-size: 10px; font-weight: 600; }
+.terminal-resize-handle:hover::after, .terminal-resize-handle:active::after { height: 2px; background: var(--terminal-muted); }
+.terminal-panel-toolbar { display: flex; align-items: stretch; flex: none; min-width: 0; height: 34px; gap: 12px; padding: 0 10px 0 15px; color: var(--terminal-ink); background: var(--terminal-toolbar); border-bottom: 1px solid var(--terminal-line); }
+.terminal-panel-heading { display: flex; align-items: center; flex: none; gap: 7px; color: var(--terminal-ink); font-size: 10px; font-weight: 600; }
 .terminal-tabs { display: flex; align-items: stretch; flex: 1; min-width: 0; gap: 2px; overflow: hidden; }
-.terminal-tab { position: relative; display: flex; align-items: center; flex: none; max-width: 210px; gap: 2px; padding: 0 4px 0 9px; overflow: hidden; color: #777773; background: transparent; border-bottom: 2px solid transparent; font-size: 9px; }
-.terminal-tab:hover { color: #292927; background: #e8e8e5; }
-.terminal-tab.is-active { color: #242422; background: #fff; border-bottom-color: #5d5d59; }
+.terminal-tab { position: relative; display: flex; align-items: center; flex: none; max-width: 210px; gap: 2px; padding: 0 4px 0 9px; overflow: hidden; color: var(--terminal-muted); background: transparent; border-bottom: 2px solid transparent; font-size: 9px; }
+.terminal-tab:hover { color: var(--terminal-ink); background: var(--terminal-tab-hover); }
+.terminal-tab.is-active { color: var(--terminal-ink); background: var(--terminal-tab-active); border-bottom-color: var(--terminal-tab-active-line); }
 .terminal-tab-select { display: flex; align-items: center; flex: 1; min-width: 0; height: 100%; gap: 7px; padding: 0; overflow: hidden; color: inherit; background: transparent; border: 0; font: inherit; white-space: nowrap; cursor: pointer; }
 .terminal-tab-select > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .terminal-tab-close { display: grid; place-items: center; flex: none; width: 17px; height: 17px; padding: 0; color: inherit; background: transparent; border: 0; border-radius: 4px; opacity: 0; cursor: pointer; }
 .terminal-tab.is-active .terminal-tab-close { opacity: .65; }
-.terminal-tab:hover .terminal-tab-close { background: #dcdcd8; opacity: 1; }
-.terminal-tab-close:hover { color: #171716; background: #d1d1cd !important; }
-.terminal-tab-spinner { width: 9px; height: 9px; flex: none; border: 1px solid #b8b8b3; border-top-color: #333330; border-radius: 50%; animation: spin .8s linear infinite; }
+.terminal-tab:hover .terminal-tab-close { background: var(--terminal-action-hover); opacity: 1; }
+.terminal-tab-close:hover { color: var(--terminal-ink); background: var(--terminal-action-hover-line) !important; }
+.terminal-tab-spinner { width: 9px; height: 9px; flex: none; border: 1px solid var(--terminal-line); border-top-color: var(--terminal-ink); border-radius: 50%; animation: spin .8s linear infinite; }
 .terminal-panel-actions { display: flex; align-items: center; flex: none; gap: 2px; margin-left: auto; }
-.terminal-action { display: grid; place-items: center; width: 25px; height: 25px; padding: 0; color: #676762; background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
-.terminal-action:hover:not(:disabled) { color: #20201e; background: #e5e5e2; border-color: #d7d7d2; }
+.terminal-action { display: grid; place-items: center; width: 25px; height: 25px; padding: 0; color: var(--terminal-muted); background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
+.terminal-action:hover:not(:disabled) { color: var(--terminal-ink); background: var(--terminal-action-hover); border-color: var(--terminal-action-hover-line); }
 .terminal-action:disabled { opacity: .4; cursor: default; }
-.terminal-panel-body { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: #fff; }
+.terminal-panel-body { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--terminal-body); }
 .terminal-xterm-container { width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 8px 11px; }
 .terminal-xterm-container[hidden] { display: none; }
 .terminal-xterm-container .xterm { height: 100%; }
-.app-shell[data-theme="dark"] .terminal-xterm-container { }
-.terminal-empty { display: flex; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 6px; color: #777773; font-size: 10px; }
-.terminal-empty small { color: #969691; font-size: 9px; }
-.terminal-error { position: absolute; right: 10px; bottom: 8px; max-width: 60%; overflow: hidden; padding: 5px 8px; color: #8c2f25; background: #fff0ed; border: 1px solid #e7b6ae; border-radius: 4px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.terminal-empty { display: flex; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 6px; color: var(--terminal-muted); font-size: 10px; }
+.terminal-empty small { color: var(--terminal-muted); font-size: 9px; }
+.terminal-error { position: absolute; right: 10px; bottom: 8px; max-width: 60%; overflow: hidden; padding: 5px 8px; color: var(--terminal-error-ink); background: var(--terminal-error-surface); border: 1px solid var(--terminal-error-line); border-radius: 4px; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 
 @keyframes app-enter { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rail-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: translateX(0); } }

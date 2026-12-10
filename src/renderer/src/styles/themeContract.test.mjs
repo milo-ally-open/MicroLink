@@ -21,7 +21,11 @@ test("semantic palette has one light and one dark definition", async () => {
     "dialog-surface", "control-surface", "line", "line-dark", "muted", "subtle",
     "accent", "accent-soft", "message-user", "message-user-text", "message-agent",
     "chip-surface", "chip-ink", "chip-line", "code-surface", "code-ink", "code-header",
-    "code-header-ink", "code-line", "code-hover", "code-scrollbar", "code-inline"
+    "code-header-ink", "code-line", "code-hover", "code-scrollbar", "code-inline",
+    "terminal-surface", "terminal-toolbar", "terminal-body", "terminal-ink", "terminal-muted",
+    "terminal-line", "terminal-tab-hover", "terminal-tab-active", "terminal-tab-active-line",
+    "terminal-action-hover", "terminal-action-hover-line", "terminal-error-ink",
+    "terminal-error-surface", "terminal-error-line"
   ];
   const cssFiles = [];
   const collect = async (directory) => {
@@ -68,4 +72,31 @@ test("Seti file icon font resolves from the stylesheet to the renderer asset", a
   const source = await readFile(foundation, "utf8");
   assert.match(source, /url\("\.\.\/\.\.\/assets\/file-icons\/seti\.woff"\)/);
   await access(path.resolve(path.dirname(foundation), "../../assets/file-icons/seti.woff"));
+});
+
+test("terminal chrome uses shared light and dark semantic tokens", async () => {
+  const runtime = await readFile(path.join(root, "areas", "runtime.css"), "utf8");
+  for (const token of ["terminal-surface", "terminal-toolbar", "terminal-body", "terminal-ink", "terminal-tab-hover", "terminal-tab-active", "terminal-action-hover", "terminal-error-surface"]) {
+    assert.match(runtime, new RegExp(`var\\(--${token}\\)`), `terminal chrome consumes --${token}`);
+  }
+  assert.doesNotMatch(runtime, /\.terminal-panel-toolbar[^}]*#[0-9a-f]{3,8}/i);
+  assert.doesNotMatch(runtime, /\.terminal-tab\.is-active[^}]*#[0-9a-f]{3,8}/i);
+});
+
+test("file workbench Markdown, source code, and folder chips inherit theme surfaces", async () => {
+  const workspaceCss = await readFile(path.resolve(root, "../components/workspace/workspace.css"), "utf8");
+  const surfaces = await readFile(path.join(root, "themes", "component-surfaces.css"), "utf8");
+  assert.match(workspaceCss, /--crepe-color-background:\s*var\(--paper\)/);
+  assert.match(workspaceCss, /--crepe-color-on-background:\s*var\(--ink\)/);
+  assert.doesNotMatch(workspaceCss, /\.workspace-code-editor\s*\{[^}]*filter:\s*invert/i);
+  assert.doesNotMatch(workspaceCss, /workspace-notebook-code\s*\{[^}]*filter:\s*invert/i);
+  for (const selector of [".workspace-folder-picker-list", ".workspace-folder-chip", ".remote-selected-folder", ".slash-info-footer"]) {
+    assert.ok(surfaces.includes(selector), `${selector} follows shared theme surfaces`);
+  }
+});
+
+test("sidebar wordmark stays text-only and does not repeat the app symbol", async () => {
+  const sidebar = await readFile(path.resolve(root, "../components/AppSidebar.tsx"), "utf8");
+  assert.doesNotMatch(sidebar, /brand-mark-glass|brand-mark\.png/);
+  assert.match(sidebar, /<div className="brand-copy"><strong>Vibe Studio<\/strong>/);
 });
