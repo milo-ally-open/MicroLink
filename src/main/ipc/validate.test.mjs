@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PERSISTED_CHAT_MESSAGE_KINDS } from "../../shared/contracts/application.ts";
 import {
   requireAttachmentUploadRequest,
   requireApplicationDataCommand,
@@ -40,6 +41,24 @@ test("IPC accepts bounded Core application commands and rejects malformed mutati
   assert.deepEqual(requireApplicationDataCommand({ type: "set-language", language: "ja" }, current, errorMessage), { type: "set-language", language: "ja" });
   assert.throws(() => requireApplicationDataCommand({ type: "set-language", language: "fr" }, current, errorMessage), /invalid payload/);
   assert.throws(() => requireApplicationDataCommand({ type: "mutate-conversations", deleteIds: [], upsert: [{ ...current.conversations[0], workspaceId: "outside" }] }, current, errorMessage), /invalid payload/);
+});
+
+test("IPC persists every chat message kind, including connection checks and thinking rows", () => {
+  const current = validState();
+  const conversation = {
+    ...current.conversations[0],
+    messages: PERSISTED_CHAT_MESSAGE_KINDS.map((kind, index) => ({
+      id: `message_${index}`,
+      kind,
+      text: kind === "connection_check" ? "Codex 连接成功" : "",
+      createdAt: index + 1,
+      ...(kind === "connection_check" || kind === "thinking" ? { agentId: "codex-agent", state: "working" } : {})
+    }))
+  };
+  assert.deepEqual(
+    requireApplicationDataCommand({ type: "mutate-conversations", upsert: [conversation], deleteIds: [] }, current, errorMessage),
+    { type: "mutate-conversations", upsert: [conversation], deleteIds: [] }
+  );
 });
 
 test("IPC bounds snapshot message fields and validates attachment metadata", () => {

@@ -549,6 +549,7 @@ export async function packagePlatform(platform) {
     if (builderVersion !== packageManifest.devDependencies["electron-builder"]) {
       throw new Error(`electron-builder ${builderVersion} is installed, but package.json locks ${packageManifest.devDependencies["electron-builder"]}. Run npm ci.`);
     }
+    const isCurrentArtifact = (name) => config.artifact.test(name) && name.startsWith(`Vibe-Studio-${packageManifest.version}-`);
 
     if (platform !== "win") {
       const iconPath = path.join(projectRoot, "build", "icon.png");
@@ -578,13 +579,13 @@ export async function packagePlatform(platform) {
 
     if (platform === "win") {
       const icaclsPath = path.join(process.env.WINDIR || process.env.SystemRoot || "C:\\Windows", "System32", "icacls.exe");
-      const windowsInstallers = (await readdir(releaseDirectory)).filter((name) => config.artifact.test(name));
+      const windowsInstallers = (await readdir(releaseDirectory)).filter(isCurrentArtifact);
       if (windowsInstallers.length === 1) {
         await runCommand(icaclsPath, [path.join(releaseDirectory, windowsInstallers[0]), "/setintegritylevel", "Medium", "/C"], "Set Windows installer integrity level");
       }
     }
 
-    const candidates = (await readdir(releaseDirectory)).filter((name) => config.artifact.test(name));
+    const candidates = (await readdir(releaseDirectory)).filter(isCurrentArtifact);
     const artifacts = await validateFreshArtifacts(releaseDirectory, candidates, buildStartedAt, config.minimumArtifactBytes);
     if (platform === "win" && artifacts.length !== 1) throw new Error(`Expected one Windows NSIS installer, found ${artifacts.length}.`);
     if (platform === "mac" && artifacts.length !== 1) throw new Error(`Expected one macOS DMG for ${config.arch}, found ${artifacts.length}.`);

@@ -5,7 +5,7 @@
 import { isHarnessId } from "../../core/domain/harness/HarnessConfiguration.ts";
 import type { HarnessId } from "../../shared/contracts/harness";
 import type { StartAttachmentUploadRequest } from "../../shared/contracts/acp";
-import type { ApplicationDataCommand, PersistedAppData } from "../../shared/contracts/application";
+import { PERSISTED_CHAT_MESSAGE_KINDS, type ApplicationDataCommand, type PersistedAppData } from "../../shared/contracts/application.ts";
 import type { WorkspaceWatchTarget } from "../../shared/contracts/workspace";
 
 const AGENT_ID_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -122,7 +122,7 @@ export function requirePersistedAppData(value: unknown, message: string): Persis
     if (messageCount > MAX_APP_MESSAGES) throw new Error(message);
     for (const chatMessage of conversation.messages) {
       if (!isRecord(chatMessage) || typeof chatMessage.id !== "string" || chatMessage.id.length > 240 ||
-        !["user", "assistant", "system", "activity", "workspace_mcp"].includes(String(chatMessage.kind)) ||
+        !PERSISTED_CHAT_MESSAGE_KINDS.includes(chatMessage.kind as typeof PERSISTED_CHAT_MESSAGE_KINDS[number]) ||
         typeof chatMessage.text !== "string" || chatMessage.text.length > MAX_MESSAGE_FIELD_LENGTH ||
         !Number.isFinite(chatMessage.createdAt)) throw new Error(message);
       for (const field of ["title", "detail", "traceInput", "traceOutput", "traceContent", "state"] as const) {

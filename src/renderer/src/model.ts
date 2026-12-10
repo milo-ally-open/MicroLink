@@ -2,12 +2,12 @@ import type { AgentConfiguration, AgentId, AgentRuntimeState, RuntimeStatus } fr
 import type { HarnessConfiguration, HarnessId } from "../../shared/contracts/harness";
 import type { AttachmentReference } from "../../shared/contracts/acp";
 import type { PermissionRequestEvent, WorkspaceMcpOperationEvent } from "../../shared/contracts/events";
-import type { AppLanguage } from "../../shared/contracts/application";
+import type { AppLanguage, PersistedChatMessageKind } from "../../shared/contracts/application";
 import type { WorkspaceFolderAssociation } from "../../shared/contracts/workspace";
 import { formatAgentPrompt, getAgentPromptMessages } from "../../shared/agentPromptI18n.ts";
 import { matchesWorkspaceMcpResultOutput } from "./agentToolOutput.ts";
 
-export type MessageKind = "user" | "assistant" | "system" | "activity" | "workspace_mcp" | "connection_check" | "thinking";
+export type MessageKind = PersistedChatMessageKind;
 
 export interface ChatMessage {
   id: string;

@@ -7,6 +7,12 @@ export interface PersistedAppData {
   language: AppLanguage;
 }
 
+/** Message kinds emitted by the chat UI and accepted by the persistence boundary. */
+export const PERSISTED_CHAT_MESSAGE_KINDS = [
+  "user", "assistant", "system", "activity", "workspace_mcp", "connection_check", "thinking"
+] as const;
+export type PersistedChatMessageKind = typeof PERSISTED_CHAT_MESSAGE_KINDS[number];
+
 export type ApplicationDataCommand =
   | { type: "initialize"; data: PersistedAppData }
   | { type: "mutate-workspaces"; upsert: unknown[]; deleteIds: string[] }
