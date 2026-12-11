@@ -5,6 +5,7 @@
 @import "./areas/conversation.css";
 @import "./areas/workspaces.css";
 @import "./areas/inspector.css";
+@import "./areas/browser-home.css";
 @import "./components/dialogs.css";
 @import "./components/permission-inbox.css";
 @import "./areas/runtime.css";

@@ -862,6 +862,11 @@ function AppContent({ language }: { language: AppLanguage }) {
     setProfileOpen(true);
   }
 
+  function ensureBrowserInspectorWidth() {
+    const preferred = Math.min(920, Math.round(window.innerWidth * 0.52));
+    setInspectorWidth((width) => Math.max(width, preferred));
+  }
+
   /** Adds a tab and brings it to the front. */
   function addInspectorTab(kind: InspectorTabKind, patch: Partial<InspectorTabState> = {}) {
     const tab: InspectorTabState = { id: newInspectorTabId(kind), kind, ...patch };
@@ -913,6 +918,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     setInspectorTabs((current) => current.some((tab) => tab.id === id) ? current : [...current, { id, kind: "plugin", pluginId, panelId, icon: panel.icon }]);
     setActiveInspectorTab(id);
     setInspectorOpen(true);
+    if (pluginId === "browser") ensureBrowserInspectorWidth();
   }
 
   function openInternalBrowser(value: string) {
@@ -928,6 +934,7 @@ function AppContent({ language }: { language: AppLanguage }) {
       : [...current, { id: tabId, kind: "plugin", pluginId: "browser", panelId: "browser", icon: "globe", url: url.href }]);
     setActiveInspectorTab(tabId);
     setInspectorOpen(true);
+    ensureBrowserInspectorWidth();
   }
 
   function openVibeStudioBrowser(sourcePluginId: string, value: string) {
@@ -1166,6 +1173,7 @@ function AppContent({ language }: { language: AppLanguage }) {
     localStorage.setItem(CONNECTION_SETUP_SEEN_KEY, "1");
     setProfileOpen(false);
     setInspectorOpen(true);
+    ensureBrowserInspectorWidth();
   }
 
   async function closeInspectorTab(id: string) {
