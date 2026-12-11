@@ -206,9 +206,9 @@ const coreMethods: (keyof CoreClient)[] = [
   "deleteRemoteConnection", "browseRemoteDirectory", "respondPermission", "answerQuestion"
 ];
 const coreClient = Object.fromEntries(coreMethods.map((method) => [method, api[method]])) as unknown as CoreClient;
-const desktopMethods: (keyof DesktopCapabilities)[] = [
+const desktopMethods = [
   "chooseHarnessExecutable", "chooseHarnessDirectory", "openExternal", "generatedImagePreview",
-  "openPluginDirectory",
+  "openPluginDirectory", "refreshPlugin",
   "invokePluginAction",
   "previewWorkspaceImage", "openWorkspacePath", "copyGeneratedImage", "setZoomLevel",
   "setTheme", "createTerminal", "writeTerminal", "resizeTerminal", "closeTerminal", "readTerminalClipboard",
@@ -216,7 +216,9 @@ const desktopMethods: (keyof DesktopCapabilities)[] = [
   "cancelDownload", "showDownloadInFolder", "clearDownloads", "onDownloads", "onNotificationSound", "onNotificationOpen",
   "onAppDataFlushRequested", "completeAppDataFlush", "getNotificationPreferences", "updateNotificationPreferences",
   "chooseNotificationSound", "previewNotificationSound"
-];
+] as const satisfies readonly (keyof DesktopCapabilities)[];
+const desktopMethodsComplete: Exclude<keyof DesktopCapabilities, typeof desktopMethods[number]> extends never ? true : never = true;
+void desktopMethodsComplete;
 const desktopCapabilities = Object.fromEntries(desktopMethods.map((method) => [method, api[method]])) as DesktopCapabilities;
 
 contextBridge.exposeInMainWorld("core", coreClient);
