@@ -55,6 +55,15 @@ function PluginWebPanel({ plugin, panel, onOpenLink, onRefresh }: Pick<Props, "p
         catch { frame.current.contentWindow?.postMessage({ channel, id: request.id, ok: false, error: "Only HTTPS links can be opened." }, "*"); }
         return;
       }
+      if (request.type === "refresh-plugin") {
+        void onRefresh(plugin.id).then(() => {
+          frame.current?.contentWindow?.postMessage({ channel, id: request.id, ok: true }, "*");
+          setFrameRevision((revision) => revision + 1);
+        }, (cause: unknown) => {
+          frame.current?.contentWindow?.postMessage({ channel, id: request.id, ok: false, error: cause instanceof Error ? cause.message : String(cause) }, "*");
+        });
+        return;
+      }
       if (request.type !== "invoke-action" || typeof request.actionId !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(request.actionId)) return;
       void window.vibestudio.invokePluginAction(plugin.id, request.actionId, request.input).then(
         (result) => frame.current?.contentWindow?.postMessage({ channel, id: request.id, ok: true, result }, "*"),
@@ -63,7 +72,7 @@ function PluginWebPanel({ plugin, panel, onOpenLink, onRefresh }: Pick<Props, "p
     };
     window.addEventListener("message", listener);
     return () => window.removeEventListener("message", listener);
-  }, [onOpenLink, plugin.id]);
+  }, [onOpenLink, onRefresh, plugin.id]);
 
   return <section className="vibestudio-plugin-panel vibestudio-plugin-hosted-panel">
     <header className="vibestudio-plugin-header"><span className="inspector-start-icon"><PluginIconView icon={panel.icon} pluginId={plugin.id} size={18} /></span><div><h2>{panel.title}</h2><p>{panel.description || plugin.description}</p></div><button type="button" className="icon-button" title={t("pluginRefresh")} aria-label={`${t("pluginRefresh")}: ${plugin.name}`} disabled={refreshing} onClick={() => { setRefreshing(true); setError(""); void onRefresh(plugin.id).then(() => setFrameRevision((revision) => revision + 1)).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setRefreshing(false)); }}><RefreshCw size={15} className={refreshing ? "plugin-refresh-spinning" : undefined} /></button></header>

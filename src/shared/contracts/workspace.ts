@@ -80,6 +80,14 @@ export interface WorkspaceFileEntry {
   modifiedAt: number;
 }
 
+/** A user-opened local file outside workspace roots. It is viewed read-only and is not tracked by turn diffs. */
+export interface ExternalWorkspaceFileOpen {
+  path: string;
+  entry: WorkspaceFileEntry;
+  content?: string;
+  preview?: WorkspaceFilePreview;
+}
+
 export interface WorkspaceFileAttachmentData {
   name: string;
   mimeType: string;

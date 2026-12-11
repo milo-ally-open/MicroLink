@@ -50,6 +50,7 @@ export const IPC = {
   workspaceTextRead: "workspace-files:read-text",
   workspaceTextWrite: "workspace-files:write-text",
   workspaceFilePreview: "workspace-files:preview",
+  workspaceExternalFileOpen: "workspace-files:open-external-file",
   workspaceWatchStart: "workspace-files:watch-start",
   workspaceWatchStop: "workspace-files:watch-stop",
   workspaceNotebookKernels: "workspace-files:notebook-kernels",

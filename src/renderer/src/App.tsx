@@ -61,6 +61,12 @@ interface WorkspaceFileOpenRequest {
   relativePath: string;
 }
 
+interface ExternalFileOpenRequest {
+  requestId: string;
+  tabId: string;
+  path: string;
+}
+
 function slashPath(value: string): string {
   const normalized = value.replace(/\\/g, "/").replace(/\/{2,}/g, (slashes) => slashes.startsWith("//") ? "//" : "/");
   if (normalized === "/" || /^[a-zA-Z]:\/$/.test(normalized)) return normalized;
@@ -111,6 +117,7 @@ function AppContent({ language }: { language: AppLanguage }) {
   const [inspectorTabs, setInspectorTabs] = useState<InspectorTabState[]>(() => [{ id: "start-home", kind: "start" }]);
   const [activeInspectorTab, setActiveInspectorTab] = useState<string>("start-home");
   const [fileOpenRequest, setFileOpenRequest] = useState<WorkspaceFileOpenRequest | null>(null);
+  const [externalFileOpenRequest, setExternalFileOpenRequest] = useState<ExternalFileOpenRequest | null>(null);
   const [fileChangesRequest, setFileChangesRequest] = useState<{ requestId: string; workspaceId: string; files: TurnChangedFile[]; selectedKey?: string } | null>(null);
   const [composerWorkspaceFileRequest, setComposerWorkspaceFileRequest] = useState<{ id: string; workspaceId: string; folderIndex: number; relativePath: string } | null>(null);
   const [composerPathRequest, setComposerPathRequest] = useState<{ id: string; text: string } | null>(null);
@@ -1001,7 +1008,7 @@ function AppContent({ language }: { language: AppLanguage }) {
         return;
       }
     }
-    if (!match) {
+    if (!match && !absolute) {
       const fallbackName = (displayName?.trim().split(/[\\/]/).at(-1) || normalizedTarget.split("/").filter(Boolean).at(-1) || "").replace(/[.,;:!?)}\]]+$/, "").toLocaleLowerCase();
       if (fallbackName) {
         for (const workspace of orderedWorkspaces) {
@@ -1031,6 +1038,11 @@ function AppContent({ language }: { language: AppLanguage }) {
       }
     }
     if (!match) {
+      if (absolute) {
+        const tabId = openFilesTab();
+        setExternalFileOpenRequest({ requestId: crypto.randomUUID(), tabId, path });
+        return;
+      }
       toast(t("workbenchFileReferenceOutsideWorkspace"));
       return;
     }
@@ -1296,7 +1308,7 @@ function AppContent({ language }: { language: AppLanguage }) {
                   if (!plugin || !panel) return <div className="inspector-plugin-unavailable">{t("pluginUnavailable")}</div>;
                   return <PluginPanel plugin={plugin} panel={panel} url={tab.url ?? ""} code={tab.code} onNavigate={(url) => setInspectorTabs((current) => current.map((candidate) => candidate.id === tab.id ? { ...candidate, url } : candidate))} terminal={{ open: activeInspectorTab === tab.id, theme, cwd: activeWorkspace?.folders[0], height: terminalHeight, onHeightChange: setTerminalHeight, onClose: () => void closeInspectorTab(tab.id) }} onOpenLink={(url) => void window.vibestudio.openExternal(url)} onRefresh={async (pluginId) => { setPluginCatalog(await window.vibestudio.refreshPlugin(pluginId)); }} />;
                 })()
-                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} onAddFileToChat={setComposerWorkspaceFileRequest} onInsertPathToChat={setComposerPathRequest} onToast={toast} />}
+                : <FileWorkbench workspaces={workspaces} activeWorkspace={activeWorkspace} openRequest={fileOpenRequest?.tabId === tab.id ? fileOpenRequest : null} externalOpenRequest={externalFileOpenRequest?.tabId === tab.id ? externalFileOpenRequest : null} changesRequest={tab.kind === "files" ? fileChangesRequest : null} onAddFileToChat={setComposerWorkspaceFileRequest} onInsertPathToChat={setComposerPathRequest} onToast={toast} />}
           </div>)}
         </div>
       </div>}

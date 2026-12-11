@@ -205,6 +205,9 @@ export function registerIpcHandlers(core: CorePort, desktop: DesktopRuntimePort,
     requireWorkspaceFolderIndex(folderIndex, "Invalid workspace folder selection."),
     requireFilePath(relativePath, "Invalid workspace-relative path.")
   ));
+  ipcMain.handle(IPC.workspaceExternalFileOpen, (_event, filePath) => core.openExternalWorkspaceFile(
+    requireFilePath(filePath, "Invalid external file path.")
+  ));
   ipcMain.handle(IPC.workspaceNotebookKernels, () => core.listWorkspaceNotebookKernels());
   ipcMain.handle(IPC.workspaceMarkdownImageImport, (_event, workspaceId, folderIndex, markdownPath, fileName, content) => {
     if (typeof fileName !== "string" || fileName.length > 260 || !(content instanceof Uint8Array)) throw new Error("Invalid Markdown image upload.");

@@ -4,7 +4,7 @@ import { readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { MARKDOWN_IMAGE_MIME_TYPES, MIME_TYPES, isSpecialWorkspaceTextFileName, TEXT_EXTENSIONS } from "../../../shared/workspaceFileTypes";
-import type { WorkspaceFileAttachmentData, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspacePreviewAssetKind, WorkspaceNotebookCell, WorkspaceNotebookDocument, WorkspaceNotebookOutput, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
+import type { ExternalWorkspaceFileOpen, WorkspaceFileAttachmentData, WorkspaceFileChange, WorkspaceFileEntry, WorkspaceFilePreview, WorkspaceNotebookKernel, WorkspacePreviewAssetKind, WorkspaceNotebookCell, WorkspaceNotebookDocument, WorkspaceNotebookOutput, WorkspaceWatchTarget } from "../../../shared/contracts/workspace";
 import type { WorkspaceFileAccessPort, WorkspaceFilePreviewTarget } from "../../../core/application/ports/WorkspaceFileAccessPort";
 import { WorkspaceChangeMonitor } from "./WorkspaceChangeMonitor";
 
@@ -542,6 +542,56 @@ export class FileWorkbenchService implements WorkspaceFileAccessPort {
       size: metadata.size,
       modifiedAt: metadata.mtimeMs
     };
+  }
+
+  async openExternalFile(filePath: string): Promise<ExternalWorkspaceFileOpen> {
+    if (typeof filePath !== "string" || filePath.length > 4096 || !path.isAbsolute(filePath)) throw new Error("Select an absolute local file path.");
+    const file = await realpath(path.resolve(filePath));
+    const metadata = await stat(file);
+    if (!metadata.isFile()) throw new Error("Only files can be opened in the file workbench.");
+    const name = path.basename(file);
+    const entry: WorkspaceFileEntry = {
+      name,
+      relativePath: name,
+      kind: fileKind(name),
+      size: metadata.size,
+      modifiedAt: metadata.mtimeMs
+    };
+    if (entry.kind === "text") {
+      const isNotebook = path.extname(file).toLowerCase() === ".ipynb";
+      const maxBytes = isNotebook ? MAX_NOTEBOOK_EDIT_BYTES : MAX_TEXT_FILE_BYTES;
+      if (metadata.size > maxBytes) throw new Error(isNotebook ? "Notebook source files are limited to 32 MB." : "This file is too large to view in the built-in editor (5 MB maximum).");
+      const bytes = await readFile(file);
+      if (bytes.includes(0)) throw new Error("This file is binary and cannot be viewed as text.");
+      let content: string;
+      try { content = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+      catch { throw new Error("This file is not valid UTF-8 text and cannot be viewed safely."); }
+      if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf && !content.startsWith("\uFEFF")) content = `\uFEFF${content}`;
+      return { path: file, entry, content };
+    }
+    if (entry.kind === "preview") {
+      if (path.extname(file).toLowerCase() === ".ipynb") {
+        if (metadata.size < 1 || metadata.size > MAX_NOTEBOOK_PREVIEW_BYTES) throw new Error("This notebook is empty or exceeds the 32 MB preview limit.");
+        const preview: WorkspaceFilePreview = {
+          name,
+          mimeType: "application/x-ipynb+json",
+          kind: "notebook",
+          size: metadata.size,
+          modifiedAt: metadata.mtimeMs,
+          notebook: notebookPreview(JSON.parse(await readFile(file, "utf8")) as unknown)
+        };
+        return { path: file, entry, preview };
+      }
+      const type = MIME_TYPES[path.extname(file).toLowerCase()];
+      if (!type) throw new Error("This file format does not have an in-app preview.");
+      const maxSize = type.kind === "document" && type.mimeType === "application/pdf" ? MAX_PDF_FILE_BYTES : type.kind === "document" ? MAX_DOCUMENT_FILE_BYTES : Number.MAX_SAFE_INTEGER;
+      if (metadata.size < 1 || metadata.size > maxSize) throw new Error("This file is empty or exceeds the preview size limit.");
+      const root = path.dirname(file);
+      const token = this.issuePreviewToken(root, file, name, type.mimeType, type.kind);
+      const preview: WorkspaceFilePreview = { url: `vibestudio-file://preview/${token}`, name, mimeType: type.mimeType, kind: type.kind, size: metadata.size, modifiedAt: metadata.mtimeMs };
+      return { path: file, entry, preview };
+    }
+    return { path: file, entry };
   }
 
   async resolvePreviewToken(token: string): Promise<WorkspaceFilePreviewTarget | null> {

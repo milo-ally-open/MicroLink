@@ -117,6 +117,7 @@ export class CoreService implements CorePort {
   readWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string) { return this.workspaceFiles.readTextFile(workspaceId, folderIndex, relativePath); }
   writeWorkspaceTextFile(workspaceId: string, folderIndex: number, relativePath: string, content: string, expectedRevision?: string, overwriteExternal = false) { return this.workspaceFiles.writeTextFile(workspaceId, folderIndex, relativePath, content, expectedRevision, overwriteExternal); }
   previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview> { return this.workspaceFiles.previewFile(workspaceId, folderIndex, relativePath); }
+  openExternalWorkspaceFile(filePath: string) { return this.workspaceFiles.openExternalFile(filePath); }
   listWorkspaceNotebookKernels(): Promise<WorkspaceNotebookKernel[]> { return this.workspaceFiles.listNotebookKernels(); }
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) { return this.workspaceFiles.importMarkdownImage(workspaceId, folderIndex, markdownPath, fileName, content); }
   previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null> { return this.workspaceFiles.previewMarkdownImage(workspaceId, folderIndex, markdownPath, imageSource); }

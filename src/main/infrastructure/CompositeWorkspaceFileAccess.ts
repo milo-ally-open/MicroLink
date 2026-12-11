@@ -85,6 +85,8 @@ export class CompositeWorkspaceFileAccess implements WorkspaceFileAccessPort {
       : this.remote.previewWorkspaceFile(workspaceId, root.association.connectionId, this.remotePath(root.association, relativePath));
   }
 
+  openExternalFile(filePath: string) { return this.local.openExternalFile(filePath); }
+
   listNotebookKernels() { return this.local.listNotebookKernels(); }
 
   importMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) {

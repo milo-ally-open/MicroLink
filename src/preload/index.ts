@@ -120,6 +120,7 @@ const api: DesktopApi = {
     return () => coreEventListeners.delete(listener);
   },
   previewWorkspaceFile: (workspaceId: string, folderIndex: number, relativePath: string) => ipcRenderer.invoke(IPC.workspaceFilePreview, workspaceId, folderIndex, relativePath),
+  openExternalWorkspaceFile: (filePath: string) => ipcRenderer.invoke(IPC.workspaceExternalFileOpen, filePath),
   listWorkspaceNotebookKernels: () => ipcRenderer.invoke(IPC.workspaceNotebookKernels),
   importWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array) => ipcRenderer.invoke(IPC.workspaceMarkdownImageImport, workspaceId, folderIndex, markdownPath, fileName, content),
   previewWorkspaceMarkdownImage: (workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string) => ipcRenderer.invoke(IPC.workspaceMarkdownImagePreview, workspaceId, folderIndex, markdownPath, imageSource),
@@ -197,7 +198,7 @@ const coreMethods: (keyof CoreClient)[] = [
   "startCodexLogin", "getCodexLoginState", "cancelCodexLogin", "getHarnessUsage", "hasDeepSeekUsageApiKey",
   "saveDeepSeekUsageApiKey", "startAttachmentUpload", "writeAttachmentUploadChunk", "finishAttachmentUpload",
   "abortAttachmentUpload", "listWorkspaceDirectory", "createWorkspaceTextFile", "readWorkspaceTextFile",
-  "writeWorkspaceTextFile", "startWorkspaceWatch", "stopWorkspaceWatch", "previewWorkspaceFile",
+  "writeWorkspaceTextFile", "startWorkspaceWatch", "stopWorkspaceWatch", "previewWorkspaceFile", "openExternalWorkspaceFile",
   "onCoreEvent",
   "listWorkspaceNotebookKernels", "importWorkspaceMarkdownImage", "previewWorkspaceMarkdownImage",
     "openWorkspaceFile", "openWorkspacePathInExplorer", "saveWorkspaceFileAs", "readWorkspaceFileForChat", "listWorkspaceTodos", "createWorkspaceTodo", "updateWorkspaceTodo", "deleteWorkspaceTodo",

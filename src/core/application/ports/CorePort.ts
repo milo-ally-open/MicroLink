@@ -47,6 +47,7 @@ export interface CorePort extends AgentSessionPort, HarnessAdministrationPort, A
   readWorkspaceTextFile(...args: Parameters<WorkspaceFilePort["readTextFile"]>): ReturnType<WorkspaceFilePort["readTextFile"]>;
   writeWorkspaceTextFile(...args: Parameters<WorkspaceFilePort["writeTextFile"]>): ReturnType<WorkspaceFilePort["writeTextFile"]>;
   previewWorkspaceFile(...args: Parameters<WorkspaceFilePort["previewFile"]>): ReturnType<WorkspaceFilePort["previewFile"]>;
+  openExternalWorkspaceFile(...args: Parameters<WorkspaceFilePort["openExternalFile"]>): ReturnType<WorkspaceFilePort["openExternalFile"]>;
   listWorkspaceNotebookKernels(): ReturnType<WorkspaceFilePort["listNotebookKernels"]>;
   importWorkspaceMarkdownImage(...args: Parameters<WorkspaceFilePort["importMarkdownImage"]>): ReturnType<WorkspaceFilePort["importMarkdownImage"]>;
   previewWorkspaceMarkdownImage(...args: Parameters<WorkspaceFilePort["previewMarkdownImage"]>): ReturnType<WorkspaceFilePort["previewMarkdownImage"]>;

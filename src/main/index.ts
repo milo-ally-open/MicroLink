@@ -658,8 +658,13 @@ app.whenReady().then(async () => {
       const canonicalRoot = await realpath(root);
       const canonicalTarget = await realpath(target);
       if (!info.isFile() || info.isSymbolicLink() || !canonicalTarget.startsWith(`${canonicalRoot}${path.sep}`)) return new Response(null, { status: 404 });
-      const content = await readFile(canonicalTarget);
       const extension = path.extname(canonicalTarget).toLowerCase();
+      let content = await readFile(canonicalTarget);
+      if (extension === ".html") {
+        const bridge = `<script>(()=>{const channel="vibestudio-plugin";const pending=new Map();let sequence=0;const bridge={...(window.vibestudio&&typeof window.vibestudio==="object"?window.vibestudio:{})};window.addEventListener("message",event=>{if(event.source!==parent||!event.data||event.data.channel!==channel||typeof event.data.id!=="string")return;const request=pending.get(event.data.id);if(!request)return;pending.delete(event.data.id);clearTimeout(request.timer);if(event.data.ok)request.resolve(event.data.result);else request.reject(new Error(event.data.error||"Plugin request failed."));});bridge.refreshPlugin=()=>new Promise((resolve,reject)=>{const id="refresh-"+(++sequence)+"-"+Date.now();const timer=setTimeout(()=>{pending.delete(id);reject(new Error("Plugin refresh timed out."));},30000);pending.set(id,{resolve,reject,timer});parent.postMessage({channel,type:"refresh-plugin",id},"*");});window.vibestudio=bridge;})();</script>`;
+        const html = content.toString("utf8");
+        content = Buffer.from(/<head(?:\s[^>]*)?>/i.test(html) ? html.replace(/<head(?:\s[^>]*)?>/i, (head) => `${head}${bridge}`) : `${bridge}${html}`, "utf8");
+      }
       const mime = ({ ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".woff": "font/woff", ".woff2": "font/woff2" } as Record<string, string>)[extension] ?? "application/octet-stream";
       // The panel host is the only allowed frame ancestor; the iframe itself also uses sandbox.
       const contentSecurityPolicy = `default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: http:; frame-ancestors ${pluginFrameAncestor}`;

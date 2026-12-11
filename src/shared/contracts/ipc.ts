@@ -69,6 +69,7 @@ export interface DesktopApi {
   stopWorkspaceWatch(subscriptionId: string): Promise<void>;
   onCoreEvent(listener: (event: CoreEvent) => void): () => void;
   previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview>;
+  openExternalWorkspaceFile(filePath: string): Promise<import("./workspace").ExternalWorkspaceFileOpen>;
   listWorkspaceNotebookKernels(): Promise<WorkspaceNotebookKernel[]>;
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
   previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;
@@ -165,6 +166,7 @@ export interface CoreClient {
   startWorkspaceWatch(workspaceId: string, subscriptionId: string, targets: WorkspaceWatchTarget[]): Promise<void>;
   stopWorkspaceWatch(subscriptionId: string): Promise<void>;
   previewWorkspaceFile(workspaceId: string, folderIndex: number, relativePath: string): Promise<WorkspaceFilePreview>;
+  openExternalWorkspaceFile(filePath: string): Promise<import("./workspace").ExternalWorkspaceFileOpen>;
   listWorkspaceNotebookKernels(): Promise<WorkspaceNotebookKernel[]>;
   importWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, fileName: string, content: Uint8Array): Promise<{ relativePath: string }>;
   previewWorkspaceMarkdownImage(workspaceId: string, folderIndex: number, markdownPath: string, imageSource: string): Promise<string | null>;

@@ -25,6 +25,7 @@ interface Props {
   workspaces: ProjectWorkspace[];
   activeWorkspace: ProjectWorkspace | null;
   openRequest?: { requestId: string; workspaceId: string; folderIndex: number; relativePath: string } | null;
+  externalOpenRequest?: { requestId: string; path: string } | null;
   changesRequest?: { requestId: string; workspaceId: string; files: TurnChangedFile[]; selectedKey?: string } | null;
   onAddFileToChat?: (request: { id: string; workspaceId: string; folderIndex: number; relativePath: string }) => void;
   onInsertPathToChat?: (request: { id: string; text: string }) => void;
@@ -180,7 +181,7 @@ function flattenWorkspaceTree(
   return rows;
 }
 
-export function FileWorkbench({ workspaces, activeWorkspace, openRequest, changesRequest, onAddFileToChat, onInsertPathToChat, onToast }: Props) {
+export function FileWorkbench({ workspaces, activeWorkspace, openRequest, externalOpenRequest, changesRequest, onAddFileToChat, onInsertPathToChat, onToast }: Props) {
   const { language, t } = useI18n();
   const workspaceWatchId = useId();
   const [workspaceId, setWorkspaceId] = useState(activeWorkspace?.id ?? "");
@@ -194,6 +195,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
   const [directoryErrors, setDirectoryErrors] = useState<Record<string, string>>({});
   const [createDirectory, setCreateDirectory] = useState("");
   const [activeFile, setActiveFile] = useState<WorkspaceFileEntry | null>(null);
+  const [externalFilePath, setExternalFilePath] = useState<string | null>(null);
   const [preview, setPreview] = useState<WorkspaceFilePreview | null>(null);
   const [notebookSourceMode, setNotebookSourceMode] = useState(false);
   const [content, setContent] = useState("");
@@ -308,16 +310,16 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
   const activeFileAssociation = activeFileLocationRef.current
     ? associations.find((association) => folderKey(rootReference(association)) === folderKey(activeFileLocationRef.current!.folderPath)) ?? null
     : null;
-  const currentAbsoluteFilePath = activeFile && activeFileLocationRef.current
+  const currentAbsoluteFilePath = externalFilePath ?? (activeFile && activeFileLocationRef.current
     ? absoluteFilePath(activeFileAssociation ? rootDisplay(activeFileAssociation, remoteConnections) : activeFileLocationRef.current.folderPath, activeFile.relativePath)
-    : "";
+    : "");
   const treeRows = useMemo(() => flattenWorkspaceTree(entries, childEntries, expandedDirectories), [entries, childEntries, expandedDirectories]);
   const visibleTreeStart = Math.min(treeRows.length, Math.max(0, Math.floor((fileListScrollTop - WORKSPACE_TREE_TOP_OFFSET) / WORKSPACE_TREE_ROW_HEIGHT) - WORKSPACE_TREE_OVERSCAN));
   const visibleTreeEnd = Math.min(treeRows.length, Math.max(visibleTreeStart, Math.ceil((fileListScrollTop + fileListViewportHeight - WORKSPACE_TREE_TOP_OFFSET) / WORKSPACE_TREE_ROW_HEIGHT) + WORKSPACE_TREE_OVERSCAN));
   const visibleTreeRows = treeRows.slice(visibleTreeStart, Math.max(visibleTreeStart, visibleTreeEnd));
   const isNotebookFile = activeFile?.name.toLowerCase().endsWith(".ipynb") ?? false;
-  const isMarkdownFile = activeFile?.kind === "text" && /\.(?:md|markdown|mkd|mdown)$/i.test(activeFile.name);
-  const canSaveActiveFile = activeFile?.kind === "text" || (isNotebookFile && notebookSourceMode);
+  const isMarkdownFile = !externalFilePath && activeFile?.kind === "text" && /\.(?:md|markdown|mkd|mdown)$/i.test(activeFile.name);
+  const canSaveActiveFile = !externalFilePath && (activeFile?.kind === "text" || (isNotebookFile && notebookSourceMode));
   const canZoomActiveFile = Boolean(activeFile && activeFile.kind !== "unsupported" && preview?.kind !== "audio");
   saveTargetRef.current = activeFile && canSaveActiveFile && activeFileLocationRef.current
     ? activeFileLocationRef.current
@@ -424,6 +426,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
     if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = null;
     setActiveFile(null);
+    setExternalFilePath(null);
     setPreview(null);
     setNotebookSourceMode(false);
     activeFileLocationRef.current = null;
@@ -537,6 +540,7 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
     if (entry.kind === "directory") return;
     if (activeFile && dirtyRef.current && !(await flushPendingSave())) return;
     const id = ++fileRequestId.current;
+    setExternalFilePath(null);
     setActiveFile(entry);
     activeFileLocationRef.current = { workspaceId, folderPath: selectedFolder, filePath: entry.relativePath };
     setPreview(null);
@@ -760,6 +764,42 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
     void processRequest();
     return () => { cancelled = true; };
   }, [openRequest, workspaceId, folderIndex, selectedFolder, t]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const processExternalRequest = async () => {
+      if (!externalOpenRequest || processedOpenRequest.current === externalOpenRequest.requestId) return;
+      if (dirtyRef.current && !(await flushPendingSave())) return;
+      if (cancelled) return;
+      setWorkbenchView("files");
+      resetOpenFile();
+      setOpening(true);
+      try {
+        const opened = await window.core.openExternalWorkspaceFile(externalOpenRequest.path);
+        if (cancelled) return;
+        setExternalFilePath(opened.path);
+        setActiveFile(opened.entry);
+        setContent(opened.content ?? "");
+        contentRef.current = opened.content ?? "";
+        savedContentRef.current = opened.content ?? "";
+        setPreview(opened.preview ?? null);
+        setModifiedAt(opened.entry.modifiedAt);
+        modifiedAtRef.current = opened.entry.modifiedAt;
+        setRevision((value) => value + 1);
+        setFileError(opened.entry.kind === "unsupported" ? t("workbenchUnsupported") : "");
+        processedOpenRequest.current = externalOpenRequest.requestId;
+      } catch (error) {
+        if (!cancelled) {
+          setFileError(error instanceof Error ? error.message : String(error));
+          processedOpenRequest.current = externalOpenRequest.requestId;
+        }
+      } finally {
+        if (!cancelled) setOpening(false);
+      }
+    };
+    void processExternalRequest();
+    return () => { cancelled = true; };
+  }, [externalOpenRequest?.requestId, t]);
 
   useEffect(() => {
     if (!activeFile) return;
@@ -1054,21 +1094,21 @@ export function FileWorkbench({ workspaces, activeWorkspace, openRequest, change
             <button type="button" className="workspace-zoom-value" title={t("workbenchZoomReset")} aria-label={t("workbenchZoomReset")} onClick={() => setZoomPercent(DEFAULT_ZOOM_PERCENT)}>{zoomPercent}%</button>
             <button type="button" disabled={zoomPercent >= MAX_ZOOM_PERCENT} title={t("workbenchZoomIn")} aria-label={t("workbenchZoomIn")} onClick={() => changeZoom(10)}><Plus size={13} /></button>
           </div>}
-          {isNotebookFile && <button type="button" className="workspace-notebook-mode-toggle" disabled={opening} title={t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")} aria-label={t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")} onClick={() => void toggleNotebookSource()}>{notebookSourceMode ? <Eye size={13} /> : <Pencil size={13} />}<span>{t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")}</span></button>}
+          {isNotebookFile && !externalFilePath && <button type="button" className="workspace-notebook-mode-toggle" disabled={opening} title={t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")} aria-label={t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")} onClick={() => void toggleNotebookSource()}>{notebookSourceMode ? <Eye size={13} /> : <Pencil size={13} />}<span>{t(notebookSourceMode ? "workbenchNotebookPreview" : "workbenchNotebookEdit")}</span></button>}
           {externalChange && <button type="button" disabled={opening || saving} title={t("workbenchReloadExternal")} aria-label={t("workbenchReloadExternal")} onClick={() => setConfirmRequest({ title: t("workbenchReloadExternalTitle"), message: t("workbenchReloadExternalConfirm"), confirmLabel: t("workbenchReloadExternal"), destructive: true, onConfirm: reloadActiveFileFromDisk })}><RefreshCw size={13} /></button>}
           {canSaveActiveFile && <button type="button" disabled={!dirty || saving} title={externalChange ? t("workbenchOverwriteExternal") : t("workbenchSaveShortcut")} aria-label={externalChange ? t("workbenchOverwriteExternal") : t("workbenchSaveShortcut")} onClick={() => void save(externalChange)}>{saving ? <LoaderCircle size={13} className="spin" /> : <Save size={13} />}</button>}
-          {activeFile.kind !== "text" && !notebookSourceMode && activeFileAssociation?.kind !== "remote" && <button type="button" title={t("workbenchOpenSystem")} aria-label={t("workbenchOpenSystem")} onClick={() => void openInSystem()}><ExternalLink size={13} /></button>}
+          {activeFile.kind !== "text" && !notebookSourceMode && !externalFilePath && activeFileAssociation?.kind !== "remote" && <button type="button" title={t("workbenchOpenSystem")} aria-label={t("workbenchOpenSystem")} onClick={() => void openInSystem()}><ExternalLink size={13} /></button>}
           <button type="button" title={t("workbenchCloseFile")} aria-label={t("workbenchCloseFile")} onClick={() => void closeOpenFile()}><X size={13} /></button>
         </header>}
         <div className="workspace-file-content">
           {!activeFile && <div className="workspace-empty-main"><FileCode2 size={26} /><p>{t("workbenchChooseFile")}</p></div>}
           {opening && <div className="workspace-opening"><LoaderCircle size={17} className="spin" />{activeFile?.kind === "text" ? t("workbenchTextLoading") : t("workbenchDocumentLoading")}</div>}
           {fileError && !opening && <div className="workspace-file-error">{fileError}</div>}
-          {activeFile?.kind === "text" && !isMarkdownFile && !opening && <CodeEditorSurface key={`${workspaceId}-${folderIndex}-${activeFile.relativePath}-${revision}`} fileName={activeFile.name} content={content} revision={revision} zoomPercent={zoomPercent} onChange={updateContent} />}
+          {activeFile?.kind === "text" && !isMarkdownFile && !opening && <CodeEditorSurface key={`${workspaceId}-${folderIndex}-${activeFile.relativePath}-${externalFilePath ?? "workspace"}-${revision}`} fileName={activeFile.name} content={content} revision={revision} zoomPercent={zoomPercent} onChange={updateContent} readOnly={Boolean(externalFilePath)} />}
           {activeFile?.kind === "text" && isMarkdownFile && !opening && <Suspense fallback={<div className="workspace-opening"><LoaderCircle size={17} className="spin" />{t("workbenchTextLoading")}</div>}><MarkdownEditorSurface key={`${workspaceId}-${folderIndex}-${activeFile.relativePath}-${revision}`} fileName={activeFile.name} workspaceId={workspaceId} folderIndex={folderIndex} relativePath={activeFile.relativePath} content={content} revision={revision} zoomPercent={zoomPercent} language={language} t={t} onError={setFileError} onChange={updateContent} /></Suspense>}
           {activeFile?.kind === "preview" && isNotebookFile && notebookSourceMode && preview?.kind === "notebook" && !opening && <Suspense fallback={<div className="workspace-opening"><LoaderCircle size={17} className="spin" />{t("workbenchTextLoading")}</div>}><NotebookEditorSurface key={`${workspaceId}-${folderIndex}-${activeFile.relativePath}-${revision}`} fileName={activeFile.name} content={content} revision={revision} zoomPercent={zoomPercent} preview={preview.notebook} t={t} onChange={updateContent} /></Suspense>}
           {activeFile?.kind === "preview" && preview && !notebookSourceMode && !opening && <PreviewSurface preview={preview} zoomPercent={zoomPercent} onZoomPercentChange={setZoomPercent} />}
-          {activeFile?.kind === "unsupported" && !opening && <div className="workspace-unsupported"><File size={26} /><p>{t("workbenchUnsupported")}</p>{activeFileAssociation?.kind !== "remote" && <button type="button" onClick={() => void openInSystem()}>{t("workbenchOpenSystem")}</button>}</div>}
+          {activeFile?.kind === "unsupported" && !opening && <div className="workspace-unsupported"><File size={26} /><p>{t("workbenchUnsupported")}</p>{!externalFilePath && activeFileAssociation?.kind !== "remote" && <button type="button" onClick={() => void openInSystem()}>{t("workbenchOpenSystem")}</button>}</div>}
         </div>
         <footer className="workspace-file-status">
           <span className="workspace-current-file-path" title={currentAbsoluteFilePath}>{currentAbsoluteFilePath}</span>

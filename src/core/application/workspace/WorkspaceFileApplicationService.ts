@@ -43,6 +43,10 @@ export class WorkspaceFileApplicationService implements WorkspaceFilePort {
     return this.access.previewFile(workspaceId, folderIndex, relativePath);
   }
 
+  openExternalFile(filePath: string) {
+    return this.access.openExternalFile(filePath);
+  }
+
   listNotebookKernels(): Promise<WorkspaceNotebookKernel[]> {
     return this.access.listNotebookKernels();
   }

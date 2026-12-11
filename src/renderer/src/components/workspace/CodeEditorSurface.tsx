@@ -4,6 +4,7 @@ import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput,
 import { languages } from "@codemirror/language-data";
 import { tags } from "@lezer/highlight";
 import { drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, EditorView } from "@codemirror/view";
+import { EditorState } from "@codemirror/state";
 
 export const codeHighlightStyle = HighlightStyle.define([
   { tag: tags.keyword, color: "var(--workspace-token-keyword)" },
@@ -38,10 +39,11 @@ interface Props {
   revision: number;
   zoomPercent: number;
   onChange: (content: string) => void;
+  readOnly?: boolean;
 }
 
 /** Syntax-highlighted editor with lazy language modes and no completion or lint extensions. */
-export function CodeEditorSurface({ fileName, languageFileName = fileName, content, revision, zoomPercent, onChange }: Props) {
+export function CodeEditorSurface({ fileName, languageFileName = fileName, content, revision, zoomPercent, onChange, readOnly = false }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -77,6 +79,8 @@ export function CodeEditorSurface({ fileName, languageFileName = fileName, conte
           ...(languageSupport ? [languageSupport] : []),
           highlightActiveLine(),
           EditorView.lineWrapping,
+          EditorState.readOnly.of(readOnly),
+          EditorView.editable.of(!readOnly),
           keymap.of([...defaultKeymap, ...historyKeymap, ...foldKeymap]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) onChangeRef.current(update.state.doc.toString().replace(/\n/g, lineSeparator));
@@ -90,7 +94,7 @@ export function CodeEditorSurface({ fileName, languageFileName = fileName, conte
       view?.destroy();
       host.replaceChildren();
     };
-  }, [fileName, languageFileName, revision]);
+  }, [fileName, languageFileName, revision, readOnly]);
 
   return <div className="workspace-code-editor" ref={hostRef} aria-label={fileName} style={{ "--workspace-zoom": zoomPercent / 100 } as CSSProperties} />;
 }
